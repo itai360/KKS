@@ -16933,3 +16933,11 @@ html:has(.subtask-fold) {
 .af-week-title a {
   color: inherit;
 }
+/* Staff contributions keep the same form fields, with a separate review queue. */
+.contribution-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.contribution-panel { scroll-margin-top: 80px; }
+.contribution-group { border-top: 1px solid var(--line); padding-block: 12px; }
+.contribution-group > summary { cursor: pointer; padding-block: 8px; }
+.contribution-point { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; overflow-wrap: anywhere; }
+.contribution-actions { padding: 12px; background: var(--card-2); border-radius: var(--radius-sm); }
+.contribution-point > .row > input[type='checkbox'] { width: 22px; height: 22px; flex-shrink: 0; }

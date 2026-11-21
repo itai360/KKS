@@ -152,6 +152,7 @@ describe('closing the loop on lessons', () => {
     await items('מפות יום מראש');
     const all = await items('תרגיל לילה רק אחרי יום');
     const [a, b] = all.map((i: { id: number }) => i.id);
+    expect((await c.cmd.patch(`/api/debriefs/${d}`, { answers: { goals: [{ goal: 'ניווט', status: 'met', note: '' }], rating: 4 }, status: 'final' })).status).toBe(200);
 
     // the next cycle's navigation week, ten days ahead, led by s2
     const next = await week('שבוע ניווט', '2026-10-11', '2026-10-15');

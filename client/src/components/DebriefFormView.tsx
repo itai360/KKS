@@ -50,6 +50,7 @@ import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { sortHe } from '@shared/sort';
 import { WordButton } from './DocNav';
+import { DebriefContributions } from './DebriefContributions';
 import { DebriefImportDialog, downloadTemplate, TemplateButton } from './DebriefImport';
 
 type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
@@ -75,7 +76,7 @@ function useAnswers(id: number, server: DebriefAnswers, onSaved: (d: DebriefDeta
     timer.current = null;
     while (inflight.current) await inflight.current;
     const body = pending.current;
-    if (!Object.keys(body).length) return;
+    if (!Object.keys(body).length) return true;
     pending.current = {};
     setState('saving');
     const save = (async () => {
@@ -97,6 +98,7 @@ function useAnswers(id: number, server: DebriefAnswers, onSaved: (d: DebriefDeta
     inflight.current = save;
     await save;
     inflight.current = null;
+    return Object.keys(pending.current).length === 0;
   }, [id]);
 
   const set = (key: string, value: unknown) => {
@@ -276,7 +278,11 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
     );
     if (!ok) return;
     setBusy(true);
-    await flush();
+    if (!await flush()) {
+      toast({ title: 'יש שינויים שלא נשמרו. נסו שוב לפני שליחה או אישור.', tone: 'red' });
+      setBusy(false);
+      return;
+    }
     await run(
       () => api.patch<DebriefDetail>(`/api/debriefs/${d.id}`, { status: 'final' }),
       sending ? 'התחקיר נשלח לאישור מפקד הקורס' : toOpen ? `התחקיר סוכם · ${toOpen === 1 ? 'נפתחה משימה אחת' : `נפתחו ${toOpen} משימות`}` : 'התחקיר סוכם',
@@ -421,6 +427,16 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
             )}
           </div>
 
+          {d.kind === 'weekly' && <DebriefContributions
+            data={data} setData={setData} beforeReview={flush} sections={sections}
+            renderSection={(section, n, answers, onChange) => <Section key={section.id} section={{ ...section, questions: section.questions.map((q) => ({ ...q, required: false })) }} n={n + 1} answers={answers} editable onChange={onChange} onDone={() => {}} idPrefix="contribution-" />}
+            renderPoint={(point) => {
+              const q = sections.flatMap((s) => s.questions).find((q) => q.id === point.questionId);
+              if (!q) return <p className="prewrap">{typeof point.value === 'string' ? point.value : ''}</p>;
+              return <Question hideLabel q={{ ...q, required: false }} value={q.type === 'list' || q.type === 'goals' ? [point.value] : point.value} editable={false} onChange={() => {}} onDone={() => {}} alert={false} idPrefix={`contribution-point-${point.id}-`} />;
+            }}
+          />}
+
           <SectionRail label="סעיפי הטופס" items={parts} />
 
           {prior && (
@@ -466,7 +482,7 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
         </nav>
       </div>
 
-      {importing && <DebriefImportDialog data={data} answers={all} set={set} flush={flush} onApplied={setData} onClose={() => setImporting(false)} />}
+      {importing && <DebriefImportDialog data={data} answers={all} set={set} flush={async () => { await flush(); }} onApplied={setData} onClose={() => setImporting(false)} />}
 
       {editable && (
         <div className="fab-dock page-fab no-print">
@@ -516,7 +532,9 @@ function Section({
   editable,
   onChange,
   onDone,
+  idPrefix = '',
 }: {
+  idPrefix?: string;
   section: DebriefSection;
   n: number;
   answers: DebriefAnswers;
@@ -535,10 +553,10 @@ function Section({
     if (ok !== before) setJustOk(ok);
   }, [ok]);
   return (
-    <section id={ANCHOR(section.id)} className={`card dsec${alert ? ' alert' : ''}`} aria-labelledby={`${ANCHOR(section.id)}-h`}>
+    <section id={ANCHOR(idPrefix + section.id)} className={`card dsec${alert ? ' alert' : ''}`} aria-labelledby={`${ANCHOR(idPrefix + section.id)}-h`}>
       <div className="card-head">
         <span className="dsec-num">{n}</span>
-        <h2 className="grow" id={`${ANCHOR(section.id)}-h`}>
+        <h2 className="grow" id={`${ANCHOR(idPrefix + section.id)}-h`}>
           {section.title}
         </h2>
         {ok && <Icon name="check" size={16} className={justOk ? 'dsec-ok-in' : undefined} />}
@@ -546,17 +564,17 @@ function Section({
       <div className="card-body col gap-16">
         {section.hint && <p className="small muted">{section.hint}</p>}
         {section.questions.map((q) => (
-          <Question key={q.id} q={q} value={answers[q.id]} editable={editable} onChange={(v) => onChange(q.id, v)} onDone={onDone} alert={!!alert} />
+          <Question key={q.id} idPrefix={idPrefix} q={q} value={answers[q.id]} editable={editable} onChange={(v) => onChange(q.id, v)} onDone={onDone} alert={!!alert} />
         ))}
       </div>
     </section>
   );
 }
 
-function Question({ q, value, editable, onChange, onDone, alert }: { q: DebriefQuestion; value: unknown; editable: boolean; onChange: (v: unknown) => void; onDone: () => void; alert: boolean }) {
-  const id = `q-${q.id}`;
+function Question({ q, value, editable, onChange, onDone, alert, idPrefix = '', hideLabel = false }: { hideLabel?: boolean; idPrefix?: string; q: DebriefQuestion; value: unknown; editable: boolean; onChange: (v: unknown) => void; onDone: () => void; alert: boolean }) {
+  const id = `${idPrefix}q-${q.id}`;
   const head = (
-    <span className="dq-label" id={`${id}-l`}>
+    <span className={`dq-label${hideLabel ? ' sr-only' : ''}`} id={`${id}-l`}>
       {q.label}
       {q.required && <span className="req"> *</span>}
       {q.hint && <span className="tiny muted"> · {q.hint}</span>}

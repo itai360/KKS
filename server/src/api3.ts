@@ -42,6 +42,9 @@ import { db } from './db';
 import {
   addItem,
   addWeekNote,
+  debriefContributions,
+  submitDebriefContribution,
+  reviewDebriefContributions,
   debriefToFill,
   companyPresenter,
   createDebrief,
@@ -473,6 +476,15 @@ export function v3Router(): Router {
   // on the way: a note for the week's weekly debrief (the bottom bar's "+")
   r.get('/debriefs/week-notes', (_req, res) => res.json(weekNoteTarget()));
   r.post('/debriefs/week-notes', (req, res) => res.json(addWeekNote(me(req), req.body)));
+  r.get('/debriefs/:id/contributions', (req, res) => res.json(debriefContributions(me(req), id(req.params.id))));
+  r.post('/debriefs/:id/contributions', (req, res) => {
+    submitDebriefContribution(me(req), id(req.params.id), req.body);
+    res.json(debriefContributions(me(req), id(req.params.id)));
+  });
+  r.post('/debriefs/:id/contributions/review', (req, res) => {
+    reviewDebriefContributions(me(req), id(req.params.id), req.body);
+    res.json(debriefDetail(me(req), id(req.params.id)));
+  });
   r.get('/debriefs/:id', (req, res) => res.json(debriefDetail(me(req), id(req.params.id))));
   r.patch('/debriefs/:id', (req, res) => {
     updateDebrief(me(req), id(req.params.id), req.body);

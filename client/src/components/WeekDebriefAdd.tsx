@@ -102,7 +102,7 @@ function WeekDebriefAddModal({ onClose }: { onClose: () => void }) {
       });
       emitLocalChange('debriefs', 'weeks');
       toast({
-        title: `נוסף לתחקיר השבועי - ${week.name}`,
+        title: `התקבלה תוספת לתחקיר השבועי - ${week.name}`,
         body: `${WEEK_NOTE_PART_LABELS[part]}: ${body.trim()}${res.debriefId ? '' : ' · יחכה לתחקיר עד שייפתח'}`,
         tone: 'green',
         link: res.debriefId ? `/debriefs/${res.debriefId}` : `/weeks/${week.id}`,
@@ -201,8 +201,8 @@ function WeekDebriefAddModal({ onClose }: { onClose: () => void }) {
             <p className="tiny muted week-note-where">
               <Icon name="lightbulb" size={13} />{' '}
               {week.debriefId
-                ? `ייכנס ישר לתחקיר השבועי של ${week.name}.`
-                : `התחקיר של ${week.name} עוד לא נפתח - ${week.waiting ? `${week.waiting === 1 ? 'פריט אחד כבר מחכה' : `${week.waiting} פריטים כבר מחכים`} לו, ו` : ''}זה יחכה וייכנס אליו כשהוא ייפתח.`}
+                ? `יועבר לתחקיר השבועי של ${week.name}. תוספות הסגל ממתינות לסקירת אחראי התחקיר.`
+                : `התחקיר של ${week.name} עוד לא נפתח - ${week.waiting ? `${week.waiting === 1 ? 'פריט אחד כבר מחכה' : `${week.waiting} פריטים כבר מחכים`} לו, ו` : ''}זה יחכה לסקירה כשהתחקיר ייפתח.`}
             </p>
           )}
           <ErrorBox error={error} />

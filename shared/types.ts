@@ -1606,6 +1606,36 @@ export interface Debrief {
   canEdit: boolean;
 }
 
+/** A submitted staff point is immutable; review records who incorporated or declined it. */
+export interface DebriefContributionLesson {
+  body: string;
+  horizon: 'now' | 'next';
+  ownerId: number | null;
+  dueDate: string | null;
+}
+export interface DebriefContributionPoint {
+  id: number;
+  questionId: string | null;
+  label: string;
+  value: unknown;
+  lesson: DebriefContributionLesson | null;
+  status: 'pending' | 'accepted' | 'rejected';
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}
+export interface DebriefContribution {
+  id: number;
+  authorId: number | null;
+  authorName: string;
+  createdAt: string;
+  points: DebriefContributionPoint[];
+}
+export interface DebriefContributions {
+  canContribute: boolean;
+  canReview: boolean;
+  contributions: DebriefContribution[];
+}
+
 export interface DebriefDetail {
   debrief: Debrief;
   items: DebriefItem[];
