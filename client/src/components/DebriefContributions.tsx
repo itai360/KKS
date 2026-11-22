@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { LESSON_HORIZON_LABELS, type DebriefAnswers, type DebriefSection } from '@shared/debriefForms';
 import type { DebriefContributions as Contributions, DebriefContributionLesson, DebriefContributionPoint, DebriefDetail } from '@shared/types';
 import { api } from '../lib/api';
@@ -24,6 +25,14 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
   const url = `/api/debriefs/${data.debrief.id}/contributions`;
   const { data: collection, error: loadError, reload, setData: setCollection } = useApi<Contributions>(url, ['debriefs']);
   const [editing, setEditing] = useState(false);
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get('contribute') !== '1') return;
+    setEditing(true);
+    const next = new URLSearchParams(params);
+    next.delete('contribute');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
   const [selected, setSelected] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +68,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
         {collection?.canContribute && data.debrief.status === 'draft' && <button className="btn btn-primary btn-sm" onClick={() => setEditing(true)}><Icon name="plus" /> הוספת התחקיר שלי</button>}
       </div>
       <div className="card-body col gap-12">
-        <p className="small muted">כל איש סגל יכול להוסיף מהזווית שלו באותו טופס. אחראי התחקיר בוחר מה לשלב, ולאחר מכן מפקד הקורס מאשר את התחקיר.</p>
+        <p className="small muted">מרגע פתיחת התחקיר אפשר להוסיף מהזווית שלך באותו טופס, גם לפני שליחתו לאישור המפקד. אחראי התחקיר בוחר מה לשלב, ולאחר מכן מפקד הקורס מאשר את התחקיר.</p>
         <ErrorBox error={loadError || error} />
         {loadError && <button className="btn btn-sm" onClick={() => void reload()}>ניסיון נוסף</button>}
         {!collection && !loadError && <p role="status" className="muted">טוען תוספות…</p>}
@@ -96,7 +105,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
           </details>;
         })}
       </div>
-      {editing && <ContributionEditor key={data.debrief.id} data={data} sections={sections} renderSection={renderSection} onClose={() => setEditing(false)} onSubmitted={(result) => {
+      {editing && collection?.canContribute && data.debrief.status === 'draft' && <ContributionEditor key={data.debrief.id} data={data} sections={sections} renderSection={renderSection} onClose={() => setEditing(false)} onSubmitted={(result) => {
         setCollection(result);
         setEditing(false);
         emitLocalChange('debriefs');
@@ -107,12 +116,12 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
 }
 
 function LessonPreview({ lesson }: { lesson: DebriefContributionLesson }) {
-  const { users } = useSession();
-  return <><p className="prewrap">{lesson.body}</p><p className="small muted">{lesson.horizon === 'now' ? 'להמשך המחזור' : 'למחזור הבא'}{lesson.ownerId ? ` · ${users.find((u) => u.id === lesson.ownerId)?.displayName ?? 'אחראי שנבחר'}` : ''}{lesson.dueDate ? ` · עד ${lesson.dueDate}` : ''}</p></>;
+  const { users, tracks } = useSession();
+  return <><p className="prewrap">{lesson.body}</p><p className="small muted">{lesson.horizon === 'now' ? 'להמשך המחזור' : 'למחזור הבא'}{lesson.ownerId ? ` · ${users.find((u) => u.id === lesson.ownerId)?.displayName ?? 'אחראי שנבחר'}` : ''}{lesson.dueDate ? ` · עד ${lesson.dueDate}` : ''}{lesson.trackId ? ` · ציר ${tracks.find((t) => t.id === lesson.trackId)?.name ?? 'שנבחר'}` : ''}</p></>;
 }
 
 function ContributionEditor({ data, sections, renderSection, onClose, onSubmitted }: Pick<Props, 'data' | 'sections' | 'renderSection'> & { onClose: () => void; onSubmitted: (data: Contributions) => void }) {
-  const { users } = useSession();
+  const { users, tracks } = useSession();
   const [draft, setDraft] = useDraft(`debrief-contribution:${data.debrief.id}`);
   let stored: { answers?: DebriefAnswers; lessons?: DebriefContributionLesson[] } = {};
   try { stored = JSON.parse(draft || '{}'); } catch { /* an old draft starts empty */ }
@@ -144,10 +153,11 @@ function ContributionEditor({ data, sections, renderSection, onClose, onSubmitte
             {lessons.map((lesson, i) => lesson.horizon !== horizon ? null : <div className="contribution-point col gap-8" key={i}>
               <label className="field"><span>הלקח</span><textarea className="textarea" value={lesson.body} maxLength={3000} onChange={(e) => patchLesson(i, { body: e.target.value })} /></label>
               <label className="field"><span>אחראי ללקח</span><Select className="select" value={lesson.ownerId ?? ''} onChange={(e) => patchLesson(i, { ownerId: e.target.value ? Number(e.target.value) : null })}><option value="">בחירת אחראי</option>{users.map((u) => <option key={u.id} value={u.id}>{u.displayName}</option>)}</Select></label>
+              {tracks.length > 0 && <label className="field"><span>ציר הכשרה</span><Select className="select lesson-track" value={lesson.trackId ?? ''} onChange={(e) => patchLesson(i, { trackId: e.target.value ? Number(e.target.value) : null })}><option value="">ציר הכשרה...</option>{tracks.map((t) => <option key={t.id} value={t.id}>ציר {t.name}</option>)}</Select></label>}
               {horizon === 'now' && <label className="field"><span>עד מתי</span><DateInput value={lesson.dueDate ?? ''} onChange={(date) => patchLesson(i, { dueDate: date || null })} /></label>}
               <button className="btn btn-ghost btn-sm" onClick={() => save({ lessons: lessons.filter((_, index) => index !== i) })}>הסרת הלקח</button>
             </div>)}
-            <button className="btn btn-sm" onClick={() => save({ lessons: [...lessons, { body: '', horizon, ownerId: null, dueDate: null }] })}><Icon name="plus" /> הוספת לקח</button>
+            <button className="btn btn-sm" onClick={() => save({ lessons: [...lessons, { body: '', horizon, ownerId: null, dueDate: null, trackId: null }] })}><Icon name="plus" /> הוספת לקח</button>
           </div>
         </section>)}
       </fieldset>

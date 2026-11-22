@@ -91,6 +91,8 @@ function debriefLead(d: Pick<DebriefRow, 'facilitator_id' | 'week_id' | 'created
 const canEditDebrief = (actor: UserRow, d: Pick<DebriefRow, 'kind' | 'created_by' | 'facilitator_id' | 'week_id'>) =>
   isCommander(actor) || (d.kind === 'weekly' ? debriefLead(d) === actor.id : d.created_by === actor.id || d.facilitator_id === actor.id);
 
+const canContribute = (actor: UserRow, d: DebriefRow) => !!actor.active && d.kind === 'weekly' && d.status === 'draft' && debriefLead(d) !== actor.id;
+
 function counts(debriefId: number): Record<DebriefItemKind, number> {
   const out = { fact: 0, finding: 0, conclusion: 0, lesson: 0 } as Record<DebriefItemKind, number>;
   for (const r of db().all<{ kind: DebriefItemKind; n: number }>('SELECT kind, count(*) AS n FROM debrief_items WHERE debrief_id = ? GROUP BY kind', debriefId)) {
@@ -184,6 +186,7 @@ function toDebrief(actor: UserRow, d: DebriefRow): Debrief {
     itemCounts: counts(d.id),
     openTasks: d.open_tasks,
     canEdit: canEditDebrief(actor, d),
+    canContribute: canContribute(actor, d),
   };
 }
 
@@ -277,7 +280,7 @@ export function createDebrief(actor: UserRow, raw: z.input<typeof debriefSchema>
       d.eventId,
       d.eventId ? '' : d.activity,
       week ? week.id : weekForDate(d.occurredOn),
-      d.facilitatorId ?? actor.id,
+      d.facilitatorId ?? (d.kind === 'weekly' && week ? weekRowLead(week.id) : null) ?? actor.id,
       d.participants,
       d.summary,
       actor.id,
@@ -1186,7 +1189,7 @@ export function debriefContributions(actor: UserRow, id: number): DebriefContrib
   const rows = db().all<ContributionPointRow>(`${CONTRIBUTION_POINTS} ORDER BY s.id, p.id`, id);
   const submissions = db().all<{ id: number; author_id: number | null; author_name: string; created_at: string }>('SELECT * FROM debrief_submissions WHERE debrief_id = ? ORDER BY id', id);
   return {
-    canContribute: !!actor.active && d.status === 'draft' && debriefLead(d) !== actor.id,
+    canContribute: canContribute(actor, d),
     canReview: !!actor.active && d.status === 'draft' && (isCommander(actor) || debriefLead(d) === actor.id),
     contributions: submissions.map((s) => ({
       id: s.id, authorId: s.author_id, authorName: s.author_name, createdAt: s.created_at,
@@ -1202,6 +1205,7 @@ export function debriefContributions(actor: UserRow, id: number): DebriefContrib
 const contributionLessonSchema = z.object({
   body: z.string().trim().min(1, 'כתבו את הלקח').max(3000),
   horizon: z.enum(['now', 'next']),
+  trackId: z.number().int().positive().nullable().optional().default(null),
   ownerId: z.number().int().positive().nullable().optional().default(null),
   dueDate: z.string().refine(isDateKey, 'תאריך לא תקין').nullable().optional().default(null),
 }).strict();
@@ -1234,6 +1238,7 @@ function contributionPoints(answers: DebriefAnswers, lessons: DebriefContributio
     }
   }
   for (const lesson of lessons) {
+    checkTrack(lesson.trackId);
     if (lesson.ownerId && !getUserRow(lesson.ownerId)?.active) throw badRequest('האחראי שנבחר אינו פעיל');
     points.push({ questionId: null, label: lesson.horizon === 'now' ? 'לקחים להמשך המחזור' : 'לקחים לשבוע הזה במחזור הבא', value: null, lesson });
   }
@@ -1284,6 +1289,7 @@ export function reviewDebriefContributions(actor: UserRow, id: number, raw: z.in
       if (p.decision === 'accepted') {
         if (point.lesson) {
           const lesson = contributionLessonSchema.parse(JSON.parse(point.lesson));
+          checkTrack(lesson.trackId);
           if (lesson.ownerId && !getUserRow(lesson.ownerId)?.active) throw badRequest('האחראי ללקח אינו פעיל. אפשר לדחות את הנקודה ולבקש תוספת מעודכנת');
           insertItem(d, { kind: 'lesson', ...lesson }, point.author_id, point.created_at);
         } else if (point.question_id) {

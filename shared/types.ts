@@ -1604,6 +1604,8 @@ export interface Debrief {
   itemCounts: Record<DebriefItemKind, number>;
   openTasks: number;
   canEdit: boolean;
+  /** Staff may contribute from creation, before submission for commander approval. */
+  canContribute: boolean;
 }
 
 /** A submitted staff point is immutable; review records who incorporated or declined it. */
@@ -1612,6 +1614,7 @@ export interface DebriefContributionLesson {
   horizon: 'now' | 'next';
   ownerId: number | null;
   dueDate: string | null;
+  trackId?: number | null;
 }
 export interface DebriefContributionPoint {
   id: number;

@@ -34,6 +34,50 @@ async function ready(id: number) {
 }
 
 describe('staff contributions to weekly debriefs', () => {
+  it('offers contributions in the list and detail immediately upon creation, with the week lead as default owner', async () => {
+    const w = await c.cmd.post('/api/weeks', { name: 'שבוע חדש', startDate: '2026-09-27', endDate: '2026-10-01', leadId: c.ids.s1 });
+    const created = await c.s2.post('/api/debriefs', { kind: 'weekly', weekId: w.body.id, title: 'תחקיר חדש', occurredOn: '2026-10-01' });
+    expect(created.status).toBe(200);
+    const id = created.body.debrief.id;
+    expect(created.body.debrief).toMatchObject({ facilitatorId: c.ids.s1, status: 'draft', submittedAt: null, canContribute: true, canEdit: false });
+    expect((await c.s3.get('/api/debriefs')).body.find((d: { id: number }) => d.id === id).canContribute).toBe(true);
+    expect((await c.s1.get(`/api/debriefs/${id}`)).body.debrief).toMatchObject({ canEdit: true, canContribute: false });
+    expect((await c.s2.get(path(id))).body.canContribute).toBe(true);
+    await submit(id, { answers: { headline: 'תוספת לפני כל מילוי ושליחה' } });
+    expect((await c.s1.get(`/api/debriefs/${id}`)).body.debrief.submittedAt).toBeNull();
+  });
+
+  it('keeps the selected training track through submission, review and commander-approved task creation', async () => {
+    const { id } = await weekly();
+    const trackId = (await c.cmd.post('/api/tracks', { name: 'ציר ניווט', leadId: c.ids.s1 })).body.id;
+    await ready(id);
+    const sub = await submit(id, { lessons: [
+      { body: 'לקח עם ציר למחזור הזה', horizon: 'now', ownerId: c.ids.s2, dueDate: '2026-10-06', trackId },
+      { body: 'לקח עם ציר למחזור הבא', horizon: 'next', trackId },
+    ] });
+    expect(sub.points.map(p => p.lesson)).toEqual(expect.arrayContaining([expect.objectContaining({ trackId, horizon: 'now' }), expect.objectContaining({ trackId, horizon: 'next' })]));
+    const merged = await review(id, sub.points.map(p => p.id));
+    expect(merged.status).toBe(200);
+    expect(merged.body.items.filter((i: { trackId: number }) => i.trackId === trackId)).toHaveLength(2);
+    expect(taskCount(id)).toBe(0);
+    const final = await c.cmd.patch(`/api/debriefs/${id}`, { status: 'final' });
+    expect(final.status).toBe(200);
+    const task = final.body.tasks.find((t: { title: string }) => t.title === 'לקח עם ציר למחזור הזה');
+    expect(task.trackId).toBe(trackId);
+  });
+
+  it('validates tracks on submission and again before review; old submissions without a track still work', async () => {
+    const { id } = await weekly();
+    expect((await c.s2.post(path(id), { lessons: [{ body: 'לא תקין', horizon: 'next', trackId: 999999 }] })).status).toBe(400);
+    const trackId = (await c.cmd.post('/api/tracks', { name: 'ציר זמני' })).body.id;
+    const sub = await submit(id, { lessons: [{ body: 'ציר שהוסר', horizon: 'next', trackId }] });
+    db().run('DELETE FROM tracks WHERE id = ?', trackId);
+    expect((await review(id, sub.points.map(p => p.id))).status).toBe(400);
+    const old = await submit(id, { lessons: [{ body: 'ללא ציר', horizon: 'next' }] });
+    db().run('UPDATE debrief_submission_points SET lesson = ? WHERE id = ?', JSON.stringify({ body: 'ללא ציר', horizon: 'next', ownerId: null, dueDate: null }), old.points[0].id);
+    expect((await review(id, old.points.map(p => p.id))).status).toBe(200);
+  });
+
   it('keeps submissions separate, reviews individual list rows, and keeps author and reviewer provenance', async () => {
     const { id } = await weekly();
     await c.s1.patch(`/api/debriefs/${id}`, { answers: { sustain: ['נקודה של האחראי'], headline: 'סיכום האחראי' } });

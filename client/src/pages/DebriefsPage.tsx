@@ -97,6 +97,7 @@ export function DebriefsPage() {
         </div>
         {/* what is in it, in one line - only what there is */}
         <div className="task-meta debrief-counts">{contentsOf(d)}</div>
+        {d.canContribute && <Link className="btn btn-sm mt-8" to={`/debriefs/${d.id}?contribute=1`} onClick={(e) => e.stopPropagation()}>הוספת התחקיר שלי</Link>}
       </div>
       <div className="task-side">
         <KindBadge kind={d.kind} />
@@ -334,7 +335,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
   const presenter = presenterSet ?? (officer ? String(officer.cadetId) : '');
   // ...and the staff member who mentors that experience looks after it, unless another is chosen
   const [facilitatorSet, setFacilitator] = useState<string | null>(debrief ? String(debrief.facilitatorId ?? user.id) : null);
-  const facilitator = facilitatorSet ?? String((company && officer?.mentorId) || user.id);
+  const facilitator = facilitatorSet ?? String((kind === 'weekly' && week?.leadId) || (company && officer?.mentorId) || user.id);
   const [participants, setParticipants] = useState(debrief?.participants ?? '');
   const [summary, setSummary] = useState(debrief?.summary ?? '');
   const [error, setError] = useState<string | null>(null);

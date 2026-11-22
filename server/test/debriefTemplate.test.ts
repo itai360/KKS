@@ -31,7 +31,7 @@ function templateOf(d: DebriefDetail): Uint8Array {
 }
 
 async function week() {
-  const w = (await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2026-10-04', endDate: '2026-10-08', leadId: c.ids.s1 })).body;
+  const w = (await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2026-10-04', endDate: '2026-10-08', leadId: c.ids.s2 })).body;
   return (w.week?.id ?? w.id) as number;
 }
 const create = async (body: object) => (await c.s2.post('/api/debriefs', body)).body.debrief.id as number;

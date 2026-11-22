@@ -317,6 +317,7 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
           .join(' · ')}
         actions={
           <>
+            {d.canContribute && <Link className="btn btn-primary" to={`/debriefs/${d.id}?contribute=1`}><Icon name="plus" /> הוספת התחקיר שלי</Link>}
             <button className="btn" onClick={() => window.print()} aria-label="הדפסה">
               <Icon name="print" />
               <span className="hide-mobile">הדפסה</span>
