@@ -50,7 +50,7 @@ export function placedSummary(p: TemplateResult['placed'], lessons: boolean): st
 /** The debrief as a Word file to fill in - what it holds already written in (shared/debriefTemplate.ts). */
 export function downloadTemplate(data: DebriefDetail): void {
   const d = data.debrief;
-  const about = data.week ? `שבוע ${data.week.number} · ${data.week.name}` : (d.weekName ?? d.eventTitle ?? '');
+  const about = d.kind === 'track' ? (d.trackName ? `ציר ${d.trackName}` : '') : data.week ? `שבוע ${data.week.number} · ${data.week.name}` : (d.weekName ?? d.eventTitle ?? '');
   const { data: file, name } = debriefTemplateDocx({
     kind: d.kind,
     title: d.title,

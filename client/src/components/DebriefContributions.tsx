@@ -75,7 +75,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
         {collection && !collection.contributions.length && <p className="muted small">עדיין לא נשלחו תוספות מהסגל.</p>}
         {canReview && pending.length > 0 && (
           <div className="contribution-actions col gap-8">
-            <p className="small">יש לעבור על כל התוספות לפני שליחת התחקיר לאישור. ציון שבוע שכבר מולא יישמר; ציוני הסגל יתווספו כתצפיות בתמונה הכללית.</p>
+            <p className="small">יש לעבור על כל התוספות לפני שליחת התחקיר לאישור. הציון שכבר מולא יישמר; ציוני הסגל יתווספו כתצפיות בתמונה הכללית.</p>
             {data.debrief.submittedAt && <p className="small t-orange">שילוב תוספות יחזיר את התחקיר להכנה לשליחה מחדש למפקד הקורס.</p>}
             <div className="row wrap gap-8">
               <label className="check"><input type="checkbox" disabled={busy} checked={selectedPending.length === pending.length} onChange={(e) => setSelected(e.target.checked ? pending.map((p) => p.id) : [])} /> סימון הכול</label>
@@ -141,15 +141,15 @@ function ContributionEditor({ data, sections, renderSection, onClose, onSubmitte
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  return <Modal title="התחקיר שלי — תוספות לאחראי השבוע" wide onClose={onClose} closable={!busy} footer={<div className="col gap-8"><ErrorBox error={error} /><div className="row wrap gap-8"><span className="small muted grow">יישלח לבדיקה לפני שילוב בתחקיר</span><button className="btn btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'שולח…' : 'שליחה לאחראי התחקיר'}</button></div></div>}>
+  return <Modal title={`התחקיר שלי — תוספות לאחראי ${data.debrief.kind === 'track' ? 'הציר' : 'השבוע'}`} wide onClose={onClose} closable={!busy} footer={<div className="col gap-8"><ErrorBox error={error} /><div className="row wrap gap-8"><span className="small muted grow">יישלח לבדיקה לפני שילוב בתחקיר</span><button className="btn btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'שולח…' : 'שליחה לאחראי התחקיר'}</button></div></div>}>
     <div className="col gap-16">
       <p className="info-box small">{data.debrief.title} — ממלאים רק את הסעיפים שרוצים להוסיף. הטיוטה נשמרת בלשונית הזאת עד השליחה.</p>
       <fieldset className="contribution-fields col gap-16" disabled={busy}>
         {sections.map((section, n) => renderSection(section, n, answers, (key, value) => save({ answers: { ...answers, [key]: value } })))}
         {(['now', 'next'] as const).map((horizon) => <section className="card" key={horizon}>
-          <div className="card-head"><h2>{LESSON_HORIZON_LABELS.weekly[horizon].title}</h2></div>
+          <div className="card-head"><h2>{LESSON_HORIZON_LABELS[data.debrief.kind][horizon].title}</h2></div>
           <div className="card-body col gap-12">
-            <p className="small muted">{LESSON_HORIZON_LABELS.weekly[horizon].hint}</p>
+            <p className="small muted">{LESSON_HORIZON_LABELS[data.debrief.kind][horizon].hint}</p>
             {lessons.map((lesson, i) => lesson.horizon !== horizon ? null : <div className="contribution-point col gap-8" key={i}>
               <label className="field"><span>הלקח</span><textarea className="textarea" value={lesson.body} maxLength={3000} onChange={(e) => patchLesson(i, { body: e.target.value })} /></label>
               <label className="field"><span>אחראי ללקח</span><Select className="select" value={lesson.ownerId ?? ''} onChange={(e) => patchLesson(i, { ownerId: e.target.value ? Number(e.target.value) : null })}><option value="">בחירת אחראי</option>{users.map((u) => <option key={u.id} value={u.id}>{u.displayName}</option>)}</Select></label>
@@ -157,7 +157,7 @@ function ContributionEditor({ data, sections, renderSection, onClose, onSubmitte
               {horizon === 'now' && <label className="field"><span>עד מתי</span><DateInput value={lesson.dueDate ?? ''} onChange={(date) => patchLesson(i, { dueDate: date || null })} /></label>}
               <button className="btn btn-ghost btn-sm" onClick={() => save({ lessons: lessons.filter((_, index) => index !== i) })}>הסרת הלקח</button>
             </div>)}
-            <button className="btn btn-sm" onClick={() => save({ lessons: [...lessons, { body: '', horizon, ownerId: null, dueDate: null, trackId: null }] })}><Icon name="plus" /> הוספת לקח</button>
+            <button className="btn btn-sm" onClick={() => save({ lessons: [...lessons, { body: '', horizon, ownerId: null, dueDate: null, trackId: data.debrief.trackId }] })}><Icon name="plus" /> הוספת לקח</button>
           </div>
         </section>)}
       </fieldset>

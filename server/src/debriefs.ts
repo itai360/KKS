@@ -14,6 +14,8 @@ import {
   goalsFromText,
   groupOf,
   isWeekDebrief,
+  isStaffDebrief,
+  LESSON_HORIZON_LABELS,
   NEXT_CYCLE_GROUPS,
   ownerNames,
   ownersOf,
@@ -55,6 +57,8 @@ interface DebriefRow {
   activity: string;
   week_id: number | null;
   week_name: string | null;
+  track_id: number | null;
+  track_name: string | null;
   facilitator_id: number | null;
   facilitator_name: string | null;
   participants: string;
@@ -72,26 +76,27 @@ interface DebriefRow {
 
 const BASE = `
 SELECT d.*, coalesce(e.title, nullif(d.activity, '')) AS event_title, w.name AS week_name, f.display_name AS facilitator_name, c.display_name AS created_by_name,
-  sb.display_name AS submitted_by_name,
+  sb.display_name AS submitted_by_name, tr.name AS track_name,
   (SELECT count(*) FROM tasks t WHERE t.debrief_id = d.id AND t.status NOT IN ('done', 'cancelled')) AS open_tasks
 FROM debriefs d
 JOIN users c ON c.id = d.created_by
 LEFT JOIN events e ON e.id = d.event_id AND e.deleted_at IS NULL
 LEFT JOIN weeks w ON w.id = d.week_id
+LEFT JOIN tracks tr ON tr.id = d.track_id
 LEFT JOIN users f ON f.id = d.facilitator_id
 LEFT JOIN users sb ON sb.id = d.submitted_by
 `;
 
 /** the weekly debrief is summed up - approved - by the commander; its lead sends it for approval */
-const needsApproval = (actor: UserRow, d: Pick<DebriefRow, 'kind'>) => d.kind === 'weekly' && !isCommander(actor);
+const needsApproval = (actor: UserRow, d: Pick<DebriefRow, 'kind'>) => isStaffDebrief(d.kind) && !isCommander(actor);
 
-function debriefLead(d: Pick<DebriefRow, 'facilitator_id' | 'week_id' | 'created_by'>): number {
-  return d.facilitator_id ?? (d.week_id ? db().get<{ lead_id: number | null }>('SELECT lead_id FROM weeks WHERE id = ?', d.week_id)?.lead_id : null) ?? d.created_by;
+function debriefLead(d: Pick<DebriefRow, 'facilitator_id' | 'week_id' | 'track_id' | 'created_by'>): number {
+  return d.facilitator_id ?? (d.track_id ? db().get<{ lead_id: number | null }>('SELECT lead_id FROM tracks WHERE id = ?', d.track_id)?.lead_id : null) ?? (d.week_id ? db().get<{ lead_id: number | null }>('SELECT lead_id FROM weeks WHERE id = ?', d.week_id)?.lead_id : null) ?? d.created_by;
 }
-const canEditDebrief = (actor: UserRow, d: Pick<DebriefRow, 'kind' | 'created_by' | 'facilitator_id' | 'week_id'>) =>
-  isCommander(actor) || (d.kind === 'weekly' ? debriefLead(d) === actor.id : d.created_by === actor.id || d.facilitator_id === actor.id);
+const canEditDebrief = (actor: UserRow, d: Pick<DebriefRow, 'kind' | 'created_by' | 'facilitator_id' | 'week_id' | 'track_id'>) =>
+  isCommander(actor) || (isStaffDebrief(d.kind) ? debriefLead(d) === actor.id : d.created_by === actor.id || d.facilitator_id === actor.id);
 
-const canContribute = (actor: UserRow, d: DebriefRow) => !!actor.active && d.kind === 'weekly' && d.status === 'draft' && debriefLead(d) !== actor.id;
+const canContribute = (actor: UserRow, d: DebriefRow) => !!actor.active && isStaffDebrief(d.kind) && d.status === 'draft' && debriefLead(d) !== actor.id;
 
 function counts(debriefId: number): Record<DebriefItemKind, number> {
   const out = { fact: 0, finding: 0, conclusion: 0, lesson: 0 } as Record<DebriefItemKind, number>;
@@ -171,6 +176,8 @@ function toDebrief(actor: UserRow, d: DebriefRow): Debrief {
     eventTitle: d.event_title,
     weekId: d.week_id,
     weekName: d.week_name,
+    trackId: d.track_id,
+    trackName: d.track_name,
     facilitatorId: d.facilitator_id,
     facilitatorName: d.facilitator_name,
     participants: d.participants,
@@ -239,6 +246,7 @@ export const debriefSchema = z.object({
   kind: z.enum(DEBRIEF_KINDS).optional().default('general'),
   /** a weekly debrief names its week (it often takes place on the next week's first day) */
   weekId: z.number().int().positive().nullable().optional().default(null),
+  trackId: z.number().int().positive().nullable().optional().default(null),
   answers: answersSchema.optional().default({}),
   title: z.string().trim().min(1, 'חובה לתת שם לתחקיר').max(200),
   occurredOn: z.string().refine(isDateKey, 'תאריך לא תקין'),
@@ -256,31 +264,42 @@ function weekRow(id: number): { id: number; number: number; name: string; goals:
   return w;
 }
 
+function debriefTrack(id: number | null | undefined) {
+  if (!id) throw badRequest('בחרו את ציר ההכשרה שהתחקיר עוסק בו');
+  const track = db().get<{ id: number; name: string; goals: string; lead_id: number | null }>('SELECT id, name, goals, lead_id FROM tracks WHERE id = ?', id);
+  if (!track) throw badRequest('הציר לא נמצא');
+  return track;
+}
+
 export function createDebrief(actor: UserRow, raw: z.input<typeof debriefSchema>): number {
   const d = debriefSchema.parse(raw);
   if (d.eventId && !db().get('SELECT 1 FROM events WHERE id = ? AND deleted_at IS NULL', d.eventId)) throw badRequest('הפעילות לא נמצאה');
   if (d.facilitatorId && !getUserRow(d.facilitatorId)?.active) throw badRequest('מנחה התחקיר אינו פעיל');
   const week = isWeekDebrief(d.kind) && d.weekId ? weekRow(d.weekId) : null;
   if (isWeekDebrief(d.kind) && !week) throw badRequest('בחרו את השבוע שהתחקיר עוסק בו');
+  const track = d.kind === 'track' ? debriefTrack(d.trackId) : null;
+  if (d.kind !== 'track' && d.trackId) throw badRequest('בחירת ציר לתחקיר זמינה בתחקיר ציר');
   checkPresenter(d.answers);
   let answers = tidyAnswers(d.kind, d.answers);
   // a weekly debrief starts from the goals its week set
   if (d.kind === 'weekly' && week && !answers.goals) answers = { ...answers, goals: goalsFromText(week.goals) };
+  if (track && !answers.goals) answers = { ...answers, goals: goalsFromText(track.goals) };
   // the company debrief: brought by the training officer of that day, unless another cadet was chosen
   if (d.kind === 'company' && answers.presenterId === undefined) answers = { ...answers, presenterId: companyPresenter(d.occurredOn)?.cadetId ?? null };
   const at = nowIso();
   const id = db().tx(() => {
     const newId = db().run(
-      `INSERT INTO debriefs(kind, answers, title, occurred_on, event_id, activity, week_id, facilitator_id, participants, summary, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO debriefs(kind, answers, title, occurred_on, event_id, activity, week_id, track_id, facilitator_id, participants, summary, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       d.kind,
       JSON.stringify(answers),
       d.title,
       d.occurredOn,
-      d.eventId,
-      d.eventId ? '' : d.activity,
-      week ? week.id : weekForDate(d.occurredOn),
-      d.facilitatorId ?? (d.kind === 'weekly' && week ? weekRowLead(week.id) : null) ?? actor.id,
+      track ? null : d.eventId,
+      track || d.eventId ? '' : d.activity,
+      track ? null : week ? week.id : weekForDate(d.occurredOn),
+      track?.id ?? null,
+      d.facilitatorId ?? track?.lead_id ?? (d.kind === 'weekly' && week ? weekRowLead(week.id) : null) ?? actor.id,
       d.participants,
       d.summary,
       actor.id,
@@ -300,17 +319,20 @@ export function updateDebrief(actor: UserRow, id: number, raw: Partial<z.input<t
   const cur = debriefRow(id);
   if (!canEditDebrief(actor, cur)) throw forbidden();
   const p = patchSchema(debriefSchema).extend({ status: z.enum(['draft', 'final']).optional() }).parse(raw);
-  if (cur.kind === 'weekly' && cur.status === 'final' && p.status !== 'draft') throw badRequest('התחקיר אושר. מפקד הקורס צריך להחזיר אותו לטיוטה לפני שינוי');
+  if (isStaffDebrief(cur.kind) && cur.status === 'final' && p.status !== 'draft') throw badRequest('התחקיר אושר. מפקד הקורס צריך להחזיר אותו לטיוטה לפני שינוי');
   const occurredOn = p.occurredOn ?? cur.occurred_on;
-  const eventId = p.eventId !== undefined ? p.eventId : cur.event_id;
+  const eventId = cur.kind === 'track' ? null : p.eventId !== undefined ? p.eventId : cur.event_id;
+  const trackId = p.trackId !== undefined ? p.trackId : cur.track_id;
+  if (cur.kind === 'track') debriefTrack(trackId);
+  else if (trackId) throw badRequest('בחירת ציר לתחקיר זמינה בתחקיר ציר');
   if (p.eventId && !db().get('SELECT 1 FROM events WHERE id = ? AND deleted_at IS NULL', p.eventId)) throw badRequest('הפעילות לא נמצאה');
   // answers come per question: two people filling different parts of the form both keep theirs
   if (p.answers) checkPresenter(p.answers);
   const answers = p.answers ? { ...parseAnswers(cur.answers), ...tidyAnswers(cur.kind, p.answers) } : parseAnswers(cur.answers);
   if (JSON.stringify(answers).length > 40000) throw badRequest('התחקיר ארוך מדי');
-  const weekId = isWeekDebrief(cur.kind) ? (p.weekId ? weekRow(p.weekId).id : cur.week_id) : weekForDate(occurredOn);
+  const weekId = cur.kind === 'track' ? null : isWeekDebrief(cur.kind) ? (p.weekId ? weekRow(p.weekId).id : cur.week_id) : weekForDate(occurredOn);
   // taking the approval of a weekly debrief back is the commander's, as giving it is
-  if (p.status === 'draft' && cur.status === 'final' && needsApproval(actor, cur)) throw forbidden('את אישור התחקיר השבועי מבטל מפקד הקורס');
+  if (p.status === 'draft' && cur.status === 'final' && needsApproval(actor, cur)) throw forbidden('את אישור התחקיר מבטל מפקד הקורס');
   const asked = p.status === 'final' && cur.status !== 'final';
   if (asked && pendingContributionPoints(id)) throw badRequest('לפני שליחה או אישור התחקיר יש לעבור על כל תוספות הסגל ולשלב או לדחות אותן');
   // the lead of a weekly debrief sends it to the commander, whose approval sums it up
@@ -319,13 +341,14 @@ export function updateDebrief(actor: UserRow, id: number, raw: Partial<z.input<t
   if (asked && cur.kind !== 'general') checkReady(cur, answers);
   db().tx(() => {
     db().run(
-      'UPDATE debriefs SET answers = ?, title = ?, occurred_on = ?, event_id = ?, activity = ?, week_id = ?, facilitator_id = ?, participants = ?, summary = ?, status = ?, updated_at = ? WHERE id = ?',
+      'UPDATE debriefs SET answers = ?, title = ?, occurred_on = ?, event_id = ?, activity = ?, week_id = ?, track_id = ?, facilitator_id = ?, participants = ?, summary = ?, status = ?, updated_at = ? WHERE id = ?',
       JSON.stringify(answers),
       p.title ?? cur.title,
       occurredOn,
       eventId,
-      eventId ? '' : (p.activity ?? cur.activity),
+      cur.kind === 'track' || eventId ? '' : (p.activity ?? cur.activity),
       weekId,
+      trackId,
       p.facilitatorId !== undefined ? p.facilitatorId : cur.facilitator_id,
       p.participants ?? cur.participants,
       p.summary ?? cur.summary,
@@ -338,17 +361,17 @@ export function updateDebrief(actor: UserRow, id: number, raw: Partial<z.input<t
     if (sending) {
       db().run('UPDATE debriefs SET submitted_at = ?, submitted_by = ? WHERE id = ?', nowIso(), actor.id, id);
       // the lead's part is done: their task to write it closes
-      if (weekId) closeWeeklyDebriefTask(actor, weekId);
+      if (cur.kind === 'weekly' && weekId) closeWeeklyDebriefTask(actor, weekId);
       logActivity({ userId: actor.id, action: 'debrief_sent', text: `${actor.display_name} שלח לאישור את התחקיר "${cur.title}"` });
       const lessons = counts(id).lesson;
       notify(
         commanderIds(),
-        { type: 'debrief', category: 'action', title: `התחקיר השבועי מחכה לאישורך: ${cur.title}`, body: `${actor.display_name} שלח · ${lessons} לקחים`, link: `/debriefs/${id}`, ref: `debrief-approval:${id}` },
+        { type: 'debrief', category: 'action', title: `התחקיר ${cur.kind === 'track' ? 'בציר' : 'השבועי'} מחכה לאישורך: ${cur.title}`, body: `${actor.display_name} שלח · ${lessons} לקחים`, link: `/debriefs/${id}`, ref: `debrief-approval:${id}` },
         actor.id,
       );
     }
     // the week or event it is about changed: the lessons kept for the next cycle follow it
-    if (p.weekId !== undefined || p.eventId !== undefined || p.activity !== undefined || p.title !== undefined) {
+    if (p.weekId !== undefined || p.trackId !== undefined || p.eventId !== undefined || p.activity !== undefined || p.title !== undefined) {
       const t = lessonTarget(debriefRow(id));
       db().run("UPDATE debrief_items SET target = ?, target_key = ?, target_week = ? WHERE debrief_id = ? AND horizon = 'next'", t.target, t.key, t.week, id);
     }
@@ -431,7 +454,7 @@ function lessonsToTasks(actor: UserRow, d: DebriefRow): number {
 
 export function deleteDebrief(actor: UserRow, id: number): void {
   const d = debriefRow(id);
-  if (d.kind === 'weekly' ? !canEditDebrief(actor, d) : !isCommander(actor) && d.created_by !== actor.id) throw forbidden();
+  if (isStaffDebrief(d.kind) ? !canEditDebrief(actor, d) : !isCommander(actor) && d.created_by !== actor.id) throw forbidden();
   db().run('DELETE FROM debriefs WHERE id = ?', id);
   changed('debriefs', 'tasks');
 }
@@ -554,6 +577,7 @@ function settleOwners(horizon: LessonHorizon | null, raw: unknown[]): { list: Pr
 
 /** what a lesson for the next cycle is for: the week (by number and name) or the event (by name) */
 function lessonTarget(d: DebriefRow): { target: string; key: string; week: number | null } {
+  if (d.kind === 'track' && d.track_name) return { target: `ציר ${d.track_name}`, key: searchKey(d.track_name), week: null };
   if (isWeekDebrief(d.kind) && d.week_id) {
     const w = weekRow(d.week_id);
     return { target: `שבוע ${w.number} · ${w.name}`, key: searchKey(w.name), week: w.number };
@@ -565,8 +589,9 @@ function lessonTarget(d: DebriefRow): { target: string; key: string; week: numbe
 export function addItem(actor: UserRow, debriefId: number, raw: z.input<typeof itemSchema>): number {
   const d = debriefRow(debriefId);
   if (!canEditDebrief(actor, d)) throw forbidden();
-  requireWeeklyDraft(d);
+  requireStaffDraft(d);
   const it = itemSchema.parse(raw);
+  if (raw.trackId === undefined && it.kind === 'lesson') it.trackId = d.track_id;
   if (it.ownerId && !getUserRow(it.ownerId)?.active) throw badRequest('האחראי שנבחר אינו פעיל');
   checkTrack(it.trackId);
   let owners: ProposalOwner[] = [];
@@ -599,7 +624,7 @@ function insertItem(d: DebriefRow, it: Pick<DebriefItem, 'kind' | 'body' | 'hori
     t.key,
     t.week,
     it.owners?.length ? JSON.stringify(it.owners) : '',
-    it.kind === 'lesson' ? (it.trackId ?? null) : null,
+    it.kind === 'lesson' ? (it.trackId === undefined ? d.track_id : it.trackId) : null,
   ).id;
   db().run('UPDATE debriefs SET updated_at = ? WHERE id = ?', nowIso(), d.id);
   return id;
@@ -722,7 +747,7 @@ export function updateItem(actor: UserRow, id: number, raw: z.input<typeof itemP
   const i = itemRow(id);
   const d = debriefRow(i.debrief_id);
   if (!canEditDebrief(actor, d)) throw forbidden();
-  requireWeeklyDraft(d);
+  requireStaffDraft(d);
   const p = itemPatchSchema.parse(raw);
   const text = p.body !== undefined ? p.body.trim() : i.body;
   if (!text) throw badRequest('הפריט ריק');
@@ -749,7 +774,7 @@ export function deleteItem(actor: UserRow, id: number): void {
   const i = itemRow(id);
   const d = debriefRow(i.debrief_id);
   if (!canEditDebrief(actor, d)) throw forbidden();
-  requireWeeklyDraft(d);
+  requireStaffDraft(d);
   db().run('DELETE FROM debrief_items WHERE id = ?', id);
   changed('debriefs');
 }
@@ -762,12 +787,12 @@ export const itemTaskSchema = z.object({
   priority: z.enum(PRIORITIES).optional().default('normal'),
 });
 
-function requireWeeklyDraft(d: DebriefRow): void {
-  if (d.kind === 'weekly' && d.status === 'final') throw badRequest('התחקיר אושר. מפקד הקורס צריך להחזיר אותו לטיוטה לפני שינוי');
+function requireStaffDraft(d: DebriefRow): void {
+  if (isStaffDebrief(d.kind) && d.status === 'final') throw badRequest('התחקיר אושר. מפקד הקורס צריך להחזיר אותו לטיוטה לפני שינוי');
 }
 
-function requireApprovedWeeklyLesson(d: DebriefRow): void {
-  if (d.kind === 'weekly' && d.status !== 'final') throw badRequest('לפני הפיכת לקח למשימה או לתבנית נדרש אישור מפקד הקורס לתחקיר');
+function requireApprovedStaffLesson(d: DebriefRow): void {
+  if (isStaffDebrief(d.kind) && d.status !== 'final') throw badRequest('לפני הפיכת לקח למשימה או לתבנית נדרש אישור מפקד הקורס לתחקיר');
 }
 
 /** "אילו משימות נוצרות בעקבות הלקחים?" - a lesson or conclusion becomes a task. */
@@ -775,7 +800,7 @@ export function itemToTask(actor: UserRow, itemId: number, raw: z.input<typeof i
   const i = itemRow(itemId);
   const d = debriefRow(i.debrief_id);
   if (!canEditDebrief(actor, d)) throw forbidden();
-  requireApprovedWeeklyLesson(d);
+  requireApprovedStaffLesson(d);
   const input = itemTaskSchema.parse(raw);
   let ids: number[] = [];
   db().tx(() => {
@@ -802,7 +827,7 @@ export function itemToTask(actor: UserRow, itemId: number, raw: z.input<typeof i
 /** A lesson that should happen every time becomes a recurring task (commander only, like all recurring tasks). */
 export function itemToRecurring(actor: UserRow, itemId: number, raw: z.input<typeof recurringSchema>): number {
   if (!may(actor, 'templates')) throw forbidden('משימות חוזרות מוגדרות על ידי מפקד הקורס');
-  requireApprovedWeeklyLesson(debriefRow(itemRow(itemId).debrief_id));
+  requireApprovedStaffLesson(debriefRow(itemRow(itemId).debrief_id));
   let ruleId = 0;
   db().tx(() => {
     ruleId = saveRule(actor, raw);
@@ -824,7 +849,7 @@ export const itemTemplateSchema = z.object({
 export function itemToTemplate(actor: UserRow, itemId: number, raw: z.input<typeof itemTemplateSchema>): void {
   if (!may(actor, 'templates')) throw forbidden('תבניות מנוהלות על ידי מפקד הקורס');
   const i = itemRow(itemId);
-  requireApprovedWeeklyLesson(debriefRow(i.debrief_id));
+  requireApprovedStaffLesson(debriefRow(i.debrief_id));
   const input = itemTemplateSchema.parse(raw);
   const tpl = getTemplate(input.templateId);
   db().tx(() => {
@@ -886,13 +911,13 @@ function bankRows(): BankRow[] {
 function forWeek(rows: BankRow[], w: { id: number; number: number; name: string }, prep = staffPrepOf(w.id)): BankRow[] {
   if (prep) return rows.filter((r) => r.week_id !== w.id && r.occurred_on < prep.before);
   const key = searchKey(w.name);
-  return rows.filter((r) => r.week_id !== w.id && (r.target_week === w.number || (!!r.target_key && r.target_key === key)));
+  return rows.filter((r) => r.kind !== 'track' && r.week_id !== w.id && (r.target_week === w.number || (!!r.target_key && r.target_key === key)));
 }
 
 /** for an event: what was written for an event of that name - not by this very event */
 function forEvent(rows: BankRow[], e: { id: number; title: string }): BankRow[] {
   const key = searchKey(e.title);
-  return rows.filter((r) => r.event_id !== e.id && r.target_week === null && !!r.target_key && !!key && (key.includes(r.target_key) || r.target_key.includes(key)));
+  return rows.filter((r) => r.kind !== 'track' && r.event_id !== e.id && r.target_week === null && !!r.target_key && !!key && (key.includes(r.target_key) || r.target_key.includes(key)));
 }
 
 // the preparation weeks decide a lesson once, for all of them: on the first of them
@@ -976,7 +1001,7 @@ export function reviewLesson(actor: UserRow, itemId: number, raw: z.input<typeof
     itemId,
   );
   if (!item || item.kind !== 'lesson' || item.horizon !== 'next') throw notFound('הלקח לא נמצא');
-  if (p.decision === 'task') requireApprovedWeeklyLesson(debriefRow(itemRow(itemId).debrief_id));
+  if (p.decision === 'task') requireApprovedStaffLesson(debriefRow(itemRow(itemId).debrief_id));
   const f = { weekId: p.weekId, eventId: p.eventId };
   const event = p.eventId ? eventRow(p.eventId) : null;
   if (p.weekId) weekRow(p.weekId);
@@ -1179,7 +1204,7 @@ function pendingContributionPoints(id: number): number {
 
 function contributionDebrief(id: number, draft = false): DebriefRow {
   const d = debriefRow(id);
-  if (d.kind !== 'weekly') throw badRequest('תוספות סגל זמינות בתחקיר השבועי');
+  if (!isStaffDebrief(d.kind)) throw badRequest('תוספות סגל זמינות בתחקיר שבועי ובתחקיר ציר');
   if (draft && d.status !== 'draft') throw badRequest('התחקיר כבר אושר. מפקד הקורס צריך להחזיר אותו לטיוטה לפני הוספה או סקירה');
   return d;
 }
@@ -1217,8 +1242,8 @@ export const contributionSchema = z.object({
 type NewContributionPoint = Pick<DebriefContributionPoint, 'questionId' | 'label' | 'value' | 'lesson'>;
 
 /** Validate the same weekly question shapes, allowing a contributor to fill only relevant sections. */
-function contributionPoints(answers: DebriefAnswers, lessons: DebriefContributionLesson[]): NewContributionPoint[] {
-  const questions = formFor('weekly').flatMap((s) => s.questions);
+function contributionPoints(answers: DebriefAnswers, lessons: DebriefContributionLesson[], kind: DebriefKind = 'weekly'): NewContributionPoint[] {
+  const questions = formFor(kind).flatMap((s) => s.questions);
   if (Object.keys(answers).some((key) => !questions.some((q) => q.id === key))) throw badRequest('סעיף לא מוכר בטופס התחקיר');
   const points: NewContributionPoint[] = [];
   for (const q of questions) {
@@ -1240,7 +1265,7 @@ function contributionPoints(answers: DebriefAnswers, lessons: DebriefContributio
   for (const lesson of lessons) {
     checkTrack(lesson.trackId);
     if (lesson.ownerId && !getUserRow(lesson.ownerId)?.active) throw badRequest('האחראי שנבחר אינו פעיל');
-    points.push({ questionId: null, label: lesson.horizon === 'now' ? 'לקחים להמשך המחזור' : 'לקחים לשבוע הזה במחזור הבא', value: null, lesson });
+    points.push({ questionId: null, label: LESSON_HORIZON_LABELS[kind][lesson.horizon].title, value: null, lesson });
   }
   if (!points.length) throw badRequest('הוסיפו לפחות נקודה אחת לפני השליחה');
   if (points.length > 200 || JSON.stringify(points).length > 80000) throw badRequest('התוספת ארוכה מדי');
@@ -1256,10 +1281,11 @@ function insertContribution(d: DebriefRow, author: { id: number | null; name: st
 
 export function submitDebriefContribution(actor: UserRow, id: number, raw: z.input<typeof contributionSchema>): void {
   const input = contributionSchema.parse(raw);
-  const points = contributionPoints(input.answers, input.lessons);
   db().tx(() => {
     const d = contributionDebrief(id, true);
     if (!actor.active || debriefLead(d) === actor.id) throw forbidden('אחראי התחקיר ממלא את הטופס הראשי');
+    const lessons = input.lessons.map((lesson, i) => ({ ...lesson, trackId: raw.lessons?.[i]?.trackId === undefined ? d.track_id : lesson.trackId }));
+    const points = contributionPoints(input.answers, lessons, d.kind);
     insertContribution(d, { id: actor.id, name: actor.display_name }, points);
     logActivity({ userId: actor.id, action: 'debrief_contribution', text: `${actor.display_name} שלח ${points.length} נקודות לסקירת אחראי התחקיר "${d.title}"` });
   });
@@ -1294,12 +1320,12 @@ export function reviewDebriefContributions(actor: UserRow, id: number, raw: z.in
           insertItem(d, { kind: 'lesson', ...lesson }, point.author_id, point.created_at);
         } else if (point.question_id) {
           const value: unknown = JSON.parse(point.value);
-          const question = formFor('weekly').flatMap((s) => s.questions).find((q) => q.id === point.question_id)!;
+          const question = formFor(d.kind).flatMap((s) => s.questions).find((q) => q.id === point.question_id)!;
           const key = question.id;
           if (question.type === 'list' || question.type === 'goals') answers[key] = [...(Array.isArray(answers[key]) ? answers[key] as unknown[] : []), value];
           else if (question.type === 'rating') {
             if (typeof answers[key] !== 'number') answers[key] = value;
-            else answers.headline = [answers.headline, `${point.author_name} — ציון לשבוע: ${String(value)}/5`].filter(Boolean).join('\n\n');
+            else answers.headline = [answers.headline, `${point.author_name} — ${question.label}: ${String(value)}/5`].filter(Boolean).join('\n\n');
           } else answers[key] = [answers[key], String(value)].filter(Boolean).join('\n\n');
         }
       }

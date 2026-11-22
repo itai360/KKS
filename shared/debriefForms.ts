@@ -4,18 +4,20 @@
 // cadet who holds the broad experience of training officer (הקה"ד הרוחבי).
 // One definition serves the screen and the server's check before summing up.
 
-export const DEBRIEF_KINDS = ['general', 'weekly', 'event', 'company'] as const;
+export const DEBRIEF_KINDS = ['general', 'weekly', 'track', 'event', 'company'] as const;
 export type DebriefKind = (typeof DEBRIEF_KINDS)[number];
 
 export const DEBRIEF_KIND_LABELS: Record<DebriefKind, string> = {
   general: 'תחקיר פעילות',
   weekly: 'תחקיר שבועי',
+  track: 'תחקיר ציר',
   event: 'תחקיר מופע עצים',
   company: 'תחק"ש פלוגתי',
 };
 
 export const DEBRIEF_KIND_HINTS: Record<DebriefKind, string> = {
   weekly: 'בסוף כל שבוע: מה הושג, מה לשמר ומה לשפר - ולקחים עם אחראי לשבוע הבא ולאותו שבוע במחזור הבא.',
+  track: 'בוחרים ציר הכשרה ומתבוננים במטרות, במה לשמר ובמה לשפר - באותו מבנה של התחקיר השבועי, עם לקחים להמשך ולמחזור הבא.',
   event: 'אחרי מופע עצים (מארס, תרגיל מסכם, ניווט לילה): מטרות, ציר זמן, בטיחות, לוגיסטיקה וכוח אדם - ולקחים למופע הבא.',
   general: 'עובדות, ממצאים, מסקנות ולקחים - לכל פעילות אחרת.',
   company: 'הקה"ד הרוחבי מעביר את התחקיר מול הצוערים: נושאים מול הסגל (על השבוע שעבר, על תרגיל העצים וכללי), מול סגל הרוחב ומול הפלוגה - ולכל נושא הצעה ובאחריות מי.',
@@ -27,8 +29,11 @@ export const COMPANY_DEBRIEF_ROLE = 'קה"ד';
 /** a debrief about a week (the week is chosen, not read from the date) */
 export const isWeekDebrief = (kind: DebriefKind): boolean => kind === 'weekly' || kind === 'company';
 
+/** The weekly and track forms share staff contributions and commander approval. */
+export const isStaffDebrief = (kind: DebriefKind): boolean => kind === 'weekly' || kind === 'track';
+
 /** a form made of points (the company debrief) sums up with lessons or without; the others need one */
-export const LESSON_REQUIRED: Record<DebriefKind, boolean> = { general: false, weekly: true, event: true, company: false };
+export const LESSON_REQUIRED: Record<DebriefKind, boolean> = { general: false, weekly: true, track: true, event: true, company: false };
 
 export type QuestionType = 'text' | 'list' | 'proposals' | 'rating' | 'goals' | 'numbers' | 'flag';
 
@@ -353,8 +358,18 @@ export const COMPANY_FORM: DebriefSection[] = [
   },
 ];
 
+/** Same questions and answer shapes as the weekly form, phrased for a training track. */
+export const TRACK_FORM: DebriefSection[] = WEEKLY_FORM.map((section) => ({
+  ...section,
+  title: section.id === 'goals' ? 'מטרות הציר' : section.title,
+  questions: section.questions.map((question) => ({
+    ...question,
+    label: question.id === 'rating' ? 'ציון לציר' : question.id === 'headline' ? 'במשפט אחד - איך התקדם הציר?' : question.id === 'cadets' ? 'מה עלה מהצוערים בציר? (משוב, מצב רוח, צוערים במעקב)' : question.label,
+  })),
+}));
+
 export function formFor(kind: DebriefKind): DebriefSection[] {
-  return kind === 'weekly' ? WEEKLY_FORM : kind === 'event' ? EVENT_FORM : kind === 'company' ? COMPANY_FORM : [];
+  return kind === 'weekly' ? WEEKLY_FORM : kind === 'track' ? TRACK_FORM : kind === 'event' ? EVENT_FORM : kind === 'company' ? COMPANY_FORM : [];
 }
 
 /**
@@ -376,6 +391,10 @@ export const LESSON_HORIZON_LABELS: Record<DebriefKind, Record<LessonHorizon, { 
   weekly: {
     now: { title: 'לקחים להמשך המחזור', hint: 'כל לקח עם אחראי ותאריך - בסיכום התחקיר הוא נפתח כמשימה.' },
     next: { title: 'לקחים לשבוע הזה במחזור הבא', hint: 'נשמרים בבנק הלקחים ויוצגו כשהשבוע הזה יגיע במחזור הבא.' },
+  },
+  track: {
+    now: { title: 'לקחים להמשך המחזור', hint: 'כל לקח עם אחראי ותאריך - לאחר אישור מפקד הקורס הוא נפתח כמשימה בציר שנבחר.' },
+    next: { title: 'לקחים לציר במחזור הבא', hint: 'נשמרים בבנק הלקחים ובציר ההכשרה, גם למחזור הבא.' },
   },
   event: {
     now: { title: 'לקחים לביצוע עכשיו', hint: 'כל לקח עם אחראי ותאריך - בסיכום התחקיר הוא נפתח כמשימה.' },

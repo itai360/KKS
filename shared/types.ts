@@ -1588,6 +1588,9 @@ export interface Debrief {
   weekId: number | null;
   weekName: string | null;
   facilitatorId: number | null;
+  /** A track debrief's selected training track. */
+  trackId: number | null;
+  trackName: string | null;
   facilitatorName: string | null;
   participants: string;
   summary: string;

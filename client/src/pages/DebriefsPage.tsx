@@ -45,7 +45,7 @@ const KIND_HINT: Record<DebriefItemKind, string> = {
   lesson: 'מה עושים אחרת מעכשיו',
 };
 
-const KIND_ICONS: Record<DebriefKind, string> = { weekly: 'calendar', company: 'cap', event: 'zap', general: 'lightbulb' };
+const KIND_ICONS: Record<DebriefKind, string> = { weekly: 'calendar', track: 'route', company: 'cap', event: 'zap', general: 'lightbulb' };
 const isKind = (v: string | null): v is DebriefKind => DEBRIEF_KINDS.includes(v as DebriefKind);
 
 const ITEM_ONE: Record<(typeof DEBRIEF_ITEM_KINDS)[number], string> = { fact: 'עובדה אחת', finding: 'ממצא אחד', conclusion: 'מסקנה אחת', lesson: 'לקח אחד' };
@@ -92,6 +92,7 @@ export function DebriefsPage() {
           <span className="mono">{shortDate(d.occurredOn)}</span>
           {!isWeekDebrief(d.kind) && d.eventTitle && <span className="sep">{d.eventTitle}</span>}
           {d.weekName && <span className="sep">{d.weekName}</span>}
+          {d.kind === 'track' && <span className="sep">{d.trackName ? `ציר ${d.trackName}` : 'ציר שנמחק'}</span>}
           {d.presenterName && <span className="sep">מעביר: {d.presenterName}</span>}
           {d.facilitatorName && <span className="sep">{d.kind === 'company' ? 'אחראי' : 'מנחה'}: {d.facilitatorName}</span>}
         </div>
@@ -113,7 +114,7 @@ export function DebriefsPage() {
     <div className="page">
       <PageHead
         title="תחקירים"
-        sub="תחקיר שבועי, תחקיר מופע עצים ותחקיר פעילות - וכל לקח מקבל אחראי ותאריך והופך למשימה, או נשמר למחזור הבא."
+        sub="תחקיר שבועי, תחקיר ציר, תחקיר מופע עצים ותחקיר פעילות - וכל לקח מקבל אחראי ותאריך והופך למשימה, או נשמר למחזור הבא."
         actions={
           <>
             {tab === 'list' && <BulkToggle />}
@@ -144,6 +145,7 @@ export function DebriefsPage() {
                 options={[
                   { value: 'all', label: 'הכל' },
                   { value: 'weekly', label: 'שבועיים' },
+                  { value: 'track', label: 'צירים' },
                   { value: 'company', label: 'פלוגתיים' },
                   { value: 'event', label: 'מופעים עצימים' },
                   { value: 'general', label: 'פעילויות' },
@@ -205,7 +207,7 @@ function KindPicker({ onPick, onClose }: { onPick: (k: DebriefKind) => void; onC
   return (
     <Modal title="איזה תחקיר?" onClose={onClose}>
       <div className="kind-cards">
-        {(['weekly', 'company', 'event', 'general'] as const).map((k, i) => (
+        {(['weekly', 'track', 'company', 'event', 'general'] as const).map((k, i) => (
           <button key={k} type="button" className={`kind-card ${KIND_TONES[k]}`} onClick={() => onPick(k)} data-autofocus={i === 0 || undefined}>
             <span className="kind-icon">
               <Icon name={KIND_ICONS[k]} />
@@ -225,7 +227,7 @@ function KindPicker({ onPick, onClose }: { onPick: (k: DebriefKind) => void; onC
 function LessonsBank() {
   const { data, error, loading } = useApi<BankLesson[]>('/api/lessons', ['debriefs']);
   const [q, setQ] = useState('');
-  const [kind, setKind] = useState<'all' | 'weekly' | 'event'>('all');
+  const [kind, setKind] = useState<'all' | 'weekly' | 'track' | 'event'>('all');
   // the weeks: the weekly debriefs' lessons and the company debriefs'
   const list = (data ?? []).filter((l) => (kind === 'all' || (kind === 'weekly' ? isWeekDebrief(l.debriefKind) : l.debriefKind === kind)) && matchesSearch(q, l.body, l.target, l.debriefTitle, l.ownerName));
   const groups = new Map<string, BankLesson[]>();
@@ -247,6 +249,7 @@ function LessonsBank() {
               options={[
                 { value: 'all', label: 'הכל' },
                 { value: 'weekly', label: 'שבועות' },
+                { value: 'track', label: 'צירים' },
                 { value: 'event', label: 'מופעים' },
               ]}
             />
@@ -268,7 +271,7 @@ function LessonsBank() {
             {[...groups].map(([target, items]) => (
               <div key={target} className="card">
                 <div className="card-head">
-                  <Icon name={isWeekDebrief(items[0].debriefKind) ? 'calendar' : 'zap'} />
+                  <Icon name={KIND_ICONS[items[0].debriefKind]} />
                   <h3 className="grow">{target}</h3>
                   <span className="mono tiny muted">{items.length}</span>
                 </div>
@@ -313,10 +316,13 @@ interface Activity {
 function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onClose }: { debrief?: Debrief; kind?: DebriefKind; eventId?: number; weekId?: number; onClose: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
-  const { users, user } = useSession();
+  const { users, user, tracks } = useSession();
   const kind = debrief?.kind ?? newKind;
   // a weekly debrief (and the company's) is about a week - often held on the next week's first day
   const weekly = isWeekDebrief(kind);
+  const isTrack = kind === 'track';
+  const [trackId, setTrackId] = useState<number | null>(debrief?.trackId ?? null);
+  const track = tracks.find((t) => t.id === trackId);
   const company = kind === 'company';
   const weeks = useApi<Week[]>(weekly ? '/api/weeks' : null, ['weeks']).data;
   const [weekSet, setWeekSet] = useState<number | null>(debrief?.weekId ?? weekId ?? null);
@@ -335,14 +341,14 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
   const presenter = presenterSet ?? (officer ? String(officer.cadetId) : '');
   // ...and the staff member who mentors that experience looks after it, unless another is chosen
   const [facilitatorSet, setFacilitator] = useState<string | null>(debrief ? String(debrief.facilitatorId ?? user.id) : null);
-  const facilitator = facilitatorSet ?? String((kind === 'weekly' && week?.leadId) || (company && officer?.mentorId) || user.id);
+  const facilitator = facilitatorSet ?? String((isTrack && track?.leadId) || (kind === 'weekly' && week?.leadId) || (company && officer?.mentorId) || user.id);
   const [participants, setParticipants] = useState(debrief?.participants ?? '');
   const [summary, setSummary] = useState(debrief?.summary ?? '');
   const [error, setError] = useState<string | null>(null);
 
   // the activities of the chosen day: the course schedule and the synced Google calendar
-  const dayEvents = useApi<ScheduleEvent[]>(weekly ? null : `/api/events?from=${date}&to=${date}`, ['events']);
-  const dayExternal = useApi<ExternalEvent[]>(weekly ? null : `/api/calendar/external?from=${date}&to=${date}`, ['events']);
+  const dayEvents = useApi<ScheduleEvent[]>(weekly || isTrack ? null : `/api/events?from=${date}&to=${date}`, ['events']);
+  const dayExternal = useApi<ExternalEvent[]>(weekly || isTrack ? null : `/api/calendar/external?from=${date}&to=${date}`, ['events']);
   const byTime = (a: Activity, b: Activity) => (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title, 'he');
   const schedule: Activity[] = (dayEvents.data ?? []).filter((e) => !e.cancelled).map((e) => ({ key: `e:${e.id}`, time: e.startTime, title: e.title })).sort(byTime);
   const calendar: Activity[] = (dayExternal.data ?? []).map((e) => ({ key: `x:${e.id}`, time: e.startTime, title: e.title })).sort(byTime);
@@ -362,7 +368,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
       : null;
   const chosen = known.find((a) => a.key === current) ?? kept;
   const loadingDay = (dayEvents.loading && !dayEvents.data) || (dayExternal.loading && !dayExternal.data);
-  const effectiveTitle = title || (weekly ? (week ? `${company ? 'תחק"ש פלוגתי' : 'תחקיר שבועי'} - ${week.name}` : '') : chosen ? `תחקיר ${chosen.title}` : '');
+  const effectiveTitle = title || (isTrack ? (track ? `תחקיר ציר - ${track.name}` : '') : weekly ? (week ? `${company ? 'תחק"ש פלוגתי' : 'תחקיר שבועי'} - ${week.name}` : '') : chosen ? `תחקיר ${chosen.title}` : '');
   const label = (a: Activity) => (a.time ? `${a.time} · ${a.title}` : a.key.startsWith('x:') ? `כל היום · ${a.title}` : a.title);
 
   const save = async () => {
@@ -370,8 +376,9 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
     const body = {
       title: effectiveTitle,
       occurredOn: date,
-      eventId: !weekly && chosen?.key.startsWith('e:') ? Number(chosen.key.slice(2)) : null,
-      activity: !weekly && chosen && !chosen.key.startsWith('e:') ? chosen.title : '',
+      eventId: !weekly && !isTrack && chosen?.key.startsWith('e:') ? Number(chosen.key.slice(2)) : null,
+      activity: !weekly && !isTrack && chosen && !chosen.key.startsWith('e:') ? chosen.title : '',
+      trackId: isTrack ? (track?.id ?? null) : null,
       facilitatorId: facilitator ? Number(facilitator) : null,
       participants,
       summary,
@@ -386,7 +393,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
         const patch: Partial<typeof body> & { weekId?: number; answers?: { presenterId: number | null } } = changedFields<typeof rest>(debrief, rest);
         if (company && presenterId !== debrief.presenterId) patch.answers = { presenterId };
         // the activity is one choice - a schedule event or a calendar entry by name
-        if (!weekly && (eventId !== debrief.eventId || activity !== (debrief.eventId ? '' : (debrief.eventTitle ?? '')))) Object.assign(patch, { eventId, activity });
+        if (!weekly && !isTrack && (eventId !== debrief.eventId || activity !== (debrief.eventId ? '' : (debrief.eventTitle ?? '')))) Object.assign(patch, { eventId, activity });
         if (weekly && week && week.id !== debrief.weekId) patch.weekId = week.id;
         if (Object.keys(patch).length) await api.patch(`/api/debriefs/${debrief.id}`, patch);
       }
@@ -407,7 +414,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
       onClose={onClose}
       footer={
         <>
-          <button className="btn btn-primary" onClick={() => void save()} disabled={!effectiveTitle.trim() || (weekly && !week)}>
+          <button className="btn btn-primary" onClick={() => void save()} disabled={!effectiveTitle.trim() || (weekly && !week) || (isTrack && !track)}>
             {debrief ? 'שמור' : 'פתח תחקיר'}
           </button>
           <button className="btn btn-ghost" onClick={onClose}>
@@ -418,6 +425,14 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
     >
       {!debrief && kind !== 'general' && <div className="info-box mb-12">{DEBRIEF_KIND_HINTS[kind]}</div>}
       <div className="form-grid">
+        {isTrack && (
+          <Field label="ציר ההכשרה שהתחקיר עוסק בו" required className="span-2" hint={!tracks.length ? 'אין צירים בקורס. הוסיפו ציר במסך צירי הכשרה.' : 'מטרות הציר ואחראי הציר ייטענו כברירת מחדל בפתיחת התחקיר.'}>
+            <Select className="select" value={track?.id ?? ''} onChange={(e) => { setTrackId(e.target.value ? Number(e.target.value) : null); if (!debrief) setTitle(''); }} data-autofocus required>
+              <option value="">בחירת ציר הכשרה...</option>
+              {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </Select>
+          </Field>
+        )}
         {weekly && (
           <Field
             label="השבוע שהתחקיר עוסק בו"
@@ -449,9 +464,9 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
           </Field>
         )}
         <Field label="נושא התחקיר" required className="span-2">
-          <input className="input" value={effectiveTitle} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'event' ? 'לדוגמה: תחקיר מארס טורקי' : 'לדוגמה: תחקיר מטווח הפעלת כוח'} data-autofocus={!weekly || undefined} />
+          <input className="input" value={effectiveTitle} onChange={(e) => setTitle(e.target.value)} placeholder={isTrack ? 'לדוגמה: תחקיר ציר אימון גופני' : kind === 'event' ? 'לדוגמה: תחקיר מארס טורקי' : 'לדוגמה: תחקיר מטווח הפעלת כוח'} data-autofocus={(!weekly && !isTrack) || undefined} />
         </Field>
-        <Field label={weekly ? 'תאריך התחקיר' : 'תאריך האירוע'}>
+        <Field label={weekly || isTrack ? 'תאריך התחקיר' : 'תאריך האירוע'}>
           <DateInput
             value={date}
             onChange={(v) => {
@@ -460,7 +475,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
             }}
           />
         </Field>
-        {!weekly && (
+        {!weekly && !isTrack && (
         <Field label={kind === 'event' ? 'המופע בלו"ז' : 'פעילות בלו"ז'} hint={loadingDay ? 'טוען את הפעילויות של היום...' : !known.length ? `אין פעילויות ב-${shortDate(date)} בלו"ז וביומן` : undefined}>
           <Select className="select" value={chosen?.key ?? ''} onChange={(e) => setPick(e.target.value)}>
             <option value="">ללא</option>

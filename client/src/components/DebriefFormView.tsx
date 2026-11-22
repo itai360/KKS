@@ -16,6 +16,7 @@ import {
   groupOf,
   groupOwner,
   isWeekDebrief,
+  isStaffDebrief,
   NEXT_CYCLE_GROUPS,
   OWNER_GROUP_LABELS,
   OWNER_GROUPS,
@@ -291,7 +292,7 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
   };
   const waiting = d.status === 'draft' && !!d.submittedAt;
 
-  const about = isWeekDebrief(d.kind) ? (data.week ? `שבוע ${data.week.number} · ${data.week.name}` : d.weekName) : d.eventTitle;
+  const about = d.kind === 'track' ? (d.trackName ? `ציר ${d.trackName}` : 'ציר שנמחק — יש לבחור ציר בפרטי התחקיר') : isWeekDebrief(d.kind) ? (data.week ? `שבוע ${data.week.number} · ${data.week.name}` : d.weekName) : d.eventTitle;
   // what earlier cycles kept for this week or event - decided about on the week page, or here by the commander
   const prior = isWeekDebrief(d.kind) && d.weekId ? { weekId: d.weekId } : d.kind === 'event' && d.eventId ? { eventId: d.eventId } : null;
   const tone = KIND_TONES[d.kind];
@@ -428,7 +429,7 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
             )}
           </div>
 
-          {d.kind === 'weekly' && <DebriefContributions
+          {isStaffDebrief(d.kind) && <DebriefContributions
             data={data} setData={setData} beforeReview={flush} sections={sections}
             renderSection={(section, n, answers, onChange) => <Section key={section.id} section={{ ...section, questions: section.questions.map((q) => ({ ...q, required: false })) }} n={n + 1} answers={answers} editable onChange={onChange} onDone={() => {}} idPrefix="contribution-" />}
             renderPoint={(point) => {
@@ -1087,7 +1088,7 @@ function LessonsCard({
           <LessonRow key={l.id} lesson={l} now={now} pool={pool} editable={editable} run={run} />
         ))}
         {!items.length && !editable && <p className="muted">-</p>}
-        {editable && <AddLesson debriefId={d.id} horizon={horizon} pool={pool} run={run} first={!items.length} />}
+        {editable && <AddLesson debriefId={d.id} defaultTrackId={d.trackId} horizon={horizon} pool={pool} run={run} first={!items.length} />}
       </div>
     </section>
   );
@@ -1209,12 +1210,14 @@ function LessonRow({
 
 function AddLesson({
   debriefId,
+  defaultTrackId,
   horizon,
   pool,
   run,
   first,
 }: {
   debriefId: number;
+  defaultTrackId: number | null;
   horizon: LessonHorizon;
   pool: Pool | null;
   run: (fn: () => Promise<DebriefDetail>, ok?: string) => Promise<boolean>;
@@ -1224,7 +1227,8 @@ function AddLesson({
   const [body, setBody] = useState('');
   const [owner, setOwner] = useState<number | null>(null);
   const [owners, setOwners] = useState<ProposalOwner[]>([]);
-  const [track, setTrack] = useState<number | null>(null);
+  const [chosenTrack, setTrack] = useState<number | null | undefined>(undefined);
+  const track = chosenTrack === undefined ? defaultTrackId : chosenTrack;
   const [due, setDue] = useState(addDays(todayKey(), 7));
   const [busy, setBusy] = useState(false);
   const add = async () => {
@@ -1237,7 +1241,7 @@ function AddLesson({
       setBody('');
       setOwner(null);
       setOwners([]);
-      setTrack(null);
+      setTrack(undefined);
     }
   };
   return (

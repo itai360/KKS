@@ -497,7 +497,7 @@ function copyWhole(area: CopyArea, from: Db, to: Db, shift: number, take: CopyAr
       const ids = from.all<{ id: number }>("SELECT DISTINCT debrief_id AS id FROM debrief_items WHERE kind = 'lesson' AND horizon = 'next'").map((r) => r.id);
       if (!ids.length) return;
       const inList = `id IN (${ids.join(',')})`;
-      copyRows(from, to, 'debriefs', inList, (r) => ({ ...r, event_id: null, week_id: null, status: 'final' }));
+      copyRows(from, to, 'debriefs', inList, (r) => ({ ...r, event_id: null, week_id: null, track_id: trackThere(from, to, r.track_id), status: 'final' }));
       copyRows(from, to, 'debrief_items', `kind = 'lesson' AND horizon = 'next' AND debrief_id IN (${ids.join(',')})`, (r) => ({
         ...r,
         track_id: trackThere(from, to, r.track_id),
@@ -663,7 +663,7 @@ function insertOne(area: CopyArea, from: Db, to: Db, r: Record<string, unknown>,
       insertNew(from, to, 'discipline_guide', { ...r, imported_by: userThere(to, r.imported_by) });
       return;
     case 'lessons': {
-      const id = insertNew(from, to, 'debriefs', { ...r, event_id: null, week_id: null, status: 'final' });
+      const id = insertNew(from, to, 'debriefs', { ...r, event_id: null, week_id: null, track_id: trackThere(from, to, r.track_id), status: 'final' });
       for (const it of from.all<Record<string, unknown>>("SELECT * FROM debrief_items WHERE debrief_id = ? AND kind = 'lesson' AND horizon = 'next'", r.id as number)) {
         insertNew(from, to, 'debrief_items', { ...it, debrief_id: id, task_id: null, recurring_rule_id: null, target_week: weekThere(from, to, it.target_week), track_id: trackThere(from, to, it.track_id) });
       }

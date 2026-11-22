@@ -122,7 +122,7 @@ export function updateTrack(actor: UserRow, id: number, raw: Partial<z.input<typ
   db().run('UPDATE tracks SET name = ?, lead_id = ?, goals = ? WHERE id = ?', next.name, next.leadId, next.goals, id);
   logActivity({ userId: actor.id, action: 'track_updated', text: `${actor.display_name} עדכן את הציר "${next.name}"` });
   if (next.leadId && next.leadId !== cur.leadId) notifyLead(actor, id, next.leadId, next.name);
-  changed('weeks', 'tasks');
+  changed('weeks', 'tasks', 'debriefs');
 }
 
 /** A track goes; its tasks stay, without a track. */
@@ -131,7 +131,7 @@ export function deleteTrack(actor: UserRow, id: number): void {
   const t = getTrack(id);
   db().run('DELETE FROM tracks WHERE id = ?', id);
   logActivity({ userId: actor.id, action: 'track_deleted', text: `${actor.display_name} מחק את הציר "${t.name}"` });
-  changed('weeks', 'tasks');
+  changed('weeks', 'tasks', 'debriefs');
 }
 
 /** A track's page: its readiness by area and by course week, and its tasks. */
