@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { staffMay, type StaffAbility } from '@shared/permissions';
-import { sortHe } from '@shared/sort';
+import { sortHe, sortCourseWeeks } from '@shared/sort';
 import type { CourseSettings, Track, User, Week } from '@shared/types';
 import { api, setReauthHandler, setUnauthorizedHandler } from './api';
 import { setTimezone } from './format';
@@ -175,7 +175,7 @@ function AuthedProvider({ me, refresh, onLogout, children }: { me: MeResponse; r
       settings: { ...currentSettings, domains: sortHe(currentSettings.domains) },
       users: list,
       staff: list.filter((u) => u.role === 'staff'),
-      weeks: weeks.data ?? [],
+      weeks: sortCourseWeeks(weeks.data ?? []),
       tracks: tracks.data ?? [],
       isCommander: me.user.role === 'commander',
       can: (ability) => me.user.role === 'commander' || staffMay(currentSettings.staffPermissions, ability),

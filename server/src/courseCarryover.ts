@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { addDays, isDateKey, localDateKey } from '../../shared/dates';
 import { searchKey } from '../../shared/search';
 import { nowIso } from './core';
+import { inferWeekNumber } from './weekNumbering';
 import { Db, db, migrate, type Param } from './db';
 
 type Row = Record<string, Param> & { id: number };
@@ -91,7 +92,7 @@ export function carryDatedCourse(from: Db, to: Db, end: string): number {
     const found = to.get<{ id: number }>('SELECT id FROM weeks WHERE start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1', day, day)?.id;
     if (found || !create) return found ?? null;
     const start = addDays(day, -new Date(`${day}T12:00:00Z`).getUTCDay());
-    const number = (to.get<{ n: number | null }>('SELECT max(number) AS n FROM weeks')!.n ?? 0) + 1;
+    const number = inferWeekNumber(start, undefined, to);
     return to.run("INSERT INTO weeks(number, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?)", number, `שבוע ${number}`, start, addDays(start, 6), nowIso()).id;
   };
   const noCadets = (raw: Param): string => {

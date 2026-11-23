@@ -118,3 +118,45 @@ describe('the confirmed 2026–2027 course boundary', () => {
     expect(list[3].name).toBe('שבוע 4');
   });
 });
+
+describe('repairing generated weeks and planning chronology', () => {
+  it('repairs generic overflow names, including an earlier auto-created week, across all planning APIs', async () => {
+    const c = await setup();
+    const d = db();
+    // Insertion order and numeric order both differ from calendar order.
+    for (const [number, name, start] of [
+      [54, 'שבוע 54', '2027-01-03'],
+      [53, 'שבוע שטח — תרגיל', '2026-12-27'],
+      [55, 'שבוע 55', '2026-12-20'],
+      [56, 'שבוע 56', '2027-01-10'],
+    ] as const) d.run("INSERT INTO weeks(number, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, '2026-11-23')", number, name, start, start);
+    const ids = d.all<{ id: number }>('SELECT id FROM weeks ORDER BY start_date').map(w => w.id);
+    d.run("UPDATE meta SET value = '70' WHERE key = 'schema_version'");
+    migrate(d);
+    expect(numbers(d)).toEqual([['שבוע 52', 52], ['שבוע שטח — תרגיל', 53], ['שבוע 1', 1], ['שבוע 2', 2]]);
+    const weeks = (await c.cmd.get('/api/weeks')).body;
+    expect(weeks.map((w: { id: number }) => w.id)).toEqual(ids);
+    const plans = (await c.cmd.get('/api/plans')).body;
+    expect(plans.weeks.map((p: { week: { id: number } }) => p.week.id)).toEqual(ids);
+    const plan = (await c.cmd.get(`/api/plans/${ids[1]}`)).body;
+    expect(plan.horizon.map((w: { weekId: number }) => w.weekId)).toEqual(ids.slice(1));
+    const span = (await c.cmd.get(`/api/three-week/${ids[0]}`)).body;
+    expect(span.weeks.map((p: { week: { number: number } }) => p.week.number)).toEqual([52, 53, 1, 2]);
+    const detail = (await c.cmd.get(`/api/weeks/${ids[1]}`)).body;
+    expect(detail.nextWeek.id).toBe(ids[2]);
+    expect((await c.cmd.get('/api/weeks/renumber')).body).toEqual({ changes: [] });
+  });
+
+  it('recognizes the confirmed dates even with renamed weeks and another entry in between', () => {
+    const d = new Db(':memory:');
+    migrate(d, 70);
+    for (const [number, name, start] of [
+      [1, 'שבוע שטח (אימון)', '2026-12-27'],
+      [54, 'שבוע 54', '2026-12-29'],
+      [2, 'שבוע פרט — מחזור כא', '2027-01-03'],
+    ] as const) d.run("INSERT INTO weeks(number, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, '2026-11-23')", number, name, start, start);
+    migrate(d);
+    expect(numbers(d).map(w => w[1])).toEqual([53, 53, 1]);
+    d.close();
+  });
+});

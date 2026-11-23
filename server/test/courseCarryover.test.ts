@@ -125,6 +125,18 @@ describe('dated work continuing into the next course', () => {
     expect(inSlot(slot, () => db().all('PRAGMA foreign_key_check'))).toEqual([]);
   });
 
+  it('numbers automatically created continuation weeks by their dates, including 53 to 1', async () => {
+    db().run(`INSERT INTO settings(key, value) VALUES ('weekNumberingRule', '"iso"')`);
+    const week = await c.cmd.post('/api/weeks', { name: 'שבוע מקור', startDate: '2026-09-27', endDate: '2026-10-01' });
+    for (const date of ['2027-01-03', '2026-12-27', '2026-12-20']) {
+      db().run("INSERT INTO weekly_items(week_id, kind, title, event_date, created_at, updated_at) VALUES (?, 'topic', ?, ?, '2026-10-01', '2026-10-01')", week.body.id, date, date);
+    }
+    const slot = await next();
+    expect(inSlot(slot, () => db().all<{ number: number }>('SELECT number FROM weeks ORDER BY start_date').map(w => w.number))).toEqual([52, 53, 1]);
+    syncNextCourse();
+    expect(inSlot(slot, () => db().get<{ n: number }>('SELECT count(*) n FROM weeks')!.n)).toBe(3);
+  });
+
   it('keeps continuation provenance on promotion and does not duplicate spanning absences or visits', async () => {
     await task('להמשיך במחזור הבא');
     await c.cmd.post('/api/absences', { userId: c.ids.s1, startDate: '2026-09-30', endDate: '2026-10-05' });

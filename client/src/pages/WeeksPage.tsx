@@ -1,5 +1,6 @@
 // Sections 13-14, 37-38, 53-56, 70, 76: the course weeks.
 
+import { sortCourseWeeks } from '@shared/sort';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CARRY_ACTION_LABELS, LESSON_KIND_LABELS, LESSON_KINDS, WEEK_STATUS_LABELS, type CarryAction, type LessonKind } from '@shared/constants';
@@ -25,7 +26,7 @@ import { WeekActivityFiles } from '../components/ActivityFiles';
 export function WeeksPage() {
   const { weeks, isCommander, can, staff } = useSession();
   const { data, loading } = useApi<Week[]>('/api/weeks', ['weeks', 'tasks']);
-  const list = data ?? weeks;
+  const list = sortCourseWeeks(data ?? weeks);
   const [creating, setCreating] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [fromCalendar, setFromCalendar] = useState(false);

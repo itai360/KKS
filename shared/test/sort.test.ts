@@ -33,3 +33,15 @@ describe('alphabetical order', () => {
     alphabetical(ABSENCE_REASONS.map((r) => ABSENCE_REASON_LABELS[r]), ABSENCE_REASON_LABELS.other);
   });
 });
+
+
+it('orders week navigation by dates across years, without mutating the source or repeating generic labels', async () => {
+  const { sortCourseWeeks, weekNavigationLabel } = await import('../sort');
+  const weeks = [
+    { id: 1, number: 1, name: 'שבוע 1', startDate: '2027-01-03' },
+    { id: 2, number: 53, name: 'שבוע שטח', startDate: '2026-12-27' },
+  ];
+  expect(sortCourseWeeks(weeks).map(w => w.number)).toEqual([53, 1]);
+  expect(weeks[0].number).toBe(1);
+  expect(weekNavigationLabel(weeks[0])).toBe('שבוע 1 · 3.1');
+});

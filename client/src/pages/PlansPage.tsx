@@ -1,3 +1,4 @@
+import { weekNavigationLabel } from '@shared/sort';
 // Plan approval (server/src/plans.ts): a document for every course week that the commander
 // presents to the commander above them. It starts as a draft written from the course's data;
 // any part can be rewritten, the approval is recorded, and the document prints as is.
@@ -212,7 +213,7 @@ export function PlanPage() {
   const at = weeks.findIndex((x) => x.id === Number(id));
   const link = (i: number): DocLink | null => {
     const x = weeks[i];
-    return x ? { to: `/plans/${x.id}`, label: `שבוע ${x.number} · ${x.name}`, api: `/api/plans/${x.id}` } : null;
+    return x ? { to: `/plans/${x.id}`, label: weekNavigationLabel(x), api: `/api/plans/${x.id}` } : null;
   };
   const prev = at > 0 ? link(at - 1) : null;
   const next = at >= 0 ? link(at + 1) : null;

@@ -20,3 +20,14 @@ export function byTeamAndName(a: { team: string | null; last: string; first: str
   if (!a.team !== !b.team) return a.team ? -1 : 1;
   return byHe(a.team ?? '', b.team ?? '') || byHe(a.last, b.last) || byHe(a.first, b.first);
 }
+
+/** Calendar chronology remains 52, 53, 1, 2 across New Year. Never sort weeks by their labels. */
+export function sortCourseWeeks<T extends { id: number; startDate: string }>(weeks: readonly T[]): T[] {
+  return [...weeks].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.id - b.id);
+}
+
+export function weekNavigationLabel(w: { number: number; name: string; startDate: string }): string {
+  const label = w.name.trim() === `שבוע ${w.number}` ? w.name : `שבוע ${w.number} · ${w.name}`;
+  const [, month, day] = w.startDate.split('-');
+  return `${label} · ${Number(day)}.${Number(month)}`;
+}

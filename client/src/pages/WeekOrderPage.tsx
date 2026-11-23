@@ -1,3 +1,4 @@
+import { weekNavigationLabel } from '@shared/sort';
 // The week order (פקודת שבוע): one printable document of the week, built from what the
 // system already knows - goals, the schedule day by day, who is responsible for what and
 // by when, who on the staff is away, and what the previous cycle learned about this week.
@@ -39,7 +40,7 @@ export function WeekOrderPage() {
   const at = weeks.findIndex((x) => x.id === Number(id));
   const link = (i: number): DocLink | null => {
     const x = weeks[i];
-    return x ? { to: `/weeks/${x.id}/order`, label: `שבוע ${x.number} · ${x.name}`, api: `/api/weeks/${x.id}` } : null;
+    return x ? { to: `/weeks/${x.id}/order`, label: weekNavigationLabel(x), api: `/api/weeks/${x.id}` } : null;
   };
   const prev = at > 0 ? link(at - 1) : null;
   const next = at >= 0 ? link(at + 1) : null;
