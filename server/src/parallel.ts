@@ -25,6 +25,7 @@ import { currentSlot, Db, db, homeDb, migrate, withDb, withSlot } from './db';
 import { changed } from './journal';
 import { numberOn, renamedWeek, weekNumbering } from './weeks';
 import type { Topic } from './realtime';
+import { carryDatedCourse, courseDatesOf, courseIdentity, newCourseIdentity } from './courseCarryover';
 
 export const SLOT_COOKIE = 'kks_course';
 
@@ -56,6 +57,33 @@ const slotRow = (id: number) => homeDb().get<SlotRow>('SELECT id, name, token, c
 /** the courses opened beside the current one */
 export function listSlots(): { id: number; name: string }[] {
   return homeDb().all<{ id: number; name: string }>('SELECT id, name FROM course_slots ORDER BY id');
+}
+
+/** Backfill existing work too; the next chronological course receives each source item once. */
+export function syncNextCourse(): number {
+  if (db() !== homeDb() || currentSlot()) return 0;
+  const from = homeDb();
+  const range = courseDatesOf(from);
+  if (!range.end) return 0;
+  const next = listSlots().map(s => ({ ...s, ...courseDatesOf(slotDb(s.id)) }))
+    .filter(s => s.start && s.start > (range.start ?? range.end!))
+    .sort((a, b) => a.start!.localeCompare(b.start!) || a.id - b.id)[0];
+  if (!next) return 0;
+  try {
+    const count = from.tx(() => inSlot(next.id, () => carryDatedCourse(from, db(), range.end!)));
+    if (count) changed(...ALL_TOPICS);
+    return count;
+  } catch (e) {
+    forget(next.id); // discard a slot cache if persistence rolled back
+    throw e;
+  }
+}
+
+/** Shared attachments survive removal from either course while the other still refers to them. */
+export function courseFileInUse(url: string): boolean {
+  if (homeDb().get('SELECT 1 FROM course_archives LIMIT 1')) return true;
+  return [homeDb(), ...listSlots().map(s => slotDb(s.id))].some(d =>
+    !!d.get('SELECT 1 FROM attachments WHERE url = ? UNION ALL SELECT 1 FROM documents WHERE url = ? LIMIT 1', url, url));
 }
 
 // ---------------- its database ----------------
@@ -392,6 +420,7 @@ export function openParallelCourse(actor: UserRow, raw: unknown): ParallelCourse
       // the way the course works goes along: its settings, under its own name and dates
       copyRows(home, d, 'settings');
       putSetting(d, 'courseName', p.name);
+      newCourseIdentity(d);
       if (p.symbol) putSetting(d, 'courseSymbol', p.symbol);
       putSetting(d, 'startDate', p.startDate);
       putSetting(d, 'endDate', p.endDate);
@@ -412,6 +441,7 @@ export function openParallelCourse(actor: UserRow, raw: unknown): ParallelCourse
     }
     for (const f of [path, `${path}-journal`]) rmSync(f, { force: true });
   }
+  syncNextCourse();
   return parallelCourses().find((c) => c.id === id)!;
 }
 
@@ -884,14 +914,16 @@ const ACCOUNTS = new Set([
 /** about the people and the base, not the course: the current course's stays, the new one's is added */
 const MERGED = new Set(['absences', 'entry_requests', 'calendar_sources']);
 /** what makes two the same: an absence of the same person on the same days, a calendar of the same address */
-const SAME: Record<string, string[]> = { absences: ['user_id', 'start_date', 'end_date'], calendar_sources: ['url'] };
+const SAME: Record<string, string[]> = { absences: ['user_id', 'start_date', 'end_date'], calendar_sources: ['url'], entry_requests: ['full_name', 'id_number', 'visit_date', 'visit_end_date', 'created_by'] };
 
-function mergeRows(from: Db, to: Db, table: string): void {
+function mergeRows(from: Db, to: Db, table: string): Map<number, number> {
+  const ids = new Map<number, number>();
   const keys = SAME[table];
   for (const r of from.all<Record<string, unknown>>(`SELECT * FROM ${q(table)}`)) {
-    if (keys && to.get(`SELECT 1 FROM ${q(table)} WHERE ${keys.map((k) => `${q(k)} IS ?`).join(' AND ')}`, ...keys.map((k) => r[k] as never))) continue;
-    insertNew(from, to, table, r);
+    const existing = keys && to.get<{ id: number }>(`SELECT id FROM ${q(table)} WHERE ${keys.map((k) => `${q(k)} IS ?`).join(' AND ')}`, ...keys.map((k) => r[k] as never));
+    ids.set(Number(r.id), existing ? existing.id : insertNew(from, to, table, r));
   }
+  return ids;
 }
 
 /**
@@ -902,10 +934,12 @@ function mergeRows(from: Db, to: Db, table: string): void {
 export function takeSlotIn(id: number): void {
   if (!slotRow(id)) throw notFound('הקורס לא נמצא');
   if (currentSlot()) throw forbidden('עוברים לקורס הנוכחי לפני שמחליפים אותו');
+  syncNextCourse();
   const from = slotDb(id);
   syncUsers(from);
   const home = homeDb();
   const fresh = newcomerIds();
+  const mergedIds = new Map<string, Map<number, number>>();
   const tables = home
     .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
     .map((t) => t.name)
@@ -918,8 +952,14 @@ export function takeSlotIn(id: number): void {
     home.run('DELETE FROM absences WHERE end_date < ?', localDateKey(clock.now(), tz()));
     for (const t of tables) {
       if (!from.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", t)) continue;
-      if (MERGED.has(t)) mergeRows(from, home, t);
+      if (MERGED.has(t)) mergedIds.set(t, mergeRows(from, home, t));
       else copyRows(from, home, t);
+    }
+    for (const [table, ids] of mergedIds) {
+      for (const origin of from.all<{ source_course: string; source_id: number; source_token: string; target_id: number }>('SELECT * FROM course_carryovers WHERE entity = ? AND target_id > 0', table)) {
+        const target = ids.get(origin.target_id);
+        if (target) home.run('UPDATE course_carryovers SET target_id = ? WHERE source_course = ? AND entity = ? AND source_id = ? AND source_token = ?', target, origin.source_course, table, origin.source_id, origin.source_token);
+      }
     }
     home.run('UPDATE notifications SET task_id = (SELECT t.id FROM tasks t WHERE t.id = notifications.slot_task_id), course_slot = NULL WHERE course_slot = ?', id);
     home.run('DELETE FROM course_slots WHERE id = ?', id);
@@ -928,6 +968,7 @@ export function takeSlotIn(id: number): void {
     home.run('UPDATE users SET active = 0 WHERE id IN (SELECT user_id FROM course_staff_out)');
     home.run('DELETE FROM sessions WHERE user_id IN (SELECT user_id FROM course_staff_out)');
     home.run('DELETE FROM course_staff_out');
+    home.run("UPDATE meta SET value = ? WHERE key = 'course_uid'", courseIdentity(from));
   });
   forget(id);
   resetSettingsCache();

@@ -1,3 +1,4 @@
+import { CourseOrigin } from './CourseOrigin';
 // "When am I away": a person marks their leave, sick day, course or reserve duty (the
 // commander can for anyone), so tasks are not given to someone who is not there and the
 // tasks that fall on those days are moved in time.
@@ -86,6 +87,7 @@ export function AbsencesCard({ userId, mine, canEdit }: { userId: number; mine: 
           <div key={a.id} className="absence-row">
             <span className="badge t-purple">{ABSENCE_REASON_LABELS[a.reason]}</span>
             <span className="mono small strong">{range(a)}</span>
+            <CourseOrigin course={a.originCourse} />
             <span className="grow small muted">{a.note}</span>
             {a.tasksDue > 0 && <span className="badge t-orange">{a.tasksDue === 1 ? 'משימה נופלת' : `${a.tasksDue} משימות נופלות`}</span>}
             {canEdit && (

@@ -1761,7 +1761,37 @@ ALTER TABLE debriefs ADD COLUMN track_id INTEGER REFERENCES tracks(id) ON DELETE
 CREATE INDEX debriefs_track ON debriefs(track_id);
 `;
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68];
+function V69_CARRYOVER(db: Db): void {
+  db.exec(`
+INSERT OR IGNORE INTO meta(key, value) VALUES ('course_uid', lower(hex(randomblob(16))));
+CREATE TABLE course_carryovers (
+  source_course TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  source_id INTEGER NOT NULL,
+  source_token TEXT NOT NULL,
+  target_id INTEGER NOT NULL,
+  copied_at TEXT NOT NULL,
+  PRIMARY KEY (source_course, entity, source_id, source_token)
+);
+CREATE INDEX course_carryovers_target ON course_carryovers(entity, target_id);
+CREATE TABLE course_entity_tokens (
+  entity TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  token TEXT NOT NULL,
+  PRIMARY KEY (entity, entity_id)
+);
+`);
+  // SQLite can reuse a deleted integer ID: preserve tombstones and retire its source identity.
+  for (const table of ['weeks', 'tracks', 'tasks', 'task_updates', 'attachments', 'events', 'debriefs', 'debrief_items', 'debrief_submissions', 'debrief_submission_points', 'discussions', 'discussion_guests', 'discussion_points', 'discussion_actions', 'weekly_items', 'absences', 'entry_requests']) {
+    db.exec(`CREATE TRIGGER carryover_delete_${table} AFTER DELETE ON ${table} BEGIN
+      UPDATE course_carryovers SET target_id = -target_id WHERE entity = '${table}' AND target_id = OLD.id;
+      DELETE FROM course_entity_tokens WHERE entity = '${table}' AND entity_id = OLD.id;
+    END;`);
+  }
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {

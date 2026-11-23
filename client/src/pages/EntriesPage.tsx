@@ -1,3 +1,4 @@
+import { CourseOrigin } from '../components/CourseOrigin';
 // Visitors' entry to the base (אישור כניסה). The commander sees the requests still to send on - each with its
 // message in the base's format, to send in WhatsApp or copy, then marked sent - and the sent ones folded
 // under them; anyone else sees their own requests and where each stands, and copies their message too. The
@@ -147,6 +148,7 @@ function EntryCard({ e, place }: { e: EntryRequest; place: EntryPlace }) {
       <div className="entry-head">
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="strong entry-name">{e.fullName}</div>
+          <CourseOrigin course={e.originCourse} />
           <div className="small">{e.reason}</div>
           <div className="tiny muted">
             {VISITOR_KIND_LABELS[e.visitorKind]}

@@ -1,3 +1,4 @@
+import { CourseOrigin } from './CourseOrigin';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { domainLabel, isOpenStatus, PRIORITIES, PRIORITY_LABELS } from '@shared/constants';
@@ -365,6 +366,7 @@ export function TaskRow({
       <div className="task-main">
         <div className="task-title">{task.title}</div>
         <div className="task-meta dotted">
+          <CourseOrigin course={task.originCourse} />
           {ownerShown && task.ownerName !== around.heading && <span>{task.ownerName}</span>}
           {tag && <GroupTag label={tag} />}
           <span>

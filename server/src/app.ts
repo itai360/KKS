@@ -7,7 +7,7 @@ import { apiRouter } from './api';
 import { csrfGuard, loadUser } from './auth';
 import { googleSignInEnabled } from './google';
 import { courseScope } from './courses';
-import { slotScope } from './parallel';
+import { slotScope, syncNextCourse } from './parallel';
 import { HttpError } from './core';
 import { zodMessage } from './validation';
 
@@ -65,6 +65,20 @@ export function createApp(opts: { staticDir?: string } = {}) {
     loadUser,
     csrfGuard,
     courseScope,
+    (req, res, next) => {
+      if (!req.user) return next();
+      try { syncNextCourse(); } catch (e) { return next(e); }
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        const end = res.end.bind(res);
+        res.end = ((...args: Parameters<typeof end>) => {
+          if (res.statusCode < 400) {
+            try { syncNextCourse(); } catch (e) { console.error('[carryover] retry on the next request', e); }
+          }
+          return end(...args);
+        }) as typeof res.end;
+      }
+      next();
+    },
     // or the course opened beside the current one, chosen to work in
     slotScope,
     apiRouter(),

@@ -1,3 +1,4 @@
+import { courseOrigin } from './courseCarryover';
 // Visitors' entry to the base (אישור כניסה): anyone on the staff asks for one, and the commander gets it at
 // once - in the app and on the phone - with the message ready in the base's format, sends it on and marks it
 // sent. No dates: who comes and why. Personal details: each request is seen only by its writer and the
@@ -67,6 +68,7 @@ const fieldsOf = (r: Row): EntryFields => ({
 function toEntry(actor: UserRow, r: Row): EntryRequest {
   return {
     id: r.id,
+    originCourse: courseOrigin('entry_requests', r.id),
     ...fieldsOf(r),
     status: r.status,
     createdBy: r.created_by,

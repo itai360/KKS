@@ -1,3 +1,4 @@
+import { courseOrigin } from './courseCarryover';
 // Discussions: a planning discussion, a debrief discussion, a situation assessment, a decision, a coordination,
 // a safety discussion, the cadets' state. Each has its subject, the points it goes through - and what came up on
 // each -, its decisions, and the follow-up actions: what, who owns it, by when. An action becomes a task (one at
@@ -87,6 +88,7 @@ function summary(r: Row, me: UserRow, actions: ActionRow[], people: number[], po
   const states = actions.map(stateOf);
   return {
     id: r.id,
+    originCourse: courseOrigin('discussions', r.id),
     kind: r.kind,
     title: r.title,
     heldOn: r.held_on,

@@ -126,6 +126,7 @@ export interface ActivityFilesWeek {
 
 /** a visitor's entry to the base: asked for by anyone on the staff, sent on to the base by the commander */
 export interface EntryRequest extends EntryFields {
+  originCourse?: string | null;
   id: number;
   status: 'pending' | 'sent';
   createdBy: number | null;
@@ -138,6 +139,8 @@ export interface EntryRequest extends EntryFields {
 }
 
 export interface Task {
+  /** The previous course this unfinished work came from. */
+  originCourse?: string | null;
   id: number;
   title: string;
   description: string;
@@ -383,6 +386,8 @@ export interface DomainReadiness {
 }
 
 export interface ScheduleEvent {
+  /** The previous course this unfinished work came from. */
+  originCourse?: string | null;
   id: number;
   /** its copy in Google Calendar (the calendar's list and an event's own read add it) */
   google?: EventGoogle | null;
@@ -661,6 +666,8 @@ export interface DiscussionPoint {
 
 /** a discussion in the list */
 export interface DiscussionSummary {
+  /** The previous course this unfinished work came from. */
+  originCourse?: string | null;
   id: number;
   kind: DiscussionKind;
   title: string;
@@ -874,6 +881,8 @@ export interface Announcement {
 
 /** someone on the staff away for some days */
 export interface Absence {
+  /** The previous course this unfinished work came from. */
+  originCourse?: string | null;
   id: number;
   userId: number;
   userName: string;
@@ -1574,6 +1583,8 @@ export interface LessonReview {
 }
 
 export interface Debrief {
+  /** The previous course this unfinished work came from. */
+  originCourse?: string | null;
   id: number;
   kind: DebriefKind;
   /** the form's answers, by question */

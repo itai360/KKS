@@ -1,3 +1,4 @@
+import { courseOrigin } from './courseCarryover';
 // Loading tasks, shaping them for the API, and deciding who may see / do what.
 
 import { isOpenStatus, type OverdueResponse, type Priority, type Role, type TaskStatus, type Visibility } from '../../shared/constants';
@@ -136,6 +137,7 @@ export function toTask(r: TaskRow, now = clock.now(), staleDays = getSettings().
   const groupCopies = r.group_id && r.group_copies ? r.group_copies.split(',').map((c) => c.split(':').map(Number)).map(([id, ownerId, done]) => ({ id, ownerId, done: done === 1 })) : [];
   return {
     id: r.id,
+    originCourse: courseOrigin('tasks', r.id),
     title: r.title,
     description: r.description,
     ownerId: r.owner_id,

@@ -66,8 +66,8 @@ describe('previous courses', () => {
     expect(archive).toMatchObject({ name: 'מחזור 52', startDate: '2026-09-27', endDate: '2026-10-01', archivedByName: 'מפקד הקורס' });
     expect(archive.stats).toMatchObject({ tasks: 1, cadets: 1 });
 
-    // the new course: clean
-    for (const t of ['tasks', 'weeks', 'events', 'cadets', 'notifications', 'activity']) expect(count(t), t).toBe(0);
+    // dated unfinished work continues; the ended course stays in its archive
+    for (const t of ['weeks', 'events', 'cadets', 'notifications', 'activity']) expect(count(t), t).toBe(0);
     const settings = (await c.cmd.get('/api/settings')).body;
     expect(settings).toMatchObject({ courseName: 'קורס קק"ס - מחזור 53', startDate: '2027-03-07', endDate: '2027-08-26' });
     // ...with the people, the teams, the recurring tasks - and everyone still signed in
@@ -86,7 +86,7 @@ describe('previous courses', () => {
 
     const after = (await c.cmd.get('/api/courses')).body as CoursesOverview;
     expect(after.archives.map((a) => a.name)).toEqual(['מחזור 52']);
-    expect(after.current.stats.tasks).toBe(0);
+    expect(after.current.stats.tasks).toBe(1);
     // the archive is not one of the backups, and is never pruned
     expect(((await c.cmd.get('/api/admin/snapshots')).body as SnapshotInfo[]).some((s) => s.label === 'archive')).toBe(false);
   });
@@ -118,7 +118,7 @@ describe('previous courses', () => {
     expect(((await c.s1.get('/api/settings')).body as { courseName: string }).courseName).toBe('קורס קק"ס - מחזור 53');
 
     expect((await c.cmd.post('/api/courses/view', { id: null })).status).toBe(200);
-    expect(await titles()).toEqual(['משימה בקורס החדש']);
+    expect(await titles()).toEqual(['הזמנת תחמושת', 'משימה בקורס החדש']);
     expect((await c.cmd.get('/api/auth/me')).body.course).toBeNull();
   });
 

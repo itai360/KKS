@@ -1,3 +1,4 @@
+import { courseFileInUse } from './parallel';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import express, { Router, type Request } from 'express';
 import { z } from 'zod';
@@ -905,7 +906,7 @@ export function apiRouter(): Router {
       db().run('DELETE FROM attachments WHERE id = ?', a.id);
       logActivity({ taskId: a.task_id, eventId: a.event_id, userId: u.id, action: 'attachment_removed', text: `${u.display_name} הסיר את "${a.title}"` });
     });
-    if (a.kind === 'file' && a.url) void removeFile(a.url);
+    if (a.kind === 'file' && a.url && !courseFileInUse(a.url)) void removeFile(a.url);
     changed('tasks', 'events');
     res.json({ ok: true });
   });

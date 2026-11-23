@@ -1,3 +1,4 @@
+import { CourseOrigin } from '../components/CourseOrigin';
 // Section 31 (debriefs) and 57: facts -> findings -> conclusions -> lessons -> tasks,
 // and two debriefs filled in as forms: the weekly debrief and an intensive event's.
 
@@ -98,6 +99,7 @@ export function DebriefsPage() {
         </div>
         {/* what is in it, in one line - only what there is */}
         <div className="task-meta debrief-counts">{contentsOf(d)}</div>
+        <CourseOrigin course={d.originCourse} />
         {d.canContribute && <Link className="btn btn-sm mt-8" to={`/debriefs/${d.id}?contribute=1`} onClick={(e) => e.stopPropagation()}>הוספת התחקיר שלי</Link>}
       </div>
       <div className="task-side">

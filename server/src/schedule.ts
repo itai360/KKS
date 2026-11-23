@@ -1,3 +1,4 @@
+import { courseOrigin } from './courseCarryover';
 // The calendar's events (22) and their link to tasks (23, 66, 67), kept as Google Calendar keeps them:
 // - an event is one day with its hours, or all day over one day or several; a colour of its own;
 // - a repeating event is a recurrence rule (shared/rrule.ts) on a series, and each of its days is a row
@@ -104,6 +105,7 @@ function recurrenceText(rrule: string | null, start: string | null): string | nu
 function toEvent(r: EventRow, guests: EventGuest[] = []): ScheduleEvent {
   return {
     id: r.id,
+    originCourse: courseOrigin('events', r.id),
     date: r.date,
     startTime: r.start_time,
     endTime: r.end_time,

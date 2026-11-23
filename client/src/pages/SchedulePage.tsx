@@ -1,3 +1,4 @@
+import { CourseOrigin } from '../components/CourseOrigin';
 // The calendar - the home page - in Google Calendar's way (sections 22-23, 58 and 66-67 of the course's
 // schedule). A computer has the day, four days, the week, the month, the year and the running list
 // ("סדר יום"), its controls in the top bar and its layers in the side bar; a phone has the running list
@@ -1216,6 +1217,7 @@ function EventDrawer({ id, onClose, onEdit }: { id: number; onClose: () => void;
             </button>
           </div>
         )}
+        <CourseOrigin course={e.originCourse} />
         {e.notes && <div className="info-box" style={{ whiteSpace: 'pre-wrap' }}>{e.notes}</div>}
 
         <div>

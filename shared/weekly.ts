@@ -24,6 +24,7 @@ export const WEEKLY_DONE_LABELS: Record<WeeklyKind, string> = {
 };
 
 export interface WeeklyItem {
+  originCourse?: string | null;
   id: number;
   weekId: number;
   kind: WeeklyKind;

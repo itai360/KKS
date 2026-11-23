@@ -1,3 +1,4 @@
+import { CourseOrigin } from '../components/CourseOrigin';
 // The weekly (שבועי): the staff's meeting of a course week, in the order it runs - the week's schedule,
 // the professional closures, the topics the team commanders raise, and the commander's points at the end.
 // What comes up during the week is added here or from the bottom bar's "+"; holding it sends the summary
@@ -543,6 +544,7 @@ function ItemRow({ item: i, onEdit, fresh, leaving, context }: { item: WeeklyIte
           </button>
         )}
         <div className="grow weekly-item-main">
+          <CourseOrigin course={i.originCourse} />
           {open ? (
             <button type="button" className="weekly-item-title" onClick={() => onEdit(i)}>
               {i.title}

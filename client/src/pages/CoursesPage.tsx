@@ -209,6 +209,7 @@ function EndCourse({ current, onClose }: { current: string; onClose: () => void 
           <div>
             <div className="strong small">עובר לקורס החדש</div>
             <p className="small muted">הסגל וההרשאות, ההגדרות, התבניות, המשימות החוזרות, הצוותים (בלי צוערים), מדרג האכיפה, ספריית המסמכים, יומני Google - ובנק הלקחים למחזור הבא.</p>
+            <p className="small muted">גם משימות פתוחות ופריטים מתוארכים שחוצים את סיום המחזור ימשיכו במועדים המקוריים, עם ציון מחזור המקור.</p>
           </div>
         </div>
         <Field label="שם הקורס שמסתיים" required>

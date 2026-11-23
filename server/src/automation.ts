@@ -17,7 +17,7 @@ import { weeklyDebriefTasks } from './weeklyDebriefTask';
 import { experienceFeedbackTasks } from './cadets';
 import { ENTRY_KEEP_DAYS, ENTRY_UNSENT_KEEP_DAYS } from './entries';
 import { extendRecurrences, purgeOldTrash, sendEventReminders } from './schedule';
-import { forEachSlot } from './parallel';
+import { forEachSlot, syncNextCourse } from './parallel';
 
 export interface AutomationResult {
   overdue: number;
@@ -175,7 +175,10 @@ export function runAutomation(): AutomationResult {
   if (res.overdue || res.reminders24 || res.reminders2 || res.recurring || res.templates) changed('tasks', 'weeks');
   housekeeping(now);
   // and each course opened beside this one, its turn
-  if (!beside) forEachSlot(() => void runAutomation());
+  if (!beside) {
+    try { syncNextCourse(); } catch (e) { console.error('[automation] course carryover', e); }
+    forEachSlot(() => void runAutomation());
+  }
   return res;
 }
 

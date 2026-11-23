@@ -1,3 +1,4 @@
+import { courseOrigin } from './courseCarryover';
 // The weekly (שבועי): the staff's meeting of a course week. It goes over the week's schedule, the
 // professional closures and the topics the team commanders raise during the week, and ends with the
 // commander's points. Anyone on the staff adds to it during the week (from the bottom bar's "+" too);
@@ -105,6 +106,7 @@ const canSettle = (actor: UserRow, w: Pick<WeekRow, 'lead_id'>, i: Pick<ItemRow,
 function toItem(actor: UserRow, w: WeekRow, r: ItemRow): WeeklyItem {
   return {
     id: r.id,
+    originCourse: courseOrigin('weekly_items', r.id),
     weekId: r.week_id,
     kind: r.kind,
     title: r.title,

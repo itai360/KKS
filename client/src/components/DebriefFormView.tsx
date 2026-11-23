@@ -1,3 +1,4 @@
+import { CourseOrigin } from './CourseOrigin';
 // A debrief filled in as a form - the weekly debrief, or an intensive event (a march, a
 // final exercise): numbered sections that save as they are typed, lessons with an owner
 // and a date, and one button that sums it up - this cycle's lessons become tasks, the next
@@ -299,6 +300,7 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
 
   return (
     <div className="page dform-page">
+      <CourseOrigin course={d.originCourse} />
       <PageHead
         eyebrow={
           <Link to="/debriefs" className="muted">

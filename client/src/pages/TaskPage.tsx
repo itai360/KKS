@@ -1,3 +1,4 @@
+import { CourseOrigin } from '../components/CourseOrigin';
 // Section 9 (task page), 20 (activity log), 41-46 (receiving, updating, blocking,
 // completing), 59-60 (dependencies, subtasks), 64 (all-staff progress).
 
@@ -231,6 +232,7 @@ function TaskView({ detail, onChange, onDeleted }: { detail: TaskDetail; onChang
 
       <div className="split">
         <div className="col gap-16">
+          <CourseOrigin course={t.originCourse} />
           {t.description && (
             <div className="card">
               <div className="card-head">

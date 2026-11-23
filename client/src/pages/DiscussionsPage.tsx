@@ -1,3 +1,4 @@
+import { CourseOrigin } from '../components/CourseOrigin';
 // Discussions (server/src/discussions.ts): a planning discussion before a week in the field, a debrief after an
 // exercise, a situation assessment, a decision, a coordination, a safety discussion, the cadets' state. Each one:
 // its subject, the points it goes through and what came up on each, its decisions, and the follow-up actions -
@@ -127,6 +128,7 @@ function DiscussionCard({ d }: { d: DiscussionSummary }) {
       </span>
       <span className="grow col disc-card-main">
         <span className="strong disc-card-title">{d.title}</span>
+        <CourseOrigin course={d.originCourse} />
         <span className="tiny muted">
           {DISCUSSION_KIND_LABELS[d.kind]} · {when(d)}
           {d.leadName && ` · מוביל: ${d.leadName}`}

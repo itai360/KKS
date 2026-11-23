@@ -1,3 +1,4 @@
+import { courseOrigin } from './courseCarryover';
 // Staff availability: who is away when (leave, a sick day, a course, reserve duty), so a
 // task is not handed to someone who is not there, and the tasks that fall on an absence
 // are seen - and moved - before it starts.
@@ -38,6 +39,7 @@ const maxDay = (a: string, b: string) => (a > b ? a : b);
 function toAbsence(r: AbsenceRow): Absence {
   return {
     id: r.id,
+    originCourse: courseOrigin('absences', r.id),
     userId: r.user_id,
     userName: r.user_name,
     startDate: r.start_date,

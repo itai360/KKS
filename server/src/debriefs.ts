@@ -1,3 +1,4 @@
+import { courseOrigin } from './courseCarryover';
 // Section 31 (debriefs) and 57: event -> facts -> findings -> conclusions -> lessons,
 // and every lesson can become a task, a recurring task, or a step in an activity template
 // (e.g. "שיחת תיאום עם מדריך - 48 שעות לפני כל פעילות").
@@ -166,6 +167,7 @@ function toDebrief(actor: UserRow, d: DebriefRow): Debrief {
   const presenterId = presenterOf(kind, answers);
   return {
     id: d.id,
+    originCourse: courseOrigin('debriefs', d.id),
     kind,
     answers,
     presenterId,

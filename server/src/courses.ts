@@ -1,3 +1,4 @@
+import { captureDatedCourse, carryDatedCourse, newCourseIdentity } from './courseCarryover';
 // Previous courses. When a course ends, the commander keeps it whole and starts the next one in
 // the same system. The course that ended is a snapshot of the whole database (label 'archive',
 // never pruned) listed in course_archives. The next course starts with the people and the way
@@ -155,7 +156,9 @@ export async function startNewCourse(actor: UserRow, raw: unknown): Promise<Cour
     console.error('[courses] could not keep the course', e);
     throw new HttpError(503, 'לא הצלחנו לשמור את הקורס הנוכחי, ולכן לא נמחק דבר. נסו שוב בעוד רגע.');
   }
-  const id = db().tx(() => {
+  const continuation = range.endDate ? captureDatedCourse(db()) : null;
+  let id: number;
+  try { id = db().tx(() => {
     const archiveId = db().run(
       'INSERT INTO course_archives(snapshot_id, name, start_date, end_date, stats, archived_by, archived_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       snapshotId,
@@ -167,10 +170,13 @@ export async function startNewCourse(actor: UserRow, raw: unknown): Promise<Cour
       nowIso(),
     ).id;
     clearCourse();
+    newCourseIdentity(db());
+    if (continuation && range.endDate) carryDatedCourse(continuation, db(), range.endDate);
     keepPrepForNextCourse(prep);
     updateSettings({ courseName: p.name, ...(p.symbol ? { courseSymbol: p.symbol } : {}), startDate: p.startDate, endDate: p.endDate });
     return archiveId;
   });
+  } finally { continuation?.close(); }
   resetSettingsCache();
   changed(...ALL_TOPICS);
   return toArchive(archiveRow(id)!);
