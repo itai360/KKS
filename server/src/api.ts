@@ -128,6 +128,7 @@ import {
   generateWeeks,
   getWeek,
   listWeeks,
+  listCourseWeeks,
   openWeek,
   renumberPlan,
   renumberWeeks,
@@ -623,8 +624,10 @@ export function apiRouter(): Router {
     .partial();
 
   r.patch('/settings', requireCommander, (req, res) => {
-    const s = updateSettings(settingsSchema.parse(req.body));
+    const patch = settingsSchema.parse(req.body);
+    const s = updateSettings(patch);
     changed('settings');
+    if (patch.startDate !== undefined || patch.endDate !== undefined) changed('weeks', 'plans', 'weekly');
     res.json(s);
   });
 
@@ -925,7 +928,7 @@ export function apiRouter(): Router {
 
   // ---------------- weeks & lessons ----------------
 
-  r.get('/weeks', (_req, res) => res.json(listWeeks()));
+  r.get('/weeks', (req, res) => res.json(req.query.course === '1' ? listCourseWeeks() : listWeeks()));
   r.post('/weeks', requireAbility('weeks'), (req, res) => res.json(getWeek(createWeek(me(req), req.body))));
   r.post('/weeks/generate', requireAbility('weeks'), (req, res) => {
     generateWeeks(me(req), req.body);

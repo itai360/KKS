@@ -140,7 +140,7 @@ function AuthedProvider({ me, refresh, onLogout, children }: { me: MeResponse; r
     if (!ok) onLogout();
   };
   const users = useApi<User[]>('/api/users', ['users']);
-  const weeks = useApi<Week[]>('/api/weeks', ['weeks', 'tasks']);
+  const weeks = useApi<Week[]>('/api/weeks?course=1', ['weeks', 'tasks', 'settings']);
   const tracks = useApi<Track[]>('/api/tracks', ['weeks', 'tasks']);
   const settings = useApi<CourseSettings>('/api/settings', ['settings']);
 

@@ -33,7 +33,7 @@ import { prefetch, useApi, useTick } from '../lib/useApi';
 
 /** /weekly: the weekly coming up - the week on now until its weekly is held, then the next */
 export function WeeklyHome() {
-  const { data, error, status } = useApi<WeeklyTarget>('/api/weekly/target', ['weekly', 'weeks']);
+  const { data, error, status } = useApi<WeeklyTarget>('/api/weekly/target', ['weekly', 'weeks', 'settings']);
   if (data?.weekId) return <Navigate to={`/weekly/${data.weekId}`} replace />;
   return (
     <div className="page">
@@ -66,7 +66,7 @@ const SECTIONS: { kind: WeeklyKind; id: string; title: string; icon: string }[] 
 
 export function WeeklyPage() {
   const { weekId } = useParams();
-  const { data, error, loading, status } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'tasks', 'events', 'weeks']);
+  const { data, error, loading, status } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'tasks', 'events', 'weeks', 'settings']);
   const external = useApi<ExternalEvent[]>(data ? `/api/calendar/external?from=${data.week.startDate}&to=${data.week.endDate}` : null, ['events']);
   const navigate = useNavigate();
   const toast = useToast();

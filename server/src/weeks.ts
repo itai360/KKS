@@ -1,6 +1,7 @@
 // Course weeks: timeline (37), opening (38), readiness (14, 76), closing (54-56).
 
 import { z } from 'zod';
+import { courseWeeksWithin } from '../../shared/sort';
 import { CARRY_ACTIONS, isOpenStatus, LESSON_KINDS } from '../../shared/constants';
 import { addDays, isDateKey, localDateKey, localTime, zonedIso } from '../../shared/dates';
 import { readinessPct } from '../../shared/taskLogic';
@@ -79,6 +80,17 @@ export function listWeeks(where = '1=1', ...params: (string | number)[]): Week[]
   const rows = db().all<WeekRow>(`${WEEK_BASE} WHERE ${where} ORDER BY w.start_date, w.id`, nowIso(), ...params);
   const prep = rows.length ? staffPrepWeeks() : new Map<number, StaffPrep>();
   return rows.map((r) => toWeek(r, prep));
+}
+
+/** Planning uses the actual course period; historic/continuation weeks remain addressable separately. */
+export function listCourseWeeks(): Week[] {
+  return courseWeeksWithin(listWeeks(), getSettings());
+}
+
+export function getCourseWeek(id: number): Week {
+  const week = listCourseWeeks().find(w => w.id === id);
+  if (!week) throw notFound('השבוע אינו חלק מתקופת הקורס');
+  return week;
 }
 
 export function getWeek(id: number): Week {
@@ -252,6 +264,7 @@ export function generateWeeks(actor: UserRow, raw: z.input<typeof generateSchema
   const g = generateSchema.parse(raw);
   const base = db().get<{ n: number | null }>('SELECT max(number) AS n FROM weeks')?.n ?? 0;
   const numbering = weekNumbering();
+  const existing = listCourseWeeks();
   const ids: number[] = [];
   db().tx(() => {
     for (let i = 0; i < g.count; i++) {
@@ -269,11 +282,14 @@ export function generateWeeks(actor: UserRow, raw: z.input<typeof generateSchema
     }
     const s = getSettings();
     const last = addDays(g.startDate, g.count * 7 - 1);
+    const firstKnown = s.startDate ?? existing[0]?.startDate;
+    const lastKnown = s.endDate ?? existing.at(-1)?.endDate;
     updateSettings({
-      startDate: s.startDate && s.startDate < g.startDate ? s.startDate : g.startDate,
-      endDate: s.endDate && s.endDate > last ? s.endDate : last,
+      startDate: firstKnown && firstKnown < g.startDate ? firstKnown : g.startDate,
+      endDate: lastKnown && lastKnown > last ? lastKnown : last,
     });
   });
+  changed('settings', 'weeks');
   return ids;
 }
 

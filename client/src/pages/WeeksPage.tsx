@@ -1,6 +1,6 @@
 // Sections 13-14, 37-38, 53-56, 70, 76: the course weeks.
 
-import { sortCourseWeeks } from '@shared/sort';
+import { sortCourseWeeks, weekWithinCourse } from '@shared/sort';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CARRY_ACTION_LABELS, LESSON_KIND_LABELS, LESSON_KINDS, WEEK_STATUS_LABELS, type CarryAction, type LessonKind } from '@shared/constants';
@@ -21,11 +21,11 @@ import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { prefetch, useApi } from '../lib/useApi';
-import { WeekActivityFiles } from '../components/ActivityFiles';
+import { WeekPlanningSections } from '../components/WeekPlanningSections';
 
 export function WeeksPage() {
   const { weeks, isCommander, can, staff } = useSession();
-  const { data, loading } = useApi<Week[]>('/api/weeks', ['weeks', 'tasks']);
+  const { data, loading } = useApi<Week[]>('/api/weeks?course=1', ['weeks', 'tasks', 'settings']);
   const list = sortCourseWeeks(data ?? weeks);
   const [creating, setCreating] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -544,7 +544,7 @@ function PreviousCycle({ week: w, canCopy }: { week: Week; canCopy: boolean }) {
 export function WeekPage() {
   const { id } = useParams();
   const { data, error, loading, status } = useApi<WeekDetail>(`/api/weeks/${id}`, ['weeks', 'tasks', 'events']);
-  const { isCommander, can, user } = useSession();
+  const { isCommander, can, user, settings } = useSession();
   const newTask = useNewTask();
   const toast = useToast();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -680,6 +680,8 @@ export function WeekPage() {
         </div>
       )}
 
+      <WeekPlanningSections key={w.id} weekId={w.id} inCourse={weekWithinCourse(w, settings)} />
+
       <div className="split mt-16">
         <div>
           <div className="row wrap list-head">
@@ -703,7 +705,6 @@ export function WeekPage() {
         </div>
         <div className="col gap-16 sticky-side">
           <LeadWorkflow week={w} />
-          <WeekActivityFiles weekId={w.id} />
           {!w.staffPrep && <PriorLessons title="לקחים מהמחזור הקודם לשבוע הזה" context={{ weekId: w.id, canDecide: isCommander || w.leadId === user.id, owner: w.leadId, due: addDays(w.startDate, -2) }} />}
           <PreviousCycle week={w} canCopy={canManage} />
           {(w.topic || w.goals) && (

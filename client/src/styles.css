@@ -16941,3 +16941,9 @@ html:has(.subtask-fold) {
 .contribution-point { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; overflow-wrap: anywhere; }
 .contribution-actions { padding: 12px; background: var(--card-2); border-radius: var(--radius-sm); }
 .contribution-point > .row > input[type='checkbox'] { width: 22px; height: 22px; flex-shrink: 0; }
+
+/* A week's plan, activity files and staff meeting form one visible workspace. */
+.week-planning-sections { align-items: start; }
+.week-document-summary { margin: 0; white-space: pre-line; }
+.week-meeting-preview { margin: 0; padding-inline-start: 18px; }
+.week-meeting-preview li + li { margin-top: 6px; }

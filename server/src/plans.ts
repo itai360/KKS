@@ -18,7 +18,7 @@ import { readPlanCalendars, type CalendarRead } from './calendar';
 import { lessonBank } from './debriefs';
 import { changed } from './journal';
 import { listEvents } from './schedule';
-import { getWeek, listWeeks } from './weeks';
+import { getCourseWeek, listCourseWeeks } from './weeks';
 import { isCommander } from './taskRepo';
 
 const SECTIONS: PlanSectionKey[] = ['goals', 'achievements', 'emphases', 'requests'];
@@ -230,8 +230,8 @@ export function removeKeyEvent(raw: unknown): void {
 
 /** what the three-week window's schedule holds besides its key events: what can be added to them */
 export async function threeWeekCandidates(startWeekId: number): Promise<PlanEvent[]> {
-  const start = getWeek(startWeekId);
-  const span = horizonWeeks(start, listWeeks());
+  const start = getCourseWeek(startWeekId);
+  const span = horizonWeeks(start, listCourseWeeks());
   const last = span[span.length - 1];
   return (await eventsBetween(start.startDate, last.endDate)).filter((e) => !isKey(e));
 }
@@ -476,7 +476,7 @@ const horizonWeeks = (week: Week, weeks: Week[]): Week[] => [week, ...weeks.filt
 const today = () => localDateKey(clock.now(), tz());
 
 export async function planDocument(weekId: number): Promise<PlanDocument> {
-  return planOf(getWeek(weekId), listWeeks());
+  return planOf(getCourseWeek(weekId), listCourseWeeks());
 }
 
 /** a week's document: the schedule of the week and the three after it, read for it */
@@ -558,7 +558,7 @@ const currentWeek = (weeks: Week[], now: string): Week | undefined =>
   weeks.find((w) => w.startDate <= now && w.endDate >= now) ?? weeks.find((w) => w.startDate > now) ?? weeks[weeks.length - 1];
 
 export async function plansOverview(): Promise<PlansOverview> {
-  const weeks = listWeeks();
+  const weeks = listCourseWeeks();
   const rows = new Map(db().all<DocRow>('SELECT d.*, NULL AS updated_by_name FROM plan_docs d').map((r) => [r.week_id, r]));
   const now = today();
   const current = currentWeek(weeks, now);
@@ -599,7 +599,7 @@ function ensureRow(weekId: number, actor: UserRow): void {
 
 /** rewrites parts of the document (null: back to the automatic draft), or marks it ready / a draft again */
 export function savePlan(actor: UserRow, weekId: number, raw: unknown): void {
-  getWeek(weekId);
+  getCourseWeek(weekId);
   const p = saveSchema.parse(raw);
   // taking an approval back is the commander's, as giving it is
   if (p.status && !isCommander(actor) && db().get<{ status: string }>('SELECT status FROM plan_docs WHERE week_id = ?', weekId)?.status === 'approved') {
@@ -629,7 +629,7 @@ const approveSchema = z.object({
 
 /** the superior approved the plan: who, when, what they said - and what the week held then */
 export async function approvePlan(actor: UserRow, weekId: number, raw: unknown): Promise<void> {
-  const week = getWeek(weekId);
+  const week = getCourseWeek(weekId);
   const p = approveSchema.parse(raw);
   if (p.on > addDays(today(), 1)) throw badRequest('תאריך האישור עוד לא הגיע');
   const key = (await eventsBetween(week.startDate, week.endDate)).filter((e) => inWeek(e, week) && isKey(e));
@@ -704,9 +704,9 @@ function periodLine(key: PlanEvent[]): string {
 }
 
 export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWeekPlan> {
-  const weeks = listWeeks();
+  const weeks = listCourseWeeks();
   const now = today();
-  const start = startWeekId ? getWeek(startWeekId) : currentWeek(weeks, now);
+  const start = startWeekId ? getCourseWeek(startWeekId) : currentWeek(weeks, now);
   if (!start) throw notFound('אין עדיין שבועות בקורס');
   const span = horizonWeeks(start, weeks);
   const last = span[span.length - 1];
@@ -799,7 +799,7 @@ function ensureWindow(weekId: number, actor: UserRow): void {
 
 /** the window's bottom line in the commander's words (null: back to the draft), or ready / a draft again */
 export function saveThreeWeek(actor: UserRow, weekId: number, raw: unknown): void {
-  getWeek(weekId);
+  getCourseWeek(weekId);
   const p = windowSchema.parse(raw);
   if (p.status && !isCommander(actor) && db().get<{ status: string }>('SELECT status FROM plan_windows WHERE week_id = ?', weekId)?.status === 'approved') {
     throw forbidden('ביטול אישור הוא של מפקד הקורס');
@@ -815,10 +815,10 @@ export function saveThreeWeek(actor: UserRow, weekId: number, raw: unknown): voi
 
 /** the commander above approved the four weeks: who, when, what they said - and what the weeks held then */
 export async function approveThreeWeek(actor: UserRow, weekId: number, raw: unknown): Promise<void> {
-  const start = getWeek(weekId);
+  const start = getCourseWeek(weekId);
   const p = approveSchema.parse(raw);
   if (p.on > addDays(today(), 1)) throw badRequest('תאריך האישור עוד לא הגיע');
-  const span = horizonWeeks(start, listWeeks());
+  const span = horizonWeeks(start, listCourseWeeks());
   const last = span[span.length - 1];
   const key = (await eventsBetween(start.startDate, last.endDate)).filter(isKey);
   const approved: Approved[] = key.map((e) => ({ key: e.key, title: e.title, date: e.date, startTime: e.startTime }));

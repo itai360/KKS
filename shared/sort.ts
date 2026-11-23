@@ -31,3 +31,12 @@ export function weekNavigationLabel(w: { number: number; name: string; startDate
   const [, month, day] = w.startDate.split('-');
   return `${label} · ${Number(day)}.${Number(month)}`;
 }
+
+/** A week belongs to a course when its dates overlap the configured course period. */
+export function weekWithinCourse(week: { startDate: string; endDate: string }, course: { startDate?: string | null; endDate?: string | null }): boolean {
+  return (!course.startDate || week.endDate >= course.startDate) && (!course.endDate || week.startDate <= course.endDate);
+}
+
+export function courseWeeksWithin<T extends { id: number; startDate: string; endDate: string }>(weeks: readonly T[], course: { startDate?: string | null; endDate?: string | null }): T[] {
+  return sortCourseWeeks(weeks.filter(w => weekWithinCourse(w, course)));
+}

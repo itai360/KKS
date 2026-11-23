@@ -6,10 +6,11 @@ import { courseOrigin } from './courseCarryover';
 // the staff, and what was not yet discussed or closed moves on to the next week's weekly.
 
 import { z } from 'zod';
+import { courseWeeksWithin } from '../../shared/sort';
 import { localDateKey, isDateKey } from '../../shared/dates';
 import { WEEKLY_KINDS, type WeeklyHoldResult, type WeeklyItem, type WeeklyKind, type WeeklyTarget, type WeeklyView, type WeeklyWeek } from '../../shared/weekly';
 import { activeUsers, getUserRow, type UserRow } from './auth';
-import { badRequest, clock, forbidden, notFound, nowIso, tz } from './core';
+import { badRequest, clock, getSettings, forbidden, notFound, nowIso, tz } from './core';
 import { db } from './db';
 import { changed, logActivity, notify } from './journal';
 import { listEvents } from './schedule';
@@ -78,7 +79,7 @@ const toWeek = (r: WeekRow): WeeklyWeek => ({
 });
 
 function allWeeks(): WeeklyWeek[] {
-  return db().all<WeekRow>(`${WEEKS} ORDER BY w.start_date, w.number`).map(toWeek);
+  return courseWeeksWithin(db().all<WeekRow>(`${WEEKS} ORDER BY w.start_date, w.id`).map(toWeek), getSettings());
 }
 
 function weekRow(id: number): WeekRow {

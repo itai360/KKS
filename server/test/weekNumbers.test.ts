@@ -111,6 +111,7 @@ describe('the confirmed 2026–2027 course boundary', () => {
     expect((await c.cmd.post('/api/weeks/generate', { startDate: '2027-01-10', count: 2 })).status).toBe(200);
     let list = (await c.cmd.get('/api/weeks')).body;
     expect(list.map((w: { number: number }) => w.number)).toEqual([53, 1, 2, 3]);
+    expect((await c.cmd.get('/api/weeks?course=1')).body.map((w: { number: number }) => w.number)).toEqual([53, 1, 2, 3]);
     expect((await c.cmd.get('/api/weeks/renumber')).body).toEqual({ changes: [] });
     expect((await c.cmd.patch(`/api/weeks/${list[3].id}`, { startDate: '2027-01-24', endDate: '2027-01-30' })).status).toBe(200);
     list = (await c.cmd.get('/api/weeks')).body;

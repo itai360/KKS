@@ -13,6 +13,7 @@ import { useApi } from '../lib/useApi';
 import { ask } from './Confirm';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
+import { ErrorBox, Loading } from './ui';
 
 const save = async (id: number, patch: Partial<Pick<ActivityFile, 'status' | 'link' | 'note' | 'title'>>) => {
   await api.patch(`/api/activity-files/${id}`, patch);
@@ -152,22 +153,23 @@ export function NewActivityFile({ weekId, more }: { weekId: number; more?: boole
 
 /** the week's activity file, in the week's page */
 export function WeekActivityFiles({ weekId }: { weekId: number }) {
-  const { data } = useApi<ActivityFilesWeek[]>(`/api/activity-files?week=${weekId}`, ['weeks', 'settings', 'users']);
+  const { data, error, loading } = useApi<ActivityFilesWeek[]>(`/api/activity-files?week=${weekId}`, ['weeks', 'settings', 'users']);
   const week = data?.[0];
-  if (!week) return null;
   return (
-    <div className="card">
+    <section className="card" aria-label="תיקי פעילות לשבוע">
       <div className="card-head">
         <Icon name="folder" />
-        <h3 className="grow">תיק פעילות</h3>
+        <h3 className="grow">תיקי פעילות</h3>
         <Link to="/activity-files" className="btn btn-ghost btn-sm">
           כל התיקים
         </Link>
       </div>
-      {week.files.map((f) => (
+      {loading && !week && <div className="card-body"><Loading rows={2} /></div>}
+      {error && <div className="card-body"><ErrorBox error={error} /></div>}
+      {week?.files.map((f) => (
         <ActivityFileItem key={f.id} file={f} />
       ))}
-      {!week.files.length && (
+      {week && !week.files.length && (
         <div className="card-body col gap-8">
           <span className="small muted">עוד לא נפתח תיק פעילות לשבוע הזה.</span>
           {week.canAdd && (
@@ -177,11 +179,11 @@ export function WeekActivityFiles({ weekId }: { weekId: number }) {
           )}
         </div>
       )}
-      {week.files.length > 0 && week.canAdd && (
+      {week && week.files.length > 0 && week.canAdd && (
         <div className="af-more">
           <NewActivityFile weekId={week.id} more />
         </div>
       )}
-    </div>
+    </section>
   );
 }

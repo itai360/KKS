@@ -1,3 +1,4 @@
+import { weekWithinCourse } from '../../shared/sort';
 // A week's activity file (תיק פעילות, shared/activityFiles.ts): its link and where it stands - built, waiting for the
 // company commander's approval, sent on to headquarters, approved. It is filled in by the people who look after
 // the activity files (chosen in the course, settings.activityFileOwners) with the week's lead; they and the
@@ -78,7 +79,7 @@ function toFile(f: FileRow, week: WeekRow, actor: UserRow, keep: { id: number; n
 
 /** the course's weeks, each with its activity files (one week only, when asked) */
 export function activityFiles(actor: UserRow, weekId?: number): ActivityFilesWeek[] {
-  const weeks = weekId ? [weekRow(weekId)] : db().all<WeekRow>(`${WEEKS} ORDER BY w.start_date, w.number`);
+  const weeks = weekId ? [weekRow(weekId)] : db().all<WeekRow>(`${WEEKS} ORDER BY w.start_date, w.id`).filter(w => weekWithinCourse({ startDate: w.start_date, endDate: w.end_date }, getSettings()));
   const files = weekId ? db().all<FileRow>(`${FILES} WHERE f.week_id = ? ORDER BY f.id`, weekId) : db().all<FileRow>(`${FILES} ORDER BY f.id`);
   const keep = keepers();
   return weeks.map((w) => ({

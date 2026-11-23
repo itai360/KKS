@@ -30,7 +30,7 @@ const SECTION_TITLES: Record<PlanSectionKey, string> = {
 };
 
 const AHEAD = ['שבוע התוכנית', 'שבוע אחרי', 'שבועיים אחרי', 'שלושה שבועות אחרי'];
-const TOPICS = ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debriefs'];
+const TOPICS = ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debriefs', 'settings'];
 
 // ---------------- the weeks ----------------
 

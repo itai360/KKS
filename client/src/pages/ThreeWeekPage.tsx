@@ -26,7 +26,7 @@ import { usePageTitle } from '../lib/title';
 import { useApi } from '../lib/useApi';
 import { SearchInput } from '../components/SearchInput';
 
-const TOPICS = ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debriefs'];
+const TOPICS = ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debriefs', 'settings'];
 const NAME = 'אישור תוכניות תלת שבועי';
 /** "של ארבעת השבועות" - what the approval keeps */
 const SCOPE = ['של השבוע', 'של השבוע', 'של שני השבועות', 'של שלושת השבועות', 'של ארבעת השבועות'];
