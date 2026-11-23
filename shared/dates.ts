@@ -250,3 +250,10 @@ export function shapeDate(raw: string): string {
   if (d.length <= 4) return `${d.slice(0, 2)}.${d.slice(2)}`;
   return `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4)}`;
 }
+
+/** ISO week of the Monday reached by a Sunday-start course week. */
+export function courseIsoWeekNumber(start: string): number {
+  const monday = weekdayOf(start) === 0 ? addDays(start, 1) : start;
+  const thursday = addDays(monday, 3 - ((weekdayOf(monday) + 6) % 7));
+  return Math.floor(diffDays(thursday, `${thursday.slice(0, 4)}-01-01`) / 7) + 1;
+}

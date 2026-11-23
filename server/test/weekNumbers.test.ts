@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Db, migrate } from '../src/db';
+import { Db, db, migrate } from '../src/db';
 import { setup } from './helpers';
 
 const GOOGLE_URL = 'https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/private-123/basic.ics';
@@ -66,5 +66,55 @@ describe('week numbers', () => {
       ['שבוע סף - מחזור 53', 50],
       ['שבוע 51 - יסודות', 51],
     ]);
+  });
+});
+
+describe('the confirmed 2026–2027 course boundary', () => {
+  function beforeFix(d: Db) {
+    for (const [number, name, start] of [
+      [52, 'שבוע הכנה', '2026-12-20'],
+      [1, 'שבוע שטח', '2026-12-27'],
+      [2, 'שבוע פרט', '2027-01-03'],
+      [3, 'שבוע 3 - פיקוד', '2027-01-10'],
+    ] as const) d.run("INSERT INTO weeks(number, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, '2026-11-23')", number, name, start, start);
+  }
+
+  it('repairs existing numbers and embedded labels once, preserving identities and chronological order', () => {
+    const d = new Db(':memory:');
+    migrate(d, 69);
+    beforeFix(d);
+    const before = d.all('SELECT id, start_date, end_date FROM weeks ORDER BY start_date');
+    migrate(d);
+    expect(numbers(d)).toEqual([['שבוע הכנה', 52], ['שבוע שטח', 53], ['שבוע פרט', 1], ['שבוע 2 - פיקוד', 2]]);
+    expect(d.all('SELECT id, start_date, end_date FROM weeks ORDER BY start_date')).toEqual(before);
+    migrate(d);
+    expect(numbers(d).map(w => w[1])).toEqual([52, 53, 1, 2]);
+    d.close();
+  });
+
+  it('does not change another course with those names on different dates', () => {
+    const d = new Db(':memory:');
+    migrate(d, 69);
+    beforeFix(d);
+    d.run("UPDATE weeks SET start_date = '2026-12-28' WHERE name = 'שבוע שטח'");
+    migrate(d);
+    expect(numbers(d).map(w => w[1])).toEqual([52, 1, 2, 3]);
+    d.close();
+  });
+
+  it('keeps the corrected numbering when adding, generating, moving or checking weeks', async () => {
+    const c = await setup();
+    db().run(`INSERT INTO settings(key, value) VALUES ('weekNumberingRule', '"iso"')`);
+    for (const [name, startDate] of [['שבוע שטח', '2026-12-27'], ['שבוע פרט', '2027-01-03']]) {
+      expect((await c.cmd.post('/api/weeks', { name, startDate, endDate: startDate })).status).toBe(200);
+    }
+    expect((await c.cmd.post('/api/weeks/generate', { startDate: '2027-01-10', count: 2 })).status).toBe(200);
+    let list = (await c.cmd.get('/api/weeks')).body;
+    expect(list.map((w: { number: number }) => w.number)).toEqual([53, 1, 2, 3]);
+    expect((await c.cmd.get('/api/weeks/renumber')).body).toEqual({ changes: [] });
+    expect((await c.cmd.patch(`/api/weeks/${list[3].id}`, { startDate: '2027-01-24', endDate: '2027-01-30' })).status).toBe(200);
+    list = (await c.cmd.get('/api/weeks')).body;
+    expect(list.map((w: { number: number }) => w.number)).toEqual([53, 1, 2, 4]);
+    expect(list[3].name).toBe('שבוע 4');
   });
 });

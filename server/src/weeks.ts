@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { CARRY_ACTIONS, isOpenStatus, LESSON_KINDS } from '../../shared/constants';
-import { addDays, diffDays, isDateKey, localDateKey, localTime, weekdayOf, zonedIso } from '../../shared/dates';
+import { addDays, courseIsoWeekNumber, diffDays, isDateKey, localDateKey, localTime, weekdayOf, zonedIso } from '../../shared/dates';
 import { readinessPct } from '../../shared/taskLogic';
 import type { CloseCheck, DomainReadiness, Lesson, WeekRenumber, Week, WeekDetail } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
@@ -128,6 +128,8 @@ function checkLead(id: number | null | undefined): void {
  * course's own numbering - 1, 2, 3, or the calendar's 38, 39, 40. The first week is 1.
  */
 export function inferWeekNumber(startDate: string, known: { number: number; startDate: string }[] = weekNumbers()): number {
+  const numbering = weekNumbering();
+  if (numbering) return numberOn(numbering, startDate);
   if (!known.length) return 1;
   const near = known.reduce((a, b) => (Math.abs(diffDays(b.startDate, startDate)) < Math.abs(diffDays(a.startDate, startDate)) ? b : a));
   const n = near.number + Math.round(diffDays(startDate, near.startDate) / 7);
@@ -182,11 +184,7 @@ export function calendarWeekNumber(start: string): number {
 
 /** the same by the international rule (weeks of Monday to Sunday, the first the one with the year's first
  * Thursday) - of the Monday the week reaches */
-function isoWeekNumber(start: string): number {
-  const monday = weekdayOf(start) === 0 ? addDays(start, 1) : start;
-  const thursday = addDays(monday, 3 - ((weekdayOf(monday) + 6) % 7));
-  return Math.floor(diffDays(thursday, `${thursday.slice(0, 4)}-01-01`) / 7) + 1;
-}
+const isoWeekNumber = courseIsoWeekNumber;
 
 /** a calendar's way of numbering the weeks of the year - and how far from it a course counts (a week either way) */
 export interface WeekNumbering {
@@ -198,6 +196,9 @@ export const numberOn = (n: WeekNumbering, start: string) => Math.max(1, n.rule(
 
 /** how a course numbers its weeks: by the calendar (38, 39, 40 - most of them so), or null - its own (1, 2, 3) */
 export function weekNumbering(d: Db = db()): WeekNumbering | null {
+  if (d.get<{ value: string }>("SELECT value FROM settings WHERE key = 'weekNumberingRule'")?.value === '"iso"') {
+    return { rule: isoWeekNumber, offset: 0 };
+  }
   const weeks = d.all<{ number: number; start_date: string }>('SELECT number, start_date FROM weeks ORDER BY start_date, number');
   if (weeks.length < 2 || weeks[0].number <= 1) return null;
   let best: (WeekNumbering & { n: number }) | null = null;
@@ -303,14 +304,16 @@ export const generateSchema = z.object({
 export function generateWeeks(actor: UserRow, raw: z.input<typeof generateSchema>): number[] {
   const g = generateSchema.parse(raw);
   const base = db().get<{ n: number | null }>('SELECT max(number) AS n FROM weeks')?.n ?? 0;
+  const numbering = weekNumbering();
   const ids: number[] = [];
   db().tx(() => {
     for (let i = 0; i < g.count; i++) {
       const start = addDays(g.startDate, i * 7);
+      const number = numbering ? numberOn(numbering, start) : base + i + 1;
       ids.push(
         createWeek(actor, {
-          number: base + i + 1,
-          name: g.names[i] || `שבוע ${base + i + 1}`,
+          number,
+          name: g.names[i] || `שבוע ${number}`,
           startDate: start,
           endDate: addDays(start, 6),
           leadId: g.leadIds[i] ?? null,
