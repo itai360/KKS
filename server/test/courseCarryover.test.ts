@@ -137,6 +137,18 @@ describe('dated work continuing into the next course', () => {
     expect(inSlot(slot, () => db().get<{ n: number }>('SELECT count(*) n FROM weeks')!.n)).toBe(3);
   });
 
+  it('does not recreate an excluded week when a new continuation topic arrives', async () => {
+    const slot = await next();
+    inSlot(slot, () => db().run("INSERT INTO week_auto_create_exclusions VALUES ('2026-11-22', '2026-11-28')"));
+    const week = await c.cmd.post('/api/weeks', { name: 'שבוע מקור', startDate: '2026-09-27', endDate: '2026-10-01' });
+    db().run("INSERT INTO weekly_items(week_id, kind, title, event_date, created_at, updated_at) VALUES (?, 'topic', 'נושא לשבוע שהוסר', '2026-11-24', '2026-10-01', '2026-10-01')", week.body.id);
+    await task('משימה נשמרת ללא שבוע', '2026-11-24');
+    syncNextCourse();
+    expect(inSlot(slot, () => db().all('SELECT id FROM weeks'))).toHaveLength(0);
+    expect(inSlot(slot, () => db().get("SELECT week_id FROM tasks WHERE title = 'משימה נשמרת ללא שבוע'"))).toEqual({ week_id: null });
+    expect(db().get("SELECT id FROM weekly_items WHERE title = 'נושא לשבוע שהוסר'")).toBeTruthy();
+  });
+
   it('keeps continuation provenance on promotion and does not duplicate spanning absences or visits', async () => {
     await task('להמשיך במחזור הבא');
     await c.cmd.post('/api/absences', { userId: c.ids.s1, startDate: '2026-09-30', endDate: '2026-10-05' });

@@ -131,6 +131,7 @@ describe('repairing generated weeks and planning chronology', () => {
       [56, 'שבוע 56', '2027-01-10'],
     ] as const) d.run("INSERT INTO weeks(number, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, '2026-11-23')", number, name, start, start);
     const ids = d.all<{ id: number }>('SELECT id FROM weeks ORDER BY start_date').map(w => w.id);
+    d.exec('DROP TABLE week_auto_create_exclusions');
     d.run("UPDATE meta SET value = '70' WHERE key = 'schema_version'");
     migrate(d);
     expect(numbers(d)).toEqual([['שבוע 52', 52], ['שבוע שטח — תרגיל', 53], ['שבוע 1', 1], ['שבוע 2', 2]]);

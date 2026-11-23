@@ -91,6 +91,7 @@ export function carryDatedCourse(from: Db, to: Db, end: string): number {
     const day = isDateKey(value) ? value : localDateKey(value, zone);
     const found = to.get<{ id: number }>('SELECT id FROM weeks WHERE start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1', day, day)?.id;
     if (found || !create) return found ?? null;
+    if (to.get('SELECT 1 FROM week_auto_create_exclusions WHERE start_date <= ? AND end_date >= ?', day, day)) return null;
     const start = addDays(day, -new Date(`${day}T12:00:00Z`).getUTCDay());
     const number = inferWeekNumber(start, undefined, to);
     return to.run("INSERT INTO weeks(number, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?)", number, `שבוע ${number}`, start, addDays(start, 6), nowIso()).id;
@@ -194,7 +195,9 @@ export function carryDatedCourse(from: Db, to: Db, end: string): number {
     });
     for (const r of rows('weekly_items', 'done = 0').filter(r => after(r.event_date) || taskDue(r.task_id))) {
       const due = r.event_date || selectedTasks.get(Number(r.task_id))?.deadline;
-      insert('weekly_items', r, { week_id: weekAt(due, true), task_id: mapped('tasks', r.task_id), event_ref: r.event_ref && String(r.event_ref).startsWith('e:') ? (mapped('events', Number(String(r.event_ref).slice(2))) ? `e:${mapped('events', Number(String(r.event_ref).slice(2)))}` : null) : r.event_ref, carried_from: null });
+      const weekId = weekAt(due, true);
+      if (!weekId) continue; // an explicitly removed week stays absent; the source topic remains intact
+      insert('weekly_items', r, { week_id: weekId, task_id: mapped('tasks', r.task_id), event_ref: r.event_ref && String(r.event_ref).startsWith('e:') ? (mapped('events', Number(String(r.event_ref).slice(2))) ? `e:${mapped('events', Number(String(r.event_ref).slice(2)))}` : null) : r.event_ref, carried_from: null });
     }
     for (const r of rows('absences').filter(r => after(r.end_date))) {
       const existing = to.get<{ id: number }>('SELECT id FROM absences WHERE user_id = ? AND start_date = ? AND end_date = ? AND reason = ? AND note = ?', r.user_id, r.start_date, r.end_date, r.reason, r.note)?.id;
