@@ -104,7 +104,7 @@ export function weekContaining(dateKey: string): Week | null {
 }
 
 export function nextWeekAfter(w: Pick<Week, 'startDate' | 'id'>): Week | null {
-  return listWeeks('w.start_date > ? AND w.id <> ?', w.startDate, w.id)[0] ?? null;
+  return listCourseWeeks().find(next => next.startDate > w.startDate && next.id !== w.id) ?? null;
 }
 
 export function domainReadiness(where: string, ...params: (string | number)[]): DomainReadiness[] {

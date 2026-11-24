@@ -32,7 +32,7 @@ export function SearchPage() {
     }, 250);
     return () => clearTimeout(t);
   }, [text, q, setParams]);
-  const { data, loading } = useApi<SearchResults>(q.trim().length >= 2 ? `/api/search?q=${encodeURIComponent(q)}` : null, ['tasks', 'weeks', 'events']);
+  const { data, loading } = useApi<SearchResults>(q.trim().length >= 2 ? `/api/search?q=${encodeURIComponent(q)}` : null, ['tasks', 'weeks', 'events', 'users', 'cadets', 'debriefs', 'documents']);
   const domainHits = q ? settings.domains.filter((d) => matchesSearch(q, d)) : [];
   const total = data ? data.tasks.length + data.users.length + data.weeks.length + data.events.length + data.cadets.length + data.debriefs.length + data.documents.length : 0;
   // a search that found something, once the typing has settled, is remembered

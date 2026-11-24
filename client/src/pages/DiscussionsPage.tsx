@@ -35,7 +35,7 @@ const STATE_TONE: Record<DiscussionActionState, string> = { open: 'gray', task: 
 // ---------------- the list ----------------
 
 export function DiscussionsPage() {
-  const { data, error, loading } = useApi<DiscussionSummary[]>('/api/discussions', ['discussions', 'tasks']);
+  const { data, error, loading } = useApi<DiscussionSummary[]>('/api/discussions', ['discussions', 'tasks', 'weeks', 'users', 'settings']);
   const [params, setParams] = useSearchParams();
   const kind = (DISCUSSION_KINDS as readonly string[]).includes(params.get('kind') ?? '') ? (params.get('kind') as DiscussionKind) : null;
   const [creating, setCreating] = useState(params.get('new') === '1');
@@ -292,7 +292,7 @@ export function DiscussionPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const { data: d, error, status, loading, setData } = useApi<Discussion>(`/api/discussions/${id}`, ['discussions', 'tasks']);
+  const { data: d, error, status, loading, setData } = useApi<Discussion>(`/api/discussions/${id}`, ['discussions', 'tasks', 'weeks', 'users', 'settings']);
   const [editing, setEditing] = useState(false);
   const [summing, setSumming] = useState(false);
   // the summary to send by email: the discussion as it is then (just summed up, it may be newer than what is shown)

@@ -24,7 +24,7 @@ import { useApi } from '../lib/useApi';
 export function TracksPage() {
   const { tracks, can, parallel } = useSession();
   const isCommander = can('tracks');
-  const { data, loading } = useApi<Track[]>('/api/tracks', ['weeks', 'tasks']);
+  const { data, loading } = useApi<Track[]>('/api/tracks', ['weeks', 'tasks', 'users']);
   const list = data ?? tracks;
   const [creating, setCreating] = useState(false);
   const [leads, setLeads] = useState(false);
@@ -347,7 +347,7 @@ type GroupBy = 'week' | 'status' | 'owner';
 
 export function TrackPage() {
   const { id } = useParams();
-  const { data, error, loading, status } = useApi<TrackDetail>(`/api/tracks/${id}`, ['weeks', 'tasks']);
+  const { data, error, loading, status } = useApi<TrackDetail>(`/api/tracks/${id}`, ['weeks', 'tasks', 'debriefs', 'users', 'settings']);
   const isCommander = useSession().can('tracks');
   const newTask = useNewTask();
   const toast = useToast();

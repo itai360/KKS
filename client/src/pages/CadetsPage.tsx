@@ -637,7 +637,7 @@ function CadetExperiences({ experiences }: { experiences: Experience[] }) {
 
 export function CadetPage() {
   const { id } = useParams();
-  const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks']);
+  const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks', 'weeks', 'users', 'settings']);
   const teams = useApi<Team[]>('/api/teams', ['cadets']);
   const { isCommander, user, viewing } = useSession();
   const newTask = useNewTask();
@@ -991,7 +991,7 @@ export function QuickDiscipline({ onClose }: { onClose: () => void }) {
   const cadets = useApi<Cadet[]>('/api/cadets', ['cadets']);
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<number | null>(null);
-  const detail = useApi<CadetDetail>(picked ? `/api/cadets/${picked}` : null, ['cadets', 'tasks']);
+  const detail = useApi<CadetDetail>(picked ? `/api/cadets/${picked}` : null, ['cadets', 'tasks', 'weeks', 'users', 'settings']);
   const term = q.trim();
   // any cadet of the course - those of the user's own teams first
   const mine = [...(cadets.data ?? [])].sort((a, b) => Number(b.canManage) - Number(a.canManage));

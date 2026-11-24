@@ -16,7 +16,7 @@ import { useApi } from '../lib/useApi';
 import { onTabListKey, tabProps } from '../lib/tabKeys';
 
 export function TeamPage() {
-  const { data, error, loading } = useApi<StaffStatus[]>('/api/team');
+  const { data, error, loading } = useApi<StaffStatus[]>('/api/team', ['tasks', 'users', 'settings']);
   const navigate = useNavigate();
   return (
     <div className="page">
@@ -88,7 +88,7 @@ export function StaffPage() {
   const { id } = useParams();
   const { isCommander, user } = useSession();
   const newTask = useNewTask();
-  const { data, error, loading, status } = useApi<StaffPageData>(`/api/team/${id}`, ['tasks', 'weeks']);
+  const { data, error, loading, status } = useApi<StaffPageData>(`/api/team/${id}`, ['tasks', 'weeks', 'events', 'cadets', 'debriefs', 'users', 'settings']);
   const [tab, setTab] = useState<Tab>('open');
   // a number at the top opens its list below
   const tabsRef = useRef<HTMLDivElement>(null);

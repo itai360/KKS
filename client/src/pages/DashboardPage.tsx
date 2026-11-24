@@ -42,7 +42,7 @@ export function DashboardPage() {
   // the commander's overview is the whole course; anyone else's is their own (the server's too)
   const { user, isCommander: whole } = useSession();
   const mine = whole ? '' : `&owner=${user.id}`;
-  const { data, error, loading, reload } = useApi<DashboardData>('/api/dashboard', ['tasks', 'weeks', 'events', 'requests', 'cadets']);
+  const { data, error, loading, reload } = useApi<DashboardData>('/api/dashboard', ['tasks', 'weeks', 'events', 'requests', 'cadets', 'debriefs', 'users', 'settings']);
   const navigate = useNavigate();
   const newTask = useNewTask();
   const [cmd, setCmd] = useState('');

@@ -17,7 +17,7 @@ import { usePageTitle } from '../lib/title';
 import { useApi, useTick } from '../lib/useApi';
 
 export function BriefingPage() {
-  const { data, error, loading } = useApi<BriefingData>('/api/briefing', ['tasks', 'events', 'cadets']);
+  const { data, error, loading } = useApi<BriefingData>('/api/briefing', ['tasks', 'events', 'cadets', 'users', 'weeks', 'settings']);
   const { settings } = useSession();
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();

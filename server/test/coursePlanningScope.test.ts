@@ -97,3 +97,19 @@ describe('course planning uses the course dates', () => {
     expect((await weeks(c)).map(w => ({ id: w.id, number: w.number, name: w.name }))).toEqual(all);
   });
 });
+
+
+it('uses the same course weeks for dashboard, staff responsibilities and next-week handoff', async () => {
+  const c = await setup();
+  const ids = await fixture(c);
+  await dates(c, '2026-12-20', '2027-01-09');
+  for (const id of ids.values()) expect((await c.cmd.patch(`/api/weeks/${id}`, { leadId: c.ids.s1 })).status).toBe(200);
+  clock.set(new Date('2026-10-27T10:00:00Z'));
+  const dashboard = (await c.cmd.get('/api/dashboard')).body;
+  expect(dashboard.currentWeek).toBeNull();
+  expect(dashboard.nextWeek.id).toBe(ids.get(52));
+  expect((await c.s1.get('/api/my')).body.myWeeks.map((w: Week) => w.id)).toEqual([ids.get(52), ids.get(53), ids.get(1)]);
+  expect((await c.cmd.get(`/api/team/${c.ids.s1}`)).body.weeks.map((w: Week) => w.id)).toEqual([ids.get(52), ids.get(53), ids.get(1)]);
+  expect((await c.cmd.get(`/api/weeks/${ids.get(1)}`)).body.nextWeek).toBeNull();
+  expect((await c.cmd.get(`/api/weeks/${ids.get(1)}/close-check`)).body.nextWeek).toBeNull();
+});

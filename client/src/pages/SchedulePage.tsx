@@ -282,7 +282,7 @@ export function SchedulePage() {
   const { from, to } = fetchRange(needed);
 
   // ---------------- the layers: each asked for only while it is shown ----------------
-  const eventsApi = useApi<ScheduleEvent[]>(on('events') ? `/api/events?from=${from}&to=${to}` : null, ['events', 'tasks']);
+  const eventsApi = useApi<ScheduleEvent[]>(on('events') ? `/api/events?from=${from}&to=${to}` : null, ['events', 'tasks', 'users', 'weeks', 'settings']);
   const sources = useApi<CalendarSource[]>('/api/calendar/sources', ['events']);
   const sourceIndex = useMemo(() => new Map((sources.data ?? []).map((s, i) => [s.id, i])), [sources.data]);
   // each connected calendar in its colour - the one chosen for it as in Google, else by its place
@@ -292,11 +292,11 @@ export function SchedulePage() {
   }, [sources.data]);
   const extOn = !prefs.onlyMine && (sources.data ?? []).some((s) => on(`ext:${s.id}`));
   const external = useApi<ExternalEvent[]>(extOn ? `/api/calendar/external?from=${from}&to=${to}` : null, ['events']);
-  const myTasks = useApi<Task[]>(on('myTasks') ? taskQuery(prefs.taskFilter, true, from, to) : null, ['tasks']);
+  const myTasks = useApi<Task[]>(on('myTasks') ? taskQuery(prefs.taskFilter, true, from, to) : null, ['tasks', 'weeks', 'events', 'cadets', 'debriefs', 'users', 'settings']);
   const staffOn = on('staffTasks') && can('tasks');
-  const staffTasks = useApi<Task[]>(staffOn ? taskQuery(prefs.taskFilter, false, from, to) : null, ['tasks']);
-  const experiences = useApi<Experience[]>(on('experiences') ? '/api/experiences' : null, ['cadets', 'tasks']);
-  const debriefs = useApi<Debrief[]>(on('debriefs') ? '/api/debriefs' : null, ['debriefs', 'tasks']);
+  const staffTasks = useApi<Task[]>(staffOn ? taskQuery(prefs.taskFilter, false, from, to) : null, ['tasks', 'weeks', 'events', 'cadets', 'debriefs', 'users', 'settings']);
+  const experiences = useApi<Experience[]>(on('experiences') ? '/api/experiences' : null, ['cadets', 'tasks', 'weeks', 'users']);
+  const debriefs = useApi<Debrief[]>(on('debriefs') ? '/api/debriefs' : null, ['debriefs', 'tasks', 'events', 'weeks', 'users']);
   const absences = useApi<Absence[]>(on('absences') ? `/api/absences?from=${from}&to=${to}` : null, ['users', 'tasks']);
   const searchApi = useApi<ScheduleEvent[]>(q ? `/api/events/search?q=${encodeURIComponent(q)}` : null, ['events']);
 
@@ -1126,7 +1126,7 @@ function GoToDate({ initial, onClose, onGo }: { initial: string; onClose: () => 
 }
 
 function EventDrawer({ id, onClose, onEdit }: { id: number; onClose: () => void; onEdit: (e: ScheduleEvent) => void }) {
-  const { data, error } = useApi<EventDetail>(`/api/events/${id}`, ['events', 'tasks', 'debriefs']);
+  const { data, error } = useApi<EventDetail>(`/api/events/${id}`, ['events', 'tasks', 'debriefs', 'weeks', 'users', 'settings']);
   const navigate = useNavigate();
   const { can, user, weeks } = useSession();
   const isCommander = can('schedule');

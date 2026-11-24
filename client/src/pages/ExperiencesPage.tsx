@@ -75,7 +75,7 @@ function saveView(v: ExpView): void {
 
 export function ExperiencesPage() {
   const { user } = useSession();
-  const { data, error, loading } = useApi<Experience[]>('/api/experiences', ['cadets', 'tasks']);
+  const { data, error, loading } = useApi<Experience[]>('/api/experiences', ['cadets', 'tasks', 'weeks', 'users']);
   const [view, setView] = useState<ExpView>(readView);
   const [tab, setTab] = useState<Tab>('all');
   const [creating, setCreating] = useState(false);

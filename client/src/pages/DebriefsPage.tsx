@@ -65,7 +65,7 @@ function contentsOf(d: Debrief): string {
 
 export function DebriefsPage() {
   const [params, setParams] = useSearchParams();
-  const { data, error, loading } = useApi<Debrief[]>('/api/debriefs', ['debriefs', 'tasks']);
+  const { data, error, loading } = useApi<Debrief[]>('/api/debriefs', ['debriefs', 'tasks', 'events', 'weeks', 'users', 'cadets', 'settings']);
   const navigate = useNavigate();
   const fromEvent = params.get('event') ? Number(params.get('event')) : undefined;
   const fromWeek = params.get('week') ? Number(params.get('week')) : undefined;
@@ -112,7 +112,7 @@ export function DebriefsPage() {
   );
 
   return (
-    <BulkScope entity="debriefs" noun="תחקירים" topics={['debriefs', 'tasks']} ids={shown.map((d) => d.id)} actions={[{ key: 'delete', label: 'מחיקה', icon: 'trash', danger: true, confirm: 'למחוק {n} תחקירים? משימות שנפתחו מהם יישארו.' }]}>
+    <BulkScope entity="debriefs" noun="תחקירים" topics={['debriefs', 'tasks', 'events', 'weeks', 'users', 'cadets', 'settings']} ids={shown.map((d) => d.id)} actions={[{ key: 'delete', label: 'מחיקה', icon: 'trash', danger: true, confirm: 'למחוק {n} תחקירים? משימות שנפתחו מהם יישארו.' }]}>
     <div className="page">
       <PageHead
         title="תחקירים"
@@ -227,7 +227,7 @@ function KindPicker({ onPick, onClose }: { onPick: (k: DebriefKind) => void; onC
 
 /** the lessons earlier debriefs kept for the next cycle, by the week or event they are for */
 function LessonsBank() {
-  const { data, error, loading } = useApi<BankLesson[]>('/api/lessons', ['debriefs']);
+  const { data, error, loading } = useApi<BankLesson[]>('/api/lessons', ['debriefs', 'tasks', 'weeks', 'users']);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<'all' | 'weekly' | 'track' | 'event'>('all');
   // the weeks: the weekly debriefs' lessons and the company debriefs'
@@ -556,7 +556,7 @@ type ItemDialog = null | { item: DebriefItem; to: 'task' | 'recurring' | 'templa
 
 export function DebriefPage() {
   const { id } = useParams();
-  const { data, error, loading, setData, status } = useApi<DebriefDetail>(`/api/debriefs/${id}`, ['debriefs', 'tasks']);
+  const { data, error, loading, setData, status } = useApi<DebriefDetail>(`/api/debriefs/${id}`, ['debriefs', 'tasks', 'events', 'weeks', 'users', 'cadets', 'settings']);
   // a lesson into a recurring task or a template: whoever manages those
   const isCommander = useSession().can('templates');
   const toast = useToast();

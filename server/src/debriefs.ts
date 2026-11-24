@@ -768,8 +768,10 @@ export function updateItem(actor: UserRow, id: number, raw: z.input<typeof itemP
     id,
   );
   // the task the lesson became goes in its track too
-  if (p.trackId !== undefined && i.task_id) db().run('UPDATE tasks SET track_id = ? WHERE id = ?', trackId, i.task_id);
-  changed('debriefs');
+  if (p.trackId !== undefined && i.task_id) {
+    db().run('UPDATE tasks SET track_id = ? WHERE id = ?', trackId, i.task_id);
+    changed('debriefs', 'tasks', 'weeks');
+  } else changed('debriefs');
 }
 
 export function deleteItem(actor: UserRow, id: number): void {
@@ -817,6 +819,7 @@ export function itemToTask(actor: UserRow, itemId: number, raw: z.input<typeof i
         priority: input.priority,
         domain: 'הערכה',
         debriefId: d.id,
+        ...(i.track_id ? { trackId: i.track_id } : {}),
       },
       { system: true },
     );
@@ -998,8 +1001,8 @@ export const lessonReviewSchema = z
 /** a lesson from an earlier cycle, on its week or event: turn it into a task, mark it applied, or not relevant */
 export function reviewLesson(actor: UserRow, itemId: number, raw: z.input<typeof lessonReviewSchema>): void {
   const p = lessonReviewSchema.parse(raw);
-  const item = db().get<{ id: number; body: string; kind: string; horizon: string | null; debrief_title: string }>(
-    'SELECT i.id, i.body, i.kind, i.horizon, d.title AS debrief_title FROM debrief_items i JOIN debriefs d ON d.id = i.debrief_id WHERE i.id = ?',
+  const item = db().get<{ id: number; body: string; kind: string; horizon: string | null; track_id: number | null; debrief_id: number; debrief_title: string }>(
+    'SELECT i.id, i.body, i.kind, i.horizon, i.track_id, i.debrief_id, d.title AS debrief_title FROM debrief_items i JOIN debriefs d ON d.id = i.debrief_id WHERE i.id = ?',
     itemId,
   );
   if (!item || item.kind !== 'lesson' || item.horizon !== 'next') throw notFound('הלקח לא נמצא');
@@ -1022,6 +1025,8 @@ export function reviewLesson(actor: UserRow, itemId: number, raw: z.input<typeof
         description: `לקח מהמחזור הקודם (${item.debrief_title}):\n${item.body}`,
         ownerIds: [p.task.ownerId],
         deadline: p.task.deadline,
+        debriefId: item.debrief_id,
+        ...(item.track_id ? { trackId: item.track_id } : {}),
         ...(p.weekId ? { weekId: p.weekId } : { eventId: event!.id, weekId: event!.week_id }),
       });
     }

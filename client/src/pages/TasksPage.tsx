@@ -86,7 +86,7 @@ export function TasksPage() {
     q: f.q,
     recurring: f.routine === '1' ? undefined : '0',
   })}`;
-  const { data, error, loading } = useApi<Task[]>(url);
+  const { data, error, loading } = useApi<Task[]>(url, ['tasks', 'weeks', 'events', 'cadets', 'debriefs', 'users', 'settings']);
   // a task given to a group is one row, under the group's name - unless the list is one person's
   const collapse = !f.owner;
   // a task's parts are not rows of their own: under it, opened by a tap on it

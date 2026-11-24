@@ -25,7 +25,7 @@ import { WeekPlanningSections } from '../components/WeekPlanningSections';
 
 export function WeeksPage() {
   const { weeks, isCommander, can, staff } = useSession();
-  const { data, loading } = useApi<Week[]>('/api/weeks?course=1', ['weeks', 'tasks', 'settings']);
+  const { data, loading } = useApi<Week[]>('/api/weeks?course=1', ['weeks', 'tasks', 'settings', 'users']);
   const list = sortCourseWeeks(data ?? weeks);
   const [creating, setCreating] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -543,7 +543,7 @@ function PreviousCycle({ week: w, canCopy }: { week: Week; canCopy: boolean }) {
 
 export function WeekPage() {
   const { id } = useParams();
-  const { data, error, loading, status } = useApi<WeekDetail>(`/api/weeks/${id}`, ['weeks', 'tasks', 'events']);
+  const { data, error, loading, status } = useApi<WeekDetail>(`/api/weeks/${id}`, ['weeks', 'tasks', 'events', 'debriefs', 'cadets', 'templates', 'users', 'settings']);
   const { isCommander, can, user, settings } = useSession();
   const newTask = useNewTask();
   const toast = useToast();

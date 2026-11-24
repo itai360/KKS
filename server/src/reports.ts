@@ -25,7 +25,7 @@ import { disciplineSummary } from './discipline';
 import { listEvents } from './schedule';
 import { getTaskRow, isCommander, visibleTasks, canApprove } from './taskRepo';
 import { pendingRequestsFor } from './taskService';
-import { listWeeks, weekContaining } from './weeks';
+import { listWeeks, listCourseWeeks, weekContaining } from './weeks';
 import { listCadets, listExemptions } from './cadets';
 import { listDebriefs, pendingPriorLessons, weeksWithoutDebrief } from './debriefs';
 import { absencesAtRisk, awayOn } from './absences';
@@ -169,7 +169,8 @@ export function dashboard(actor: UserRow): DashboardData {
     push(t, { kind: 'stale', tone: 'yellow', subtitle: `לא עודכן במשך ${daysSince(t.lastActivityAt, c.now)} ימים` });
   }
 
-  const weeks = listWeeks();
+  const weeks = listCourseWeeks();
+  const courseWeekIds = new Set(weeks.map(w => w.id));
   for (const w of weeks) {
     const until = diffDays(w.startDate, c.today);
     if (w.status === 'closed' || until < 0 || until > 14 || !ours(w.leadId)) continue;
@@ -185,7 +186,7 @@ export function dashboard(actor: UserRow): DashboardData {
   }
 
   // the learning loop: a week that ended without its weekly debrief, lessons an earlier cycle kept for a week ahead
-  for (const w of weeksWithoutDebrief(c.today).filter((w) => ours(w.leadId))) {
+  for (const w of weeksWithoutDebrief(c.today).filter((w) => courseWeekIds.has(w.weekId) && ours(w.leadId))) {
     attention.push({
       kind: 'debrief',
       tone: 'yellow',
@@ -196,7 +197,7 @@ export function dashboard(actor: UserRow): DashboardData {
       link: `/debriefs?new=weekly&week=${w.weekId}`,
     });
   }
-  for (const w of pendingPriorLessons(c.today).filter((w) => ours(w.leadId))) {
+  for (const w of pendingPriorLessons(c.today).filter((w) => courseWeekIds.has(w.weekId) && ours(w.leadId))) {
     const n = w.pending === 1 ? 'לקח אחד' : `${w.pending} לקחים`;
     attention.push({
       kind: 'lessons',
@@ -279,7 +280,7 @@ export function myTasks(actor: UserRow): MyTasksData {
     waiting,
     recentDone,
     oversight,
-    myWeeks: listWeeks('w.lead_id = ? AND w.end_date >= ?', actor.id, c.today),
+    myWeeks: listCourseWeeks().filter(w => w.leadId === actor.id && w.endDate >= c.today),
     ...teamTasks(visible, mine, actor.id),
     stats: {
       today: today.length,
@@ -352,7 +353,7 @@ export function staffPage(actor: UserRow, userId: number): StaffPageData {
     selfCreated: own.filter((t) => t.createdBy === userId && isOpenStatus(t.status)),
     fromCommander: own.filter((t) => t.creatorRole === 'commander' && isOpenStatus(t.status)),
     upcoming: open.filter((t) => !t.overdue).slice(0, 8),
-    weeks: listWeeks('w.lead_id = ?', userId),
+    weeks: listCourseWeeks().filter(w => w.leadId === userId),
     // the cadets' experiences they run (the mentor of), the nearest first
     experiences: listExperiences(actor, { mentorId: userId }).sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || a.startDate.localeCompare(b.startDate)),
     teams: db().all<{ id: number; name: string }>('SELECT id, name FROM teams WHERE commander_id = ? ORDER BY sort, name', userId),

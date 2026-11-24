@@ -31,7 +31,7 @@ import { SearchInput } from '../components/SearchInput';
 export function TaskPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { data, error, loading, setData, status } = useApi<TaskDetail>(`/api/tasks/${id}`, ['tasks']);
+  const { data, error, loading, setData, status } = useApi<TaskDetail>(`/api/tasks/${id}`, ['tasks', 'requests', 'weeks', 'events', 'cadets', 'debriefs', 'users', 'settings']);
   useTick(30_000);
 
   if (loading && !data)
@@ -343,6 +343,7 @@ function GroupCard({ group, name }: { group: NonNullable<TaskDetail['group']>; n
 }
 
 function Details({ task: t, onEdit, canChange, attach }: { task: Task; onEdit: (f: EditField) => void; canChange: (f: EditField) => boolean; attach: ReactNode }) {
+  const { isCommander, user } = useSession();
   const open = t.status !== 'done' && t.status !== 'cancelled';
   const pen = (f: EditField, what: string) =>
     open &&
@@ -360,7 +361,7 @@ function Details({ task: t, onEdit, canChange, attach }: { task: Task; onEdit: (
         <dl className="kv">
           <dt>אחראי ראשי</dt>
           <dd>
-            <Link to={`/team/${t.ownerId}`}>{t.ownerName}</Link>
+            <Link to={isCommander || t.ownerId === user.id ? `/team/${t.ownerId}` : `/tasks?owner=${t.ownerId}`}>{t.ownerName}</Link>
             {pen('owner', 'אחראי')}
           </dd>
           <dt>מצורפים</dt>
@@ -785,7 +786,7 @@ function ActivityLog({ detail }: { detail: TaskDetail }) {
 function NextUp({ after }: { after: number }) {
   const { user } = useSession();
   const navigate = useNavigate();
-  const { data } = useApi<MyTasksData>('/api/my', ['tasks']);
+  const { data } = useApi<MyTasksData>('/api/my', ['tasks', 'weeks', 'events', 'cadets', 'debriefs', 'users', 'settings']);
   const next = data ? [...data.overdue, ...data.today, ...data.important, ...data.week, ...data.later].find((x) => x.id !== after && x.ownerId === user.id) : undefined;
   if (!next) return null;
   return (

@@ -115,7 +115,7 @@ function WeeklyDiscipline({ d, from, to }: { d: DisciplineSummary; from: string;
 export function WeeklyReportPage() {
   const [params, setParams] = useSearchParams();
   const from = params.get('from') ?? addDays(startOfWeek(todayKey()), -7);
-  const { data, error, loading } = useApi<WeeklyReport>(`/api/reports/weekly?from=${from}`, ['tasks']);
+  const { data, error, loading } = useApi<WeeklyReport>(`/api/reports/weekly?from=${from}`, ['tasks', 'cadets', 'users', 'settings']);
   const isLast = from === addDays(startOfWeek(todayKey()), -7);
   const isCurrent = from === startOfWeek(todayKey());
   // a week back or on: the arrows, a swipe on a phone (the one after is fetched ahead)
@@ -256,7 +256,7 @@ function Num({ n, label, alert }: { n: number; label: string; alert?: boolean })
 }
 
 export function LookAheadPage() {
-  const { data, error, loading } = useApi<LookAheadData>('/api/reports/lookahead', ['tasks', 'weeks']);
+  const { data, error, loading } = useApi<LookAheadData>('/api/reports/lookahead', ['tasks', 'weeks', 'users', 'settings']);
   const { staff } = useSession();
   const navigate = useNavigate();
   const max = Math.max(1, ...(data?.days.map((d) => d.total) ?? [1]));
@@ -355,7 +355,7 @@ export function LookAheadPage() {
 }
 
 export function DayEndPage() {
-  const { data, error, loading } = useApi<DayEndData>('/api/reports/day-end', ['tasks']);
+  const { data, error, loading } = useApi<DayEndData>('/api/reports/day-end', ['tasks', 'events', 'cadets', 'users', 'settings']);
   const navigate = useNavigate();
   const pct = data && data.dueToday ? Math.round((data.doneToday / data.dueToday) * 100) : 0;
   const clear = !!data && data.dueToday > 0 && data.stillOpen.length === 0;

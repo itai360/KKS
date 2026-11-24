@@ -66,7 +66,7 @@ const SECTIONS: { kind: WeeklyKind; id: string; title: string; icon: string }[] 
 
 export function WeeklyPage() {
   const { weekId } = useParams();
-  const { data, error, loading, status } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'tasks', 'events', 'weeks', 'settings']);
+  const { data, error, loading, status } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'tasks', 'events', 'weeks', 'settings', 'users']);
   const external = useApi<ExternalEvent[]>(data ? `/api/calendar/external?from=${data.week.startDate}&to=${data.week.endDate}` : null, ['events']);
   const navigate = useNavigate();
   const toast = useToast();

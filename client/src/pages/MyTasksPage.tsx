@@ -22,7 +22,7 @@ import { useApi, useTick } from '../lib/useApi';
 
 export function MyTasksPage() {
   const { user, isCommander } = useSession();
-  const { data, error, loading } = useApi<MyTasksData>('/api/my', ['tasks', 'weeks']);
+  const { data, error, loading } = useApi<MyTasksData>('/api/my', ['tasks', 'weeks', 'events', 'cadets', 'debriefs', 'users', 'settings']);
   const navigate = useNavigate();
   const newTask = useNewTask();
   // the tasks (and the schedule) in one's own Google Calendar
@@ -151,7 +151,7 @@ export function MyTasksPage() {
 /** What goes on now in the course's schedule and what comes next - the schedule where the day starts. */
 function TodayOnSchedule() {
   const today = todayKey();
-  const { data } = useApi<ScheduleEvent[]>(`/api/events?from=${today}&to=${today}`, ['events']);
+  const { data } = useApi<ScheduleEvent[]>(`/api/events?from=${today}&to=${today}`, ['events', 'users', 'weeks', 'settings']);
   const navigate = useNavigate();
   if (!data) return null;
   return (

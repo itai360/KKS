@@ -73,6 +73,39 @@ describe('lessons in a training track', () => {
     expect((await trackPage(other)).lessons.map((l) => l.body)).toEqual(['להקדים את הניווט בשבוע']);
   });
 
+  it('manual lesson tasks keep their training track, and moving the lesson moves the linked task', async () => {
+    const first = await track('ציר ניווט');
+    const second = await track('ציר שטח');
+    const id = await debriefWithLessons(first);
+    const detail = (await c.s2.get(`/api/debriefs/${id}`)).body as DebriefDetail;
+    const item = detail.items.find(i => i.horizon === 'now')!;
+    const converted = await c.s2.post(`/api/debrief-items/${item.id}/task`, {
+      title: 'תדריך מנווטים', ownerIds: [c.ids.s2], deadline: '2026-10-08T10:00:00Z',
+    });
+    expect(converted.status, JSON.stringify(converted.body)).toBe(200);
+    const taskId = (converted.body as DebriefDetail).items.find(i => i.id === item.id)!.taskId!;
+    expect((await c.s2.get(`/api/tasks/${taskId}`)).body.task).toMatchObject({ trackId: first, debriefId: id });
+    expect((await trackPage(first)).tasks.some(t => t.id === taskId)).toBe(true);
+    expect((await c.s2.patch(`/api/debrief-items/${item.id}`, { trackId: second })).status).toBe(200);
+    expect((await trackPage(first)).tasks.some(t => t.id === taskId)).toBe(false);
+    expect((await trackPage(second)).tasks.some(t => t.id === taskId)).toBe(true);
+  });
+
+  it('a prior-cycle lesson task preserves its track and source debrief as well as its chosen week', async () => {
+    const field = await track('ציר שטח');
+    const id = await debriefWithLessons(field);
+    const detail = (await c.cmd.get(`/api/debriefs/${id}`)).body as DebriefDetail;
+    const item = detail.items.find(i => i.horizon === 'next' && i.trackId === field)!;
+    const weekId = (await c.cmd.post('/api/weeks', { name: 'שבוע הכנה', startDate: '2026-10-04', endDate: '2026-10-10' })).body.id;
+    const reviewed = await c.cmd.post(`/api/lessons/${item.id}/review`, {
+      weekId, decision: 'task', task: { title: 'הכנת מסלול לפי הלקח', ownerId: c.ids.s2, deadline: '2026-10-08T10:00:00Z' },
+    });
+    expect(reviewed.status, JSON.stringify(reviewed.body)).toBe(200);
+    const task = db().get<{ id: number }>("SELECT id FROM tasks WHERE title = 'הכנת מסלול לפי הלקח'")!;
+    expect((await c.cmd.get(`/api/tasks/${task.id}`)).body.task).toMatchObject({ trackId: field, weekId, debriefId: id });
+    expect((await trackPage(field)).tasks.some(t => t.id === task.id)).toBe(true);
+  });
+
   it('the next cycle opened beside: its track of the same name shows the lessons of this one', async () => {
     const field = await track('ציר שטח');
     await debriefWithLessons(field);

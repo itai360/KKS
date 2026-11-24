@@ -3857,6 +3857,9 @@ input::-webkit-date-and-time-value {
 
 /* all the tasks as a table: the title is what is read, so it keeps a width of its own, and the cells are
    a little closer so the columns still fit beside it */
+/* Keep screen-reader labels inside the scrolling table, including in RTL on narrow screens. */
+.tasks-table { position: relative; }
+
 .tasks-table :is(th, td) {
   padding-inline: 8px;
 }

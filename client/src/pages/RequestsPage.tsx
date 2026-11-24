@@ -19,8 +19,8 @@ import { useApi } from '../lib/useApi';
 
 export function RequestsPage() {
   const { isCommander, user } = useSession();
-  const pending = useApi<TaskRequest[]>('/api/requests', ['requests', 'tasks']);
-  const history = useApi<TaskRequest[]>('/api/requests?status=all', ['requests', 'tasks']);
+  const pending = useApi<TaskRequest[]>('/api/requests', ['requests', 'tasks', 'users']);
+  const history = useApi<TaskRequest[]>('/api/requests?status=all', ['requests', 'tasks', 'users']);
   const approvals = useApi<Task[]>('/api/tasks?status=pending_approval', ['tasks']);
   // decided while the page is open: each emptied list says how many of its own were handled
   const [handled, setHandled] = useState({ approvals: 0, requests: 0 });

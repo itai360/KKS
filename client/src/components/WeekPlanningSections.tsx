@@ -53,7 +53,7 @@ function WeekPlanSummary({ weekId }: { weekId: number }) {
 }
 
 function WeekMeetingSummary({ weekId }: { weekId: number }) {
-  const { data, error, loading } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'weeks', 'tasks', 'events', 'settings']);
+  const { data, error, loading } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'weeks', 'tasks', 'events', 'settings', 'users']);
   // The commander's personal points stay in the weekly itself, out of the shared preview.
   const items = data?.items.filter((item) => item.kind !== 'point') ?? [];
   const pending = items.filter((item) => !item.done);
