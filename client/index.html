@@ -29,6 +29,23 @@
     <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/828x1792.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/750x1334.png" />
     <title>ניהול קורס קק"ס</title>
+    <!-- Decide before the first paint. Keep this key/threshold aligned with lib/appSession.ts. -->
+    <script id="boot-policy">
+      (() => {
+        const key = 'kks.splash.last-active';
+        const day = 24 * 60 * 60 * 1000;
+        const now = Date.now();
+        let last = 0;
+        let available = true;
+        try { last = Number(sessionStorage.getItem(key)) || 0; } catch { available = false; }
+        const navigation = performance.getEntriesByType?.('navigation')[0]?.type;
+        let internal = false;
+        try { internal = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch {}
+        try { sessionStorage.setItem(key, String(now)); } catch { available = false; }
+        const fresh = available ? last <= 0 : navigation !== 'reload' && navigation !== 'back_forward' && !internal;
+        document.documentElement.dataset.boot = fresh || (last > 0 && now - last > day) ? 'show' : 'skip';
+      })();
+    </script>
     <!-- the opening screen, before the app's code is here: קק״ס coming together, and its ס jumping and turning in the air
          (counterclockwise) while the app loads (lib/session.tsx takes it away once there is something to show; the
          iPhone's launch images draw it still, public/splash) -->
@@ -42,6 +59,7 @@
         background: #f3f2ef;
         transition: opacity 0.28s ease;
       }
+      html[data-boot='skip'] #boot { display: none; }
       #boot.is-done {
         opacity: 0;
         pointer-events: none;

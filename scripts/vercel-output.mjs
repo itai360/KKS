@@ -2,7 +2,8 @@
 // the built app as static files, and the server as one bundled function.
 // Run after `npm run build` (see the build:vercel script).
 
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -51,9 +52,12 @@ cpSync(`${root}dist/client`, `${out}/static`, { recursive: true });
 // (server/src/google.ts); the same client set up for saving to Drive alone needs none of them
 const signIn = !!process.env.GOOGLE_CLIENT_ID && /^(1|on|true|yes)$/i.test(process.env.GOOGLE_SIGN_IN ?? '');
 const g = signIn ? ' https://accounts.google.com' : '';
+// Hash the emitted HTML so the policy works before paint without permitting other inline scripts.
+const bootPolicy = readFileSync(`${out}/static/index.html`, 'utf8').match(/<script id="boot-policy">([\s\S]*?)<\/script>/)?.[1];
+const bootHash = bootPolicy ? ` 'sha256-${createHash('sha256').update(bootPolicy).digest('base64')}'` : '';
 const csp = [
   "default-src 'self'",
-  `script-src 'self'${signIn ? ' https://accounts.google.com/gsi/client' : ''}`,
+  `script-src 'self'${bootHash}${signIn ? ' https://accounts.google.com/gsi/client' : ''}`,
   "img-src 'self' data: blob:",
   `style-src 'self' 'unsafe-inline'${signIn ? ' https://accounts.google.com/gsi/style' : ''}`,
   "font-src 'self' data:",

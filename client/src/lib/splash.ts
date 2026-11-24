@@ -1,61 +1,98 @@
-// The opening screen (index.html): קק״ס coming together, its ס jumping. In the installed app it stays three
-// seconds at every opening - the app launched, or come back to from the phone's other apps (away more than a
-// glance) - and for as long as the app is still loading after that. In a browser's tab it gives way as soon as
-// there is something to show.
-
+// Show the animated mark for a new app session or a return after a day away.
+// index.html makes the warm-session decision before paint so even a reload has no logo flash.
 import { installedApp } from './launch';
+import { APP_IDLE_MS, idleExpired, LAST_ACTIVE_KEY } from './appSession';
 
-/** how long it shows in the installed app, its fade included */
 export const SPLASH_MS = 3000;
-/** its fade (index.html, #boot's transition) */
 const FADE_MS = 280;
-/** away less than this - a glance at a message, a swipe - is not opening the app again */
-export const GLANCE_MS = 5000;
-
-/** the opening screen as the page first had it, to show again */
+const STORE_INTERVAL = 60_000;
 let template: HTMLElement | null = null;
-/** when the one showing began (the page's own start, for the first) */
 let shownAt = 0;
+let ready = false;
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
+let removeTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** how long to wait before it starts fading: in the installed app, until its three seconds are nearly up */
 export function holdFor(installed: boolean, since: number, now: number): number {
   return installed ? Math.max(0, since + SPLASH_MS - FADE_MS - now) : 0;
 }
+export const isComingBack = (awayMs: number): boolean => awayMs > APP_IDLE_MS;
 
-/** away long enough that coming back is opening the app */
-export const isComingBack = (awayMs: number): boolean => awayMs >= GLANCE_MS;
-
-/** The app has something to show: the opening screen fades - in the installed app not before its time. */
-export function hideSplash(): void {
-  const boot = document.getElementById('boot');
-  if (!boot || boot.dataset.leaving) return;
-  boot.dataset.leaving = '1';
-  window.setTimeout(
-    () => {
-      boot.classList.add('is-done');
-      window.setTimeout(() => boot.remove(), FADE_MS + 40);
-    },
-    holdFor(installedApp(), shownAt, performance.now()),
-  );
+function cancelTimers(): void {
+  clearTimeout(hideTimer);
+  clearTimeout(removeTimer);
 }
 
-/** Before the app is drawn (main.tsx): keeps the opening screen to show again each time the installed app is come
- *  back to - from the start, as it opens. */
-export function watchSplash(): void {
+/** SessionGate calls this only when login or the signed-in app is ready. */
+export function hideSplash(): void {
+  ready = true;
+  const boot = document.getElementById('boot');
+  if (!boot || boot.dataset.leaving) return;
+  if (document.documentElement.dataset.boot === 'skip') {
+    boot.remove();
+    return;
+  }
+  boot.dataset.leaving = '1';
+  hideTimer = setTimeout(() => {
+    boot.classList.add('is-done');
+    removeTimer = setTimeout(() => boot.remove(), FADE_MS + 40);
+  }, holdFor(installedApp(), shownAt, performance.now()));
+}
+
+/** Observe activity without closing the session on pagehide: reload and course switches use it too. */
+export function watchSplash(): () => void {
   const boot = document.getElementById('boot');
   if (boot) template = boot.cloneNode(true) as HTMLElement;
-  let hiddenAt = 0;
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      hiddenAt = Date.now();
-      return;
-    }
-    const away = hiddenAt ? Date.now() - hiddenAt : 0;
-    hiddenAt = 0;
-    if (!template || !installedApp() || !isComingBack(away) || document.getElementById('boot')) return;
-    const again = template.cloneNode(true) as HTMLElement;
-    document.body.appendChild(again);
+  if (document.documentElement.dataset.boot === 'skip') boot?.remove();
+  let lastActive = Date.now();
+  let lastStored = 0;
+  let wasHidden = document.hidden;
+  const touch = (force = false) => {
+    lastActive = Date.now();
+    if (!force && lastActive - lastStored < STORE_INTERVAL) return;
+    lastStored = lastActive;
+    try { sessionStorage.setItem(LAST_ACTIVE_KEY, String(lastActive)); } catch { /* private/blocked storage: keep in-memory activity */ }
+  };
+  touch(true);
+  const resume = (forceStore = true) => {
+    if (document.hidden) return;
+    // Another page in this window may have been used while this one sat in the back/forward cache.
+    try {
+      const stored = Number(sessionStorage.getItem(LAST_ACTIVE_KEY));
+      if (Number.isFinite(stored)) lastActive = Math.max(lastActive, stored);
+    } catch { /* use this document's activity if storage is unavailable */ }
+    const expired = idleExpired(lastActive, Date.now());
+    touch(forceStore);
+    if (!expired || !template) return;
+    cancelTimers();
+    document.getElementById('boot')?.remove();
+    document.documentElement.dataset.boot = 'show';
+    document.body.appendChild(template.cloneNode(true));
     shownAt = performance.now();
-    hideSplash();
-  });
+    if (ready) hideSplash();
+  };
+  const onVisibility = () => {
+    const hidden = document.hidden;
+    // Navigating an already-hidden page may emit another hidden event; it is not new use.
+    if (hidden && !wasHidden) touch(true);
+    wasHidden = hidden;
+    if (!hidden) resume();
+  };
+  // A notification can navigate a still-hidden window before focusing it. That is not fresh activity.
+  const onPageHide = () => { if (!document.hidden) touch(true); };
+  const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) resume(); };
+  // Also handle a computer waking after a day without a visibility change.
+  const onActivity = () => { if (!document.hidden) resume(false); };
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
+  document.addEventListener('pointerdown', onActivity, { passive: true });
+  document.addEventListener('keydown', onActivity);
+  return () => {
+    cancelTimers();
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', onPageShow);
+    document.removeEventListener('pointerdown', onActivity);
+    document.removeEventListener('keydown', onActivity);
+  };
 }

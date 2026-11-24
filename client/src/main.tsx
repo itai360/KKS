@@ -20,7 +20,7 @@ import { applyTheme, onThemeChange, syncBrowserBar } from './lib/theme';
 applyTheme();
 // the app opened - from its icon, its address - starts at the snapshot (תמונת המצב), before anything is drawn
 openAtSnapshot();
-// the opening screen: three seconds at every opening of the installed app, coming back to it too (lib/splash.ts)
+// A fresh session or a day away gets the opening mark; ordinary returns and reloads stay fast.
 watchSplash();
 // Chrome offers to install the app once, early - kept for the app's own install button (lib/install.ts)
 watchInstall();

@@ -4,12 +4,13 @@
 // being written, or a notification tapped is taking it to what it is about.
 
 import { useEffect, useRef } from 'react';
+import { APP_IDLE_MS } from './appSession';
 import { useLocation, useNavigate } from 'react-router';
 
 export const SNAPSHOT = '/overview';
 
 /** away this long, coming back to the app is opening it again */
-export const AWAY_MS = 10 * 60_000;
+export const AWAY_MS = APP_IDLE_MS;
 
 /** opened at its front door - not reloaded, nor come back to, nor moved to from a screen of its own */
 export function isOpening(at: { pathname: string; search: string; hash: string }, navigation: string | undefined, referrer: string, origin: string): boolean {
@@ -72,7 +73,7 @@ export function useOpenings(): void {
       }
       const away = hiddenAt ? Date.now() - hiddenAt : 0;
       hiddenAt = 0;
-      if (away < AWAY_MS || !installedApp()) return;
+      if (away <= AWAY_MS || !installedApp()) return;
       const was = here.current;
       // a moment first: a notification tapped may be taking it somewhere
       timer = setTimeout(() => {

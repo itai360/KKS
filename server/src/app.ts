@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import express, { type NextFunction, type Request, type Response } from 'express';
@@ -96,9 +97,12 @@ export function createApp(opts: { staticDir?: string } = {}) {
     );
     // Google's sign-in button needs its script and frame only when Google login is enabled
     const g = googleSignInEnabled() ? ' https://accounts.google.com' : '';
+    // Only the exact pre-paint splash policy may run inline; other inline scripts remain blocked.
+    const bootPolicy = readFileSync(join(staticDir, 'index.html'), 'utf8').match(/<script id="boot-policy">([\s\S]*?)<\/script>/)?.[1];
+    const bootHash = bootPolicy ? ` 'sha256-${createHash('sha256').update(bootPolicy).digest('base64')}'` : '';
     const csp = [
       "default-src 'self'",
-      `script-src 'self'${g ? ' https://accounts.google.com/gsi/client' : ''}`,
+      `script-src 'self'${bootHash}${g ? ' https://accounts.google.com/gsi/client' : ''}`,
       "img-src 'self' data: blob: https://*.googleusercontent.com",
       `style-src 'self' 'unsafe-inline'${g ? ' https://accounts.google.com/gsi/style' : ''}`,
       "font-src 'self' data:",

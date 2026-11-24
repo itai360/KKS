@@ -99,7 +99,7 @@ export function SessionGate({ anon, children }: { anon: (onLogin: () => void) =>
   }, [refresh]);
 
   // the opening screen (index.html: קק״ס coming together, its ס jumping) gives way once there is something to show:
-  // the app, or signing in - in the installed app after its three seconds (lib/splash.ts)
+  // the app, or signing in. Only a fresh/long-idle installed-app opening holds the animation (lib/splash.ts).
   useEffect(() => {
     if (state.status !== 'loading') hideSplash();
   }, [state.status]);
