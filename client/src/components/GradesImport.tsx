@@ -41,7 +41,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
   const [link, setLink] = useState('');
   const [mapping, setMapping] = useState<Mapping>({});
   const [preview, setPreview] = useState<GradeImportPreview | null>(null);
-  const [overwrite, setOverwrite] = useState(true);
+  const [overwrite, setOverwrite] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,6 +74,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
   const show = async (list: Source[], i: number) => {
     setAt(i);
     setMapping({});
+    setOverwrite(false);
     await look(list[i], {});
   };
   /** new files join the queue; the one on screen stays there */
@@ -122,11 +123,11 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
     if (n >= 0) await show(list, n);
     else setPreview(null);
   };
-  const importOne = (s: Source, map: Mapping) => api.post<GradeImportResult>('/api/evaluations/grades/import', { rows: rowsOf(s), mapping: map, overwrite });
+  const importOne = (s: Source, map: Mapping, replace = false) => api.post<GradeImportResult>('/api/evaluations/grades/import', { rows: rowsOf(s), mapping: map, overwrite: replace });
 
   const go = () =>
     run(async () => {
-      const r = await importOne(source!, mapping);
+      const r = await importOne(source!, mapping, overwrite);
       const next = update(at, { status: 'done', result: r });
       emitLocalChange('cadets');
       toast({ title: `נכנסו ${r.set} ציונים`, body: many ? source!.file : `${r.cadets} צוערים`, tone: 'green' });
@@ -140,7 +141,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
       for (let i = 0; i < next.length; i++) {
         if (next[i].status !== 'pending') continue;
         try {
-          const r = await importOne(next[i], i === at ? mapping : {});
+          const r = await importOne(next[i], i === at ? mapping : {}, i === at && overwrite);
           next = next.map((s, j) => (j === i ? { ...s, status: 'done' as Status, result: r } : s));
         } catch (e) {
           failed.push(`${next[i].file}: ${(e as Error).message}`);
@@ -197,7 +198,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
         {!finished && (
           <>
             <p className="small muted" style={{ margin: 0 }}>
-              אחרי כל מבחן או כש"ג: מעלים את גליון הציונים - קובץ אחד או כמה יחד - וכל ציון נכנס לתיק ההערכה של הצוער. הצוערים מזוהים לפי מספר אישי (או לפי השם). לפני הייבוא רואים מה ייכנס לאן, ותא ריק בגליון לא מוחק ציון שכבר בתיק.
+              מעלים את גליון הציונים - קובץ אחד או כמה יחד. ציונים חדשים מתווספים לתיק ההערכה, וציונים שכבר הזנתם נשמרים. הצוערים מזוהים לפי מספר אישי (או לפי השם). החלפת ציונים קיימים מתבצעת רק אם מסמנים זאת במפורש.
             </p>
             <div className="row wrap gap-6">
               <label className="btn">

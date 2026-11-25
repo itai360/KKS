@@ -1,7 +1,7 @@
 // A talk summed up from its recording (server/src/talkAi.ts): the commander uploads the recording -
 // the browser cuts it into short parts, each is written out on the server - and the transcript is
 // summed up in the fields of this talk's form; or a transcript made elsewhere is pasted. What comes
-// back fills only the fields still empty, for the commander to read and correct before saving. The
+// back is appended to existing answers, for the commander to read and correct before saving. The
 // recording itself is not kept anywhere.
 
 import { useEffect, useRef, useState } from 'react';
@@ -46,7 +46,7 @@ export function TalkRecording({
   /** the transcript so far (kept in the talk's draft until it is saved) */
   transcript: string;
   onTranscript: (text: string) => void;
-  /** fills the empty fields from the summary; says how many it filled and how many it left as written */
+  /** adds the summary after existing answers; reports added fields and preserved existing answers */
   onSummary: (answers: TalkAnswers) => { filled: number; kept: number };
 }) {
   const { user } = useSession();
@@ -76,8 +76,8 @@ export function TalkRecording({
       setPhase({
         kind: 'done',
         text: !filled
-          ? 'הסיכום לא מצא בשיחה מה להוסיף לשדות הריקים.'
-          : `מולאו ${filled === 1 ? 'שדה אחד' : `${filled} שדות`} מההקלטה${kept ? ` (${kept === 1 ? 'שדה אחד שכבר נכתב נשאר כמו שהוא' : `${kept} שדות שכבר נכתבו נשארו כמו שהם`})` : ''}. עברו על הנוסח ותקנו לפני השמירה.`,
+          ? 'לא נמצא בסיכום תוכן חדש להוסיף לטופס.'
+          : `נוסף תוכן מההקלטה ל-${filled === 1 ? 'שדה אחד' : `${filled} שדות`}${kept ? '. מה שכבר כתבתם נשמר לפני התוספות' : ''}. עברו על הנוסח ותקנו לפני השמירה.`,
       });
     } catch (e) {
       setPhase({ kind: 'failed', message: (e as Error).message, resume: false });
@@ -196,7 +196,7 @@ export function TalkRecording({
         <div className="row wrap gap-6">
           {status.data.transcribe && (
             <button type="button" className={`btn btn-sm${transcript ? ' btn-ghost' : ' btn-primary'}`} onClick={() => fileInput.current?.click()}>
-              <Icon name="upload" /> {transcript ? 'הקלטה אחרת' : 'העלאת הקלטה'}
+              <Icon name="upload" /> {transcript ? 'הוספת הקלטה' : 'העלאת הקלטה'}
             </button>
           )}
           {canSum && (

@@ -4,6 +4,8 @@
 // cadet who holds the broad experience of training officer (הקה"ד הרוחבי).
 // One definition serves the screen and the server's check before summing up.
 
+import { appendImportedRows, appendImportedText, importTextKey } from './importMerge';
+
 export const DEBRIEF_KINDS = ['general', 'weekly', 'track', 'event', 'company'] as const;
 export type DebriefKind = (typeof DEBRIEF_KINDS)[number];
 
@@ -181,7 +183,17 @@ export interface DebriefImport {
   owners: { named: number; asWritten: number };
 }
 
-const sameText = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+const sameText = (a: string, b: string) => importTextKey(a) === importTextKey(b);
+
+/** Keep different proposals, responsibilities and progress as separate rows, even for the same topic. */
+export function appendImportedProposals(current: unknown, incoming: ProposalAnswer[]): ProposalAnswer[] {
+  return appendImportedRows(proposalRows(current), proposalRows(incoming), (had, read) =>
+    sameText(had.topic, read.topic) && sameText(had.proposal, read.proposal) &&
+    (!read.progress?.trim() || sameText(had.progress ?? '', read.progress)) &&
+    (!read.ownerText?.trim() || sameText(had.ownerText ?? '', read.ownerText)) &&
+    ownersOf(read.owners, read.owner).every((owner) => ownersOf(had.owners, had.owner).some((h) => ownerKey(h) === ownerKey(owner)))
+  );
+}
 
 /**
  * A document's answers added to the form's - what changes, by question: rows and lines not in it already
@@ -192,21 +204,21 @@ export function withImported(current: DebriefAnswers, read: DebriefImport['answe
   const out: DebriefAnswers = {};
   for (const key of ['company', 'staffGeneral'] as const) {
     const have = proposalRows(current[key]);
-    const fresh = (read[key] ?? []).filter((r) => !have.some((h) => sameText(h.topic, r.topic) && sameText(h.proposal, r.proposal)));
-    if (fresh.length) out[key] = [...have, ...fresh];
+    const next = appendImportedProposals(have, read[key] ?? []);
+    if (next.length > have.length) out[key] = next;
   }
   for (const key of ['mood', 'unsolved'] as const) {
     const cur = current[key];
     const have = Array.isArray(cur) ? cur.filter((x): x is string => typeof x === 'string') : [];
-    const fresh = (read[key] ?? []).filter((t) => !have.some((h) => sameText(h, t)));
-    if (fresh.length) out[key] = [...have, ...fresh];
+    const next = appendImportedRows(have, read[key] ?? [], sameText);
+    if (next.length > have.length) out[key] = next;
   }
   for (const key of ['staffPoints', 'more'] as const) {
     const text = read[key]?.trim();
     const cur = current[key];
     const have = typeof cur === 'string' ? cur : '';
-    if (!text || have.replace(/\s+/g, ' ').includes(text.replace(/\s+/g, ' '))) continue;
-    out[key] = have.trim() ? `${have.trimEnd()}\n\n${text}` : text;
+    const next = appendImportedText(have, text ?? '');
+    if (next !== have) out[key] = next;
   }
   return out;
 }

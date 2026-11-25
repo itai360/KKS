@@ -76,7 +76,7 @@ describe('a debrief as a template to fill in', () => {
     ]);
 
     // the same file again adds nothing; undo puts it back as it was
-    expect((await upload(c.s2, `/api/debriefs/${empty}/import/file`, file)).body.error).toBe('כל מה שבקובץ כבר נמצא בתחקיר');
+    expect((await upload(c.s2, `/api/debriefs/${empty}/import/file`, file)).body.error).toContain('כל מה שבקובץ כבר נמצא בתחקיר');
     const undo = res.body.template.undo;
     await c.s2.patch(`/api/debriefs/${empty}`, { answers: undo.answers, participants: undo.participants, summary: undo.summary });
     for (const itemId of undo.itemIds) await c.s2.del(`/api/debrief-items/${itemId}`);
@@ -94,9 +94,58 @@ describe('a debrief as a template to fill in', () => {
     await c.s2.patch(`/api/debriefs/${target}`, { answers: { sustain: ['שיחת סיכום'], headline: 'כתוב כבר', rating: 3 } });
     expect((await upload(c.s2, `/api/debriefs/${target}/import/file`, file)).status).toBe(200);
     const a = (await detail(target)).debrief.answers;
-    expect(a.sustain).toEqual(['תדריך בוקר קצר', 'שיחת סיכום']);
+    expect(a.sustain).toEqual(['שיחת סיכום', 'תדריך בוקר קצר']);
     expect(a.headline).toBe('כתוב כבר\n\nשבוע טוב');
-    expect(a.rating).toBe(5);
+    expect(a.rating).toBe(3);
+  });
+
+  it('preserves zero, false, goal status and notes, while filling missing values and appending new goals', async () => {
+    const source = await create({ kind: 'event', title: 'מסע מקובץ', occurredOn: '2026-10-08', participants: 'סגל חדש', summary: 'רקע מהקובץ' });
+    await c.s2.patch(`/api/debriefs/${source}`, { answers: {
+      numbers: { started: 50, finished: 45, evacuated: 5 }, safetyEvent: true, rating: 5,
+      goals: [{ goal: 'מטרה קיימת', status: 'met', note: 'הערה מהקובץ' }, { goal: 'מטרה חדשה', status: 'partial', note: '' }],
+      sustain: ['נקודה קיימת', 'נקודה חדשה', 'נקודה חדשה'],
+    } });
+    const target = await create({ kind: 'event', title: 'מסע שנכתב', occurredOn: '2026-10-08', participants: 'משתתפים שכתבתי', summary: 'רקע שכתבתי' });
+    await c.s2.patch(`/api/debriefs/${target}`, { answers: {
+      numbers: { started: 40, evacuated: 0 }, safetyEvent: false, rating: 2,
+      goals: [{ goal: 'מטרה קיימת', status: 'missed', note: 'הערה שכתבתי' }], sustain: ['נקודה קיימת'],
+    } });
+    const before = await detail(target);
+    const file = templateOf(await detail(source));
+    const imported = await upload(c.s2, `/api/debriefs/${target}/import/file`, file);
+    expect(imported.status).toBe(200);
+    const after = await detail(target);
+    expect(after.debrief).toMatchObject({ participants: 'משתתפים שכתבתי\n\nסגל חדש', summary: 'רקע שכתבתי\n\nרקע מהקובץ' });
+    expect(after.debrief.answers).toMatchObject({
+      numbers: { started: 40, finished: 45, evacuated: 0 }, safetyEvent: false, rating: 2,
+      goals: [{ goal: 'מטרה קיימת', status: 'missed', note: 'הערה שכתבתי\n\nהערה מהקובץ' }, { goal: 'מטרה חדשה', status: 'partial', note: '' }],
+      sustain: ['נקודה קיימת', 'נקודה חדשה'],
+    });
+    await upload(c.s2, `/api/debriefs/${target}/import/file`, file);
+    expect((await detail(target)).debrief.answers).toEqual(after.debrief.answers);
+    const undo = imported.body.template.undo;
+    await c.s2.patch(`/api/debriefs/${target}`, { answers: undo.answers, participants: undo.participants, summary: undo.summary });
+    expect((await detail(target)).debrief.answers).toEqual(before.debrief.answers);
+  });
+
+  it('keeps manually written proposals and responsibilities when a file has another proposal for the same topic', async () => {
+    const weekId = await week();
+    const source = await create({ kind: 'company', weekId, title: 'קובץ', occurredOn: '2026-10-08' });
+    const target = await create({ kind: 'company', weekId, title: 'קיים', occurredOn: '2026-10-08' });
+    const mine = { topic: 'איחורים', proposal: 'שיחת צוות', owner: { kind: 'user', id: c.ids.s1, name: 'מפק"צ 1' }, progress: 'כבר בוצע' };
+    await c.s2.patch(`/api/debriefs/${target}`, { answers: { company: [mine] } });
+    await c.s2.patch(`/api/debriefs/${source}`, { answers: { company: [
+      { topic: 'איחורים', proposal: 'תזכורת מראש', owner: { kind: 'user', id: c.ids.s3, name: 'מפק"צ 3' }, progress: 'בהכנה' },
+    ] } });
+    const file = templateOf(await detail(source));
+    expect((await upload(c.s2, `/api/debriefs/${target}/import/file`, file)).status).toBe(200);
+    const after = (await detail(target)).debrief.answers.company as object[];
+    expect(after).toHaveLength(2);
+    expect(after[0]).toMatchObject(mine);
+    expect(after[1]).toMatchObject({ topic: 'איחורים', proposal: 'תזכורת מראש', progress: 'בהכנה', owner: { id: c.ids.s3 } });
+    await upload(c.s2, `/api/debriefs/${target}/import/file`, file);
+    expect((await detail(target)).debrief.answers.company).toEqual(after);
   });
 
   it('an event debrief: the numbers, the safety flag and the rating', async () => {

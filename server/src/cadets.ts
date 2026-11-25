@@ -393,7 +393,7 @@ function findTeam(teams: Map<string, number>, name: string): number | null {
 
 export interface ImportResult {
   imported: number;
-  /** already listed, moved to the team in the list or given the personal number from it */
+  /** already listed, with missing details filled from the list */
   updated: number;
   /** already listed as is */
   skipped: number;
@@ -405,8 +405,8 @@ export interface ImportResult {
  * is "full name [, personal number] [, phone] [, team]". Tabs, commas or
  * semicolons separate columns, so rows copied from Excel work. Teams that do not
  * exist are created. A cadet already listed (same personal number, or the same
- * name without a personal number) is not added again: they move to the team in
- * the list and get its personal number and phone if they had none.
+ * name without a personal number) is not added again: only missing details are filled.
+ * Each appended file may start a new header row with a different column order.
  */
 export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>): ImportResult {
   const { text, teamId } = importSchema.parse(raw);
@@ -421,18 +421,16 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
 
   // a header row: at least two cells are known column titles
   let columns: (string | null)[] | null = null;
-  if (lines.length) {
-    const titles = split(lines[0]).map((cell) => IMPORT_HEADERS.find(([re]) => re.test(cell.replace(/\s+/g, ' ')))?.[1] ?? null);
-    if (titles.filter(Boolean).length >= 2) {
-      columns = titles;
-      lines.shift();
-    }
-  }
 
   const result: ImportResult = { imported: 0, updated: 0, skipped: 0 };
   db().tx(() => {
     for (const line of lines) {
       const cols = split(line);
+      const titles = cols.map((cell) => IMPORT_HEADERS.find(([re]) => re.test(cell.replace(/\s+/g, ' ')))?.[1] ?? null);
+      if (titles.filter(Boolean).length >= 2) {
+        columns = titles;
+        continue;
+      }
       const get = (key: string) => (columns ? cols[columns.indexOf(key)] ?? '' : '');
       let first: string;
       let last: string;
@@ -471,12 +469,12 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
       if (found) {
         const changes: string[] = [];
         const values: (string | number | null)[] = [];
-        if (team && found.team_id !== team) changes.push('team_id = ?'), values.push(team);
+        if (team && !found.team_id) changes.push('team_id = ?'), values.push(team);
         if (pn && !found.personal_number) changes.push('personal_number = ?'), values.push(pn);
         if (phone && !found.phone) changes.push('phone = ?'), values.push(phone);
         if (changes.length) {
           db().run(`UPDATE cadets SET ${changes.join(', ')}, updated_at = ? WHERE id = ?`, ...values, nowIso(), found.id);
-          Object.assign(found, { team_id: team ?? found.team_id, personal_number: found.personal_number || pn, phone: found.phone || phone });
+          Object.assign(found, { team_id: found.team_id ?? team, personal_number: found.personal_number || pn, phone: found.phone || phone });
           if (pn) byPn.set(pn, found);
           result.updated++;
         } else result.skipped++;

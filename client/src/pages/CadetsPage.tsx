@@ -415,13 +415,13 @@ function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }
   const [error, setError] = useState<string | null>(null);
   const lines = text.split('\n').filter((l) => l.trim()).length;
 
-  // a spreadsheet fills the box; nothing is saved until "ייבא"
+  // Each spreadsheet joins the text already typed, with its own column headers.
   const read = async (fn: () => Promise<{ text: string; sheet: string; cadets: number; teams: string[] }>) => {
     setError(null);
     setBusy(true);
     try {
       const r = await fn();
-      setText(r.text);
+      setText((current) => current.trim() ? `${current}\n${r.text}` : r.text);
       setFound(`נמצאו ${r.cadets} צוערים${r.teams.length ? ` ב-${r.teams.length} צוותים (${r.teams.join(', ')})` : ''} בגיליון "${r.sheet}". בדקו את הרשימה ולחצו "ייבא".`);
     } catch (e) {
       setError((e as Error).message);
@@ -434,7 +434,7 @@ function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }
     setError(null);
     try {
       const r = await api.post<{ imported: number; updated: number; skipped: number }>('/api/cadets/import', { text, teamId: teamId ? Number(teamId) : null });
-      const parts = [`${r.imported} חדשים`, r.updated && `${r.updated} עודכנו (צוות / מספר אישי)`, r.skipped && `${r.skipped} כבר היו ברשימה`].filter(Boolean);
+      const parts = [`${r.imported} חדשים`, r.updated && `הושלמו פרטים חסרים ל-${r.updated}`, r.skipped && `${r.skipped} כבר היו ברשימה`].filter(Boolean);
       toast({ title: `ייבוא הצוערים הסתיים: ${parts.join(', ')}`, tone: 'green' });
       emitLocalChange('cadets');
       onClose();
@@ -450,7 +450,7 @@ function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }
       footer={
         <>
           <button className="btn btn-primary" onClick={() => void submit()} disabled={!lines || busy}>
-            ייבא {lines ? lines - (/שם/.test(text.split('\n')[0] ?? '') ? 1 : 0) : ''} שורות
+            ייבוא הרשימה
           </button>
           <button className="btn btn-ghost" onClick={onClose}>
             ביטול
@@ -466,6 +466,7 @@ function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }
               type="file"
               accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
               hidden
+              disabled={busy}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
@@ -480,7 +481,7 @@ function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }
         </div>
         {found && <div className="info-box">{found}</div>}
         <div className="info-box">
-          אפשר גם להדביק רשימה או לכתוב שורה לכל צוער: <b>שם מלא, מספר אישי, טלפון, צוות</b>. רק השם חובה. עם שורת כותרות (למשל "שם פרטי", "שם משפחה", "מספר אישי", "צוות") העמודות יזוהו לפי הכותרות. צוותים שלא קיימים ייווצרו. צוער שכבר ברשימה (לפי מספר אישי) לא ייווסף שוב - הוא יעבור לצוות שברשימה. קישור ל-Google צריך להיות משותף ל"כל מי שיש לו את הקישור".
+          אפשר גם להדביק רשימה או לכתוב שורה לכל צוער: <b>שם מלא, מספר אישי, טלפון, צוות</b>. רק השם חובה. כל קובץ נוסף לרשימה שכבר כתבתם, והעמודות מזוהות לפי הכותרות שלו. צוותים שלא קיימים ייווצרו. צוער שכבר ברשימה לא ייווסף שוב: רק פרטים חסרים יושלמו, והצוות והפרטים שכבר הוזנו יישמרו. קישור ל-Google צריך להיות משותף ל"כל מי שיש לו את הקישור".
         </div>
         <Field label="שיוך כל הרשימה לצוות (לא חובה)">
           <Select className="select" value={teamId} onChange={(e) => setTeamId(e.target.value)} style={{ maxWidth: 260 }}>

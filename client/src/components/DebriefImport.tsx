@@ -120,7 +120,7 @@ export function DebriefImportDialog({
   };
 
   /** a company's own document: added to the form here, with a moment to take it back */
-  const added = (read: DebriefImport) => {
+  const added = async (read: DebriefImport) => {
     const changes = withImported(answers, read.answers);
     const keys = Object.keys(changes) as (keyof DebriefImport['answers'])[];
     if (!keys.length) {
@@ -130,7 +130,8 @@ export function DebriefImportDialog({
     // as the form was, for "ביטול"
     const before = Object.fromEntries(keys.map((k) => [k, answers[k] ?? EMPTY[k]]));
     for (const k of keys) set(k, changes[k]);
-    void flush();
+    await flush();
+    emitLocalChange('debriefs');
     haptic('success');
     toast({
       title: 'סיכום התחק"ש נכנס לטופס',
@@ -138,9 +139,14 @@ export function DebriefImportDialog({
       tone: 'green',
       action: {
         label: 'ביטול',
-        run: () => {
+        run: async () => {
           for (const k of keys) set(k, before[k]);
-          void flush();
+          try {
+            await flush();
+            emitLocalChange('debriefs');
+          } catch (e) {
+            toast({ title: (e as Error).message, tone: 'red' });
+          }
         },
       },
     });
@@ -154,7 +160,7 @@ export function DebriefImportDialog({
       await flush();
       const read = await send();
       if ('template' in read) placed(read.template);
-      else added(read);
+      else await added(read);
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -187,7 +193,7 @@ export function DebriefImportDialog({
             <b>2.</b> ממלאים בתוך המסגרות והטבלאות - ב-Word או ב-Google Docs. את הכותרות לא משנים.
           </div>
           <div>
-            <b>3.</b> מעלים כאן את הקובץ, או מדביקים את הקישור שלו. כל חלק נכנס למקומו בתחקיר - ומה שכבר כתוב בו נשאר.
+            <b>3.</b> מעלים כאן את הקובץ, או מדביקים את הקישור שלו. התוכן החדש נוסף אחרי מה שכבר כתבתם. ציונים, בחירות ונתונים שכבר מולאו נשמרים; שדות ריקים מתמלאים מהקובץ.
           </div>
           {company && <div className="muted">אפשר גם להעלות את קובץ סיכום התחק"ש של הפלוגה עצמה (טבלת הלקחים והסעיפים שאחריה) - הוא נקרא לטופס כפי שהוא.</div>}
         </div>

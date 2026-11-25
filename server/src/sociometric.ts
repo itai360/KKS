@@ -225,7 +225,7 @@ const importSchema = z.object({
   newRound: z.object({ name: z.string().trim().min(1, 'חובה לתת שם לסבב').max(80), heldOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }).optional(),
 });
 
-/** Writes a team's sheet into a round: each cadet found gets their place, average and criteria (replacing what was there). */
+/** Adds a team's sheet to a round, filling missing results while retaining existing scores and ranks. */
 export function importSocio(actor: UserRow, raw: unknown): SocioImportResult {
   requireCommanderActor(actor);
   const p = plan(raw);
@@ -248,17 +248,21 @@ export function importSocio(actor: UserRow, raw: unknown): SocioImportResult {
     const size = p.rows.filter((r) => r.rank !== null).length || p.rows.length;
     const at = nowIso();
     for (const r of matched) {
+      const existing = db().get<{ scores: string }>('SELECT scores FROM socio_entries WHERE round_id = ? AND cadet_id = ?', roundId, r.cadetId!);
+      const scores = { ...r.scores, ...(existing ? JSON.parse(existing.scores) as Record<string, number> : {}) };
       db().run(
         `INSERT INTO socio_entries(round_id, cadet_id, team_rank, team_size, average, percentile, scores, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(round_id, cadet_id) DO UPDATE SET team_rank = excluded.team_rank, team_size = excluded.team_size, average = excluded.average,
-           percentile = excluded.percentile, scores = excluded.scores, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+         ON CONFLICT(round_id, cadet_id) DO UPDATE SET team_rank = coalesce(socio_entries.team_rank, excluded.team_rank),
+           team_size = CASE WHEN socio_entries.team_rank IS NOT NULL THEN socio_entries.team_size ELSE excluded.team_size END,
+           average = coalesce(socio_entries.average, excluded.average), percentile = coalesce(socio_entries.percentile, excluded.percentile),
+           scores = excluded.scores, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
         roundId,
         r.cadetId,
         r.rank,
         size,
         r.average,
         r.percentile,
-        JSON.stringify(r.scores),
+        JSON.stringify(scores),
         actor.id,
         at,
       );

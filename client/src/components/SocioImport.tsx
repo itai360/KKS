@@ -177,6 +177,7 @@ export function SocioImport({ rounds, onClose, onDone }: { rounds: SocioRound[];
       }
     >
       <div className="col gap-12">
+        <p className="small muted">הייבוא מוסיף צוערים ומדדים חדשים ומשלים נתונים חסרים. תוצאות שכבר הוזנו באותו סבב נשמרות.</p>
         {finished ? (
           <div className="info-box">
             נכנסו <b>{totals}</b> צוערים{many ? ` מ-${sources.filter((s) => s.status === 'done').length} גליונות` : ''}. התוצאות, המיקומים והחריגים מחושבים מחדש לכל הסבב.

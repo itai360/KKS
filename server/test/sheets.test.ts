@@ -120,15 +120,15 @@ describe('importing cadets from a spreadsheet', () => {
     expect(asked.at(-1)).toContain('drive.google.com/uc');
   });
 
-  it('a list with other team names moves cadets instead of adding copies', async () => {
+  it('a new list adds cadets and fills missing details without replacing their existing team', async () => {
     const team1 = (await c.cmd.post('/api/teams', { name: 'צוות 1 - אלון' })).body[0].id;
     await c.cmd.post('/api/cadets/import', { text: 'שם פרטי\tשם משפחה\tמספר אישי\tצוות\nיהב\tגור אריה\t9397319\tגיורא\nעמית\tשמש\t\tגיורא' });
-    // the corrected list: "אלון" is the existing "צוות 1 - אלון"; עמית שמש gets his personal number
+    // Existing teams stay; עמית שמש gets his missing personal number.
     const r = await c.cmd.post('/api/cadets/import', { text: 'שם מלא\tמספר אישי\tצוות\nיהב גור אריה\t9397319\tאלון\nעמית שמש\t9198271\tגיורא\nסתיו שגב\t9416936\tאלון' });
-    expect(r.body).toEqual({ imported: 1, updated: 2, skipped: 0 });
+    expect(r.body).toEqual({ imported: 1, updated: 1, skipped: 1 });
     const cadets = (await c.cmd.get('/api/cadets')).body as { fullName: string; personalNumber: string; teamId: number }[];
     expect(cadets).toHaveLength(3);
-    expect(cadets.find((x) => x.fullName === 'יהב גור אריה')).toMatchObject({ teamId: team1 });
+    expect(cadets.find((x) => x.fullName === 'יהב גור אריה')?.teamId).not.toBe(team1);
     expect(cadets.find((x) => x.fullName === 'עמית שמש')).toMatchObject({ personalNumber: '9198271' });
     expect(cadets.find((x) => x.fullName === 'סתיו שגב')).toMatchObject({ teamId: team1 });
     // by number: "צוות 1 - אלון" is 1 (the number in its name), the new one comes after it
@@ -136,5 +136,18 @@ describe('importing cadets from a spreadsheet', () => {
       [1, 'צוות 1 - אלון'],
       [2, 'גיורא'],
     ]);
+  });
+
+  it('imports typed rows followed by files with different header orders without losing or misreading any row', async () => {
+    const text = 'נועם ידני, 9000001, 0501111111, צוות ידני\n' +
+      'שם פרטי\tשם משפחה\tמספר אישי\tטלפון\tצוות\nיעל\tמקובץ\t9000002\t0502222222\tצוות קובץ\n' +
+      'צוות,מספר אישי,שם מלא\nצוות נוסף,9000003,איתי מקובץ\n' +
+      'שם מלא\tמספר אישי\tטלפון\tצוות\nנועם ידני\t9000001\t0509999999\tצוות קובץ';
+    expect((await c.cmd.post('/api/cadets/import', { text })).body).toEqual({ imported: 3, updated: 0, skipped: 1 });
+    const cadets = (await c.cmd.get('/api/cadets')).body as { fullName: string; personalNumber: string; phone: string; teamName: string }[];
+    expect(cadets).toHaveLength(3);
+    expect(cadets.find((x) => x.personalNumber === '9000001')).toMatchObject({ fullName: 'נועם ידני', phone: '0501111111', teamName: 'צוות ידני' });
+    expect(cadets.find((x) => x.personalNumber === '9000002')).toMatchObject({ fullName: 'יעל מקובץ', phone: '0502222222', teamName: 'צוות קובץ' });
+    expect(cadets.find((x) => x.personalNumber === '9000003')).toMatchObject({ fullName: 'איתי מקובץ', teamName: 'צוות נוסף' });
   });
 });

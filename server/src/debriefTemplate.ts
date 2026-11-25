@@ -1,8 +1,8 @@
 // A debrief's template file, filled in and uploaded (a Word file, its Google Docs link, or pasted): each box
 // read into its own place (shared/debriefTemplate.ts writes the file). A part is found by its label - the
 // details by their table's labels, a question by its label and the box or table after it, the lessons and an
-// activity debrief's lists by their section's title. Nothing in the debrief is lost: a text the file does
-// not hold goes on after the file's, rows the file has not are kept after its own, and the lessons and items
+// activity debrief's lists by their section's title. Existing text, rows and single-value answers stay;
+// imported text and rows are appended, empty values are filled, and the lessons and items
 // it already has are not added again. What it changed is returned, to undo in one press.
 
 import type { DebriefItemKind } from '../../shared/constants';
@@ -12,7 +12,7 @@ import {
   type DebriefImport,
   DEBRIEF_KINDS,
   formFor,
-  proposalRows,
+  appendImportedProposals,
   type DebriefAnswers,
   type DebriefKind,
   type GoalAnswer,
@@ -21,6 +21,7 @@ import {
 } from '../../shared/debriefForms';
 import { GOAL_HEADERS, LESSON_HEADERS, PROPOSAL_HEADERS, TEMPLATE_TITLE, detailLabel, templateHints, templateSlots, type TemplateResult, type TemplateSlot } from '../../shared/debriefTemplate';
 import type { BroadHolder } from '../../shared/types';
+import { appendImportedRows, appendImportedText, importTextKey } from '../../shared/importMerge';
 import type { UserRow } from './auth';
 import { badRequest, clock, tz } from './core';
 import { db } from './db';
@@ -246,49 +247,41 @@ export function readTemplate(blocks: Block[], kind: DebriefKind, all: Person[] =
 
 // ---------------- into the debrief, adding to what it holds ----------------
 
-const flat = (s: string) => norm(s).replace(/\s+/g, ' ').toLowerCase();
+const flat = importTextKey;
 
-/** a text from the file beside the one in the debrief: the file's, with what only the debrief has after it */
-function mergedText(had: string, read: string): string {
-  if (!had.trim() || flat(read).includes(flat(had))) return read;
-  if (flat(had).includes(flat(read))) return had;
-  return `${had.trimEnd()}\n\n${read}`;
-}
-
-/** what a question holds after the file: the file's rows, then the debrief's that the file has not */
+/** Existing answers take precedence; the file adds new content and fills missing values. */
 function mergedAnswer(type: TemplateSlot['type'], had: unknown, read: unknown): unknown {
-  if (type === 'text') return mergedText(typeof had === 'string' ? had : '', read as string);
+  if (type === 'text') return appendImportedText(typeof had === 'string' ? had : '', read as string);
   if (type === 'list') {
     const mine = Array.isArray(had) ? had.filter((x): x is string => typeof x === 'string' && !!x.trim()) : [];
     const theirs = read as string[];
-    return [...theirs, ...mine.filter((m) => !theirs.some((t) => flat(t) === flat(m)))];
+    return appendImportedRows(mine, theirs, (a, b) => flat(a) === flat(b));
   }
   if (type === 'goals') {
-    const mine = Array.isArray(had) ? (had as GoalAnswer[]).filter((g) => g?.goal?.trim()) : [];
+    const mine = Array.isArray(had) ? (had as GoalAnswer[]).filter((g) => typeof g?.goal === 'string') : [];
     const theirs = read as GoalAnswer[];
-    return [
-      ...theirs.map((t) => {
-        const m = mine.find((x) => flat(x.goal) === flat(t.goal));
-        return m ? { goal: t.goal, status: t.status || m.status, note: t.note || m.note } : t;
-      }),
-      ...mine.filter((m) => !theirs.some((t) => flat(t.goal) === flat(m.goal))),
-    ];
+    const out = mine.map((g) => ({ ...g }));
+    for (const row of theirs) {
+      const found = out.find((g) => flat(g.goal) === flat(row.goal));
+      if (found) {
+        found.status ||= row.status;
+        found.note = appendImportedText(found.note ?? '', row.note);
+      } else out.push({ ...row });
+    }
+    return out;
   }
   if (type === 'proposals') {
-    const mine = proposalRows(had).filter((r) => r.topic.trim() || r.proposal.trim());
-    const theirs = read as ProposalAnswer[];
-    const key = (r: ProposalAnswer) => flat(r.topic);
-    return [
-      // one already there keeps whom it was put on, when the file names no one
-      ...theirs.map((t) => {
-        const m = mine.find((x) => key(x) === key(t));
-        return m && !t.owner && !t.ownerText ? { ...t, owner: m.owner ?? null, ...(m.owners?.length ? { owners: m.owners } : {}), ...(m.ownerText ? { ownerText: m.ownerText } : {}) } : t;
-      }),
-      ...mine.filter((m) => !theirs.some((t) => key(t) === key(m))),
-    ];
+    return appendImportedProposals(had, read as ProposalAnswer[]);
   }
-  // a rating, the numbers, a yes or no: the file's
-  return read;
+  if (type === 'numbers') {
+    const out = had && typeof had === 'object' && !Array.isArray(had) ? { ...had } as Record<string, unknown> : {};
+    for (const [key, value] of Object.entries(read as Record<string, number>)) {
+      if (out[key] === undefined || out[key] === null || out[key] === '') out[key] = value;
+    }
+    return out;
+  }
+  // Zero and false are answers too; only an unanswered scalar can be filled.
+  return had === undefined || had === null || had === '' ? read : had;
 }
 
 
@@ -320,7 +313,7 @@ export function importTemplate(actor: UserRow, id: number, buf: Buffer): Templat
   for (const key of ['participants', 'summary'] as const) {
     const text = read.details[key];
     if (!text) continue;
-    const next = mergedText(cur[key], text);
+    const next = appendImportedText(cur[key], text);
     if (next === cur[key]) continue;
     patch[key] = next;
     undo[key] = cur[key];
@@ -334,7 +327,7 @@ export function importTemplate(actor: UserRow, id: number, buf: Buffer): Templat
     have.add(k);
     return true;
   });
-  if (!Object.keys(patch).length && !fresh.length) throw badRequest(parts.length || read.items.length ? 'כל מה שבקובץ כבר נמצא בתחקיר' : 'לא נמצא בקובץ מה למלא - האם מילאתם את התבנית?');
+  if (!Object.keys(patch).length && !fresh.length) throw badRequest(Object.keys(read.answers).length || Object.keys(read.details).length || read.items.length ? 'כל מה שבקובץ כבר נמצא בתחקיר או שהשדות כבר מולאו - התוכן הקיים נשמר' : 'לא נמצא בקובץ מה למלא - האם מילאתם את התבנית?');
 
   db().tx(() => {
     if (Object.keys(patch).length) updateDebrief(actor, id, patch);

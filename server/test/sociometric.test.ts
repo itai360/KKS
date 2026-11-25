@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { computeRound, type SocioEntry } from '../../shared/sociometric';
+import { db } from '../src/db';
 import { setup, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -42,6 +43,23 @@ const team2Sheet = sheet([
 ]);
 
 describe('a team sheet', () => {
+  it('keeps existing scores, ranks and zero values, adding only missing results in the same round', async () => {
+    const first = sheet([['רועי', 0, '', 1, 0, '', '', '']]);
+    const roundId = (await c.cmd.post('/api/sociometric/import', { rows: first, source: 'צוות 2', newRound: { name: 'סבב לשימור' } })).body.roundId;
+    const second = sheet([['רועי', 6, 70, 2, 6, 5, '', ''], ['עמית י', 5, 50, 1, 5, 5, 5, 5]]);
+    const result = await c.cmd.post('/api/sociometric/import', { rows: second, source: 'צוות 2', roundId });
+    expect(result.status).toBe(200);
+    const read = () => db().get<{ team_rank: number; team_size: number; average: number; percentile: number; scores: string }>(
+      'SELECT team_rank, team_size, average, percentile, scores FROM socio_entries WHERE round_id = ? AND cadet_id = ?', roundId, ids['רועי כהן'],
+    )!;
+    const after = read();
+    expect(after).toMatchObject({ team_rank: 1, team_size: 1, average: 0, percentile: 70 });
+    expect(JSON.parse(after.scores)).toMatchObject({ 'כישורי ביטוי ודיון': 0, 'פיקוד ומנהיגות': 5 });
+    expect(db().get<{ count: number }>('SELECT count(*) AS count FROM socio_entries WHERE round_id = ?', roundId)?.count).toBe(2);
+    await c.cmd.post('/api/sociometric/import', { rows: second, source: 'צוות 2', roundId });
+    expect(read()).toEqual(after);
+  });
+
   it('finds the team by its title and the cadets by first name and initial - before anything is written', async () => {
     expect((await c.s1.post('/api/sociometric/preview', { rows: team2Sheet })).status).toBe(403);
     const p = (await c.cmd.post('/api/sociometric/preview', { rows: team2Sheet, source: 'סוציומטרי צוות 2 קקס' })).body;

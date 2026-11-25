@@ -279,6 +279,17 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (r: Al
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
+  // A file also submits the messages already pasted in this dialog before it closes.
+  const fromFile = async (upload: File): Promise<AlignmentImport> => {
+    const typed = text.trim() ? await api.post<AlignmentImport>('/api/alignment/import', { text }) : null;
+    if (typed) emitLocalChange('alignment');
+    const imported = await api.upload<AlignmentImport>('/api/alignment/import/file', upload);
+    return typed ? {
+      found: typed.found + imported.found, added: typed.added + imported.added, existing: typed.existing + imported.existing,
+      from: [typed.from, imported.from].sort()[0], to: [typed.to, imported.to].sort().at(-1)!,
+    } : imported;
+  };
+
   const run = async (fn: () => Promise<AlignmentImport>) => {
     setBusy(true);
     setError(null);
@@ -317,7 +328,7 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (r: Al
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) void run(() => api.upload<AlignmentImport>('/api/alignment/import/file', f));
+              if (f) void run(() => fromFile(f));
             }}
           />
           <button className="btn" onClick={() => file.current?.click()} disabled={busy}>
@@ -326,7 +337,7 @@ function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (r: Al
         </div>
         <label className="col gap-6">
           <span className="small strong">או הדבקת הודעות</span>
-          <textarea className="input" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="[14:05, 3.10.2026] דנה: ..." dir="auto" />
+          <textarea className="input" rows={6} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} placeholder="[14:05, 3.10.2026] דנה: ..." dir="auto" />
         </label>
         <ErrorBox error={error} />
         <FloatingActions>

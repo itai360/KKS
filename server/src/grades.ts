@@ -143,7 +143,7 @@ const importSchema = z.object({
   /** column index -> where it goes; a column not given gets its default */
   mapping: z.record(z.string(), targetSchema).optional().default({}),
   /** false: a grade already in the file stays as it is */
-  overwrite: z.boolean().optional().default(true),
+  overwrite: z.boolean().optional().default(false),
 });
 
 function plan(raw: unknown) {

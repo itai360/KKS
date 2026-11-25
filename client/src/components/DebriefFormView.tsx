@@ -486,7 +486,9 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
         </nav>
       </div>
 
-      {importing && <DebriefImportDialog data={data} answers={all} set={set} flush={async () => { await flush(); }} onApplied={setData} onClose={() => setImporting(false)} />}
+      {importing && <DebriefImportDialog data={data} answers={all} set={set} flush={async () => {
+        if (!(await flush())) throw new Error('לא הצלחנו לשמור את מה שכתבת. התוכן נשאר במסך; נסו שוב לפני הייבוא.');
+      }} onApplied={setData} onClose={() => setImporting(false)} />}
 
       {editable && (
         <div className="fab-dock page-fab no-print">

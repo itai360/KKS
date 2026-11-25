@@ -7,6 +7,7 @@ import { TALK_COURSE_ORDER, TALK_TYPES } from '@shared/constants';
 import { addDays, shortDate } from '@shared/dates';
 import { numberedSections, TALK_FORMS, TALK_HIGHLIGHTS, talkFields, type TalkAnswers, type TalkField, type TalkType } from '@shared/talks';
 import type { Cadet, CadetDetail, CadetRecord } from '@shared/types';
+import { appendImportedText } from '@shared/importMerge';
 import { api } from '../lib/api';
 import { useDraft } from '../lib/draft';
 import { isoAt, todayKey } from '../lib/format';
@@ -94,7 +95,7 @@ export function TalkDialog({ cadet, records, record, onClose }: { cadet: Cadet; 
     if (fromRec.has(id)) setFromRec((s) => new Set([...s].filter((x) => x !== id)));
     update({ ...draft, answers: { ...draft.answers, [id]: value } });
   };
-  // the summary arrives after a while: it goes into the draft as it is by then, filling only empty fields
+  // Append to the latest draft, including anything typed while the recording was being processed.
   const latest = useRef(draft);
   latest.current = draft;
   const fillFromSummary = (found: TalkAnswers) => {
@@ -105,9 +106,11 @@ export function TalkDialog({ cadet, records, record, onClose }: { cadet: Cadet; 
     const ids = new Set(talkFields(d.type).map((f) => f.id));
     for (const [id, v] of Object.entries(found)) {
       if (!ids.has(id) || typeof v !== 'string' || !v.trim()) continue;
-      if (answers[id]?.trim()) kept++;
-      else {
-        answers[id] = v;
+      const before = answers[id] ?? '';
+      const next = appendImportedText(before, v);
+      if (before.trim()) kept++;
+      if (next !== before) {
+        answers[id] = next;
         filled.push(id);
       }
     }
@@ -181,7 +184,7 @@ export function TalkDialog({ cadet, records, record, onClose }: { cadet: Cadet; 
           cadetId={cadet.id}
           type={draft.type}
           transcript={draft.transcript ?? ''}
-          onTranscript={(text) => update({ ...latest.current, transcript: text })}
+          onTranscript={(text) => update({ ...latest.current, transcript: appendImportedText(latest.current.transcript ?? '', text) })}
           onSummary={fillFromSummary}
         />
 
