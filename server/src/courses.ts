@@ -55,6 +55,8 @@ const CARRIED = new Set([
   'automation_marks',
   // visits still ahead go on (each is removed a week after it)
   'entry_requests',
+  // the reservists in the contacts: the same people from course to course
+  'reservists',
 ]);
 /** kept in part: the debriefs with lessons for the next cycle, and the staff's absences still ahead */
 const IN_PART = new Set(['debriefs', 'debrief_items', 'absences']);

@@ -16950,3 +16950,10 @@ html:has(.subtask-fold) {
 .week-document-summary { margin: 0; white-space: pre-line; }
 .week-meeting-preview { margin: 0; padding-inline-start: 18px; }
 .week-meeting-preview li + li { margin-top: 6px; }
+
+/* a phone number inside a Hebrew line: whole, left to right (DirectoryPage.tsx) */
+.phone-ltr {
+  unicode-bidi: isolate;
+  direction: ltr;
+  white-space: nowrap;
+}

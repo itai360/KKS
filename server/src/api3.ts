@@ -118,6 +118,7 @@ import { COPY_AREAS, copyIntoSlot, copySource, deleteSlot, inSlot, openParallelC
 import { addNewcomer, applyStaffChanges, courseStaff } from './courseStaff';
 import { markStaffCheck, retryAllSheet, retrySheet, staffChecksBoard } from './staffChecks';
 import { activityFiles, createActivityFile, deleteActivityFile, updateActivityFile, weekIdOf } from './activityFiles';
+import { addReservist, deleteReservist, listReservists, updateReservist } from './reservists';
 import { isPushEndpoint } from './netguard';
 import { alignmentFeed, deleteMessage, exportText, importAlignment, markSeen, pinMessage, unseenCount } from './alignment';
 import { sendPush, subscribe, subscriptionCount, unsubscribe, vapidPublicKey } from './push';
@@ -789,6 +790,14 @@ export function v3Router(): Router {
 
   // ---------------- plan approval: the commander's documents for the commander above ----------------
 
+  // the reservists in the contacts (reservists.ts): everyone sees them and adds; the commander and whoever added removes
+  r.get('/reservists', (req, res) => res.json(listReservists(me(req))));
+  r.post('/reservists', (req, res) => res.json(addReservist(me(req), req.body)));
+  r.patch('/reservists/:id', (req, res) => res.json(updateReservist(me(req), id(req.params.id), req.body)));
+  r.delete('/reservists/:id', (req, res) => {
+    deleteReservist(me(req), id(req.params.id));
+    res.json({ ok: true });
+  });
   // the weeks' activity files (activityFiles.ts): everyone sees them; their people and the commander move them on
   r.get('/activity-files', (req, res) => res.json(activityFiles(me(req), weekIdOf(req.query.week))));
   r.post('/activity-files', (req, res) => res.json(createActivityFile(me(req), req.body)));

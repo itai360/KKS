@@ -909,6 +909,8 @@ const ACCOUNTS = new Set([
   'google_calendar_requests',
   'google_drive_requests',
   'user_calendar_settings',
+  // the reservists in the contacts (reservists.ts): the same people from course to course
+  'reservists',
 ]);
 
 /** about the people and the base, not the course: the current course's stays, the new one's is added */

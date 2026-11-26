@@ -93,6 +93,20 @@ export interface CourseSettings {
   activityFileOwners: number[];
 }
 
+/** a reservist in the contacts (מילואים): someone who comes to the course from time to time */
+export interface Reservist {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string;
+  /** what they do here (a role, a specialty) */
+  role: string;
+  notes: string;
+  createdByName: string | null;
+  /** the commander, and whoever added them, may remove them */
+  canDelete: boolean;
+}
+
 /** a week's activity file (shared/activityFiles.ts) */
 export interface ActivityFile {
   id: number;
