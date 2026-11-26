@@ -2,7 +2,7 @@
 // matters - checked on every screen's data at once - and the guards around sign-in,
 // requests from other sites, files and links.
 
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, gzipSync } from 'node:zlib';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword } from '../src/auth';
@@ -344,3 +344,95 @@ function zipDeflated(name: string, data: Buffer): Buffer {
   end.writeUInt32LE(cdOffset, 16);
   return Buffer.concat([local, n, data, central, n, end]);
 }
+
+// the screens added since: each one read by s3 (no team, no extra abilities) must hold nothing of the above
+describe('the newer screens leak nothing either', () => {
+  it('calendar, files, weapon forms, takpatz, planning and the rest show s3 no private matter', async () => {
+    const p = await plantSecrets();
+    // a file on the private task, a weapon form and the team commander's takpatz notes
+    const file = await ok(
+      c.s1.post(`/api/tasks/${p.task}/files`).set('content-type', 'application/pdf').set('x-filename', encodeURIComponent(`${SECRET}14.pdf`)).send(Buffer.from(`%PDF-1.4 ${SECRET}14c`)),
+    );
+    const fileUrl: string = file.body.attachments.find((a: { kind: string }) => a.kind === 'file').url;
+    const form = (await ok(c.s1.post(`/api/cadets/${p.cadet}/weapon-forms`, { occurredOn: '2026-09-30', kind: 'lost', description: `${SECRET}15 נשק` }))).body.id;
+    await ok(c.s1.patch(`/api/takpatz/cadets/${p.cadet}`, { notes: `${SECRET}16 תקפ"צ`, ideas: `${SECRET}16b` }));
+    const event = (await c.cmd.post('/api/events', { title: 'אירוע', start: at('2026-09-29', '09:00'), end: at('2026-09-29', '10:00'), weekId: p.weekId })).body.id;
+    const reads = [
+      `/api/tasks/${p.task}/subtasks`,
+      fileUrl,
+      `/api/events/search?q=${SECRET}`,
+      '/api/events/busy?from=2026-09-01&to=2026-11-01',
+      '/api/events/trash',
+      ...(event ? [`/api/events/${event}`] : []),
+      '/api/me/calendar',
+      '/api/staff-groups',
+      '/api/tracks',
+      '/api/tracks/lead-history',
+      '/api/plan-calendars',
+      '/api/calendar/feed',
+      '/api/procedures',
+      '/api/sociometric',
+      `/api/cadets/${p.cadet}/sociometric`,
+      `/api/cadets/${p.cadet}/discipline-preview?offense=x`,
+      '/api/weekly/target',
+      `/api/weekly/${p.weekId}`,
+      '/api/debriefs/presenter',
+      '/api/debriefs/week-notes',
+      `/api/weeks/${p.weekId}/previous-cycle`,
+      `/api/weapon-forms/${form}`,
+      '/api/discussions',
+      '/api/staff-checks',
+      '/api/reservists',
+      '/api/activity-files',
+      '/api/plans',
+      `/api/plans/${p.weekId}`,
+      '/api/three-week',
+      `/api/three-week/${p.weekId}`,
+      '/api/takpatz',
+      `/api/takpatz/teams/${p.team}`,
+      `/api/takpatz/teams/${p.team}/export`,
+      '/api/calendar/v3/users/me/calendarList',
+      '/api/calendar/v3/calendars/primary/events?timeMin=2026-09-01T00:00:00Z&timeMax=2026-11-01T00:00:00Z',
+      '/api/calendar/v3/calendars/course/events?timeMin=2026-09-01T00:00:00Z&timeMax=2026-11-01T00:00:00Z',
+      '/api/smart/status',
+      '/api/talks/ai',
+      '/api/discipline/guide',
+      '/api/experiences/feedback-axes',
+      '/api/push/key',
+      '/api/alignment/unseen',
+      '/api/notifications/unread',
+    ];
+    const leaks: string[] = [];
+    for (const url of reads) {
+      const res = await c.s3.get(url).buffer(true);
+      const text = Buffer.isBuffer(res.body) ? res.body.toString('latin1') + res.text : `${res.text ?? ''}${JSON.stringify(res.body)}`;
+      const found = [...new Set(text.match(new RegExp(`${SECRET}\\d+[bc]?`, 'g')) ?? [])];
+      if (found.length) leaks.push(`${url} (${res.status}): ${found.join(', ')}`);
+      if (res.status >= 500) leaks.push(`${url}: server error ${res.status}`);
+    }
+    expect(leaks).toEqual([]);
+    // the ones allowed still read them: the file's writer and the team commander
+    expect((await c.s1.get(fileUrl)).status).toBe(200);
+    expect(JSON.stringify((await c.s1.get(`/api/weapon-forms/${form}`)).body)).toContain(`${SECRET}15`);
+    expect(JSON.stringify((await c.s1.get(`/api/takpatz/teams/${p.team}`)).body)).toContain(`${SECRET}16`);
+  });
+
+  it('a broken or unknown compressed body is the sender\'s mistake: refused, not a server error', async () => {
+    const send = (encoding: string, body: Buffer) =>
+      request(c.app).post('/api/auth/login').set('x-kks', '1').set('content-type', 'application/json').set('content-encoding', encoding).send(body);
+    const json = Buffer.from(JSON.stringify({ username: 'nobody', password: 'x' }));
+    expect((await send('gzip', Buffer.from('not compressed at all'))).status).toBe(400);
+    expect((await send('gzip', Buffer.concat([gzipSync(json), Buffer.from('trailing bytes')]))).status).toBe(400);
+    expect((await send('x-unknown', json)).status).toBe(415);
+  });
+
+  it('a link from a notification leads only to a screen of the app, never to another site', async () => {
+    for (const to of ['//evil.example', '/\\evil.example', '/\t/evil.example', 'https://evil.example', '/%2F%2Fevil.example', '/api/auth/logout', ' //evil.example']) {
+      const res = await c.s3.get(`/api/courses/open?to=${encodeURIComponent(to)}`).redirects(0);
+      const where = String(res.headers.location ?? '');
+      expect(res.status, to).toBe(302);
+      expect(where.startsWith('/') && !/^\/[\/\\]/.test(where) && !/^\/(%09|%0a|%0d|\s)/i.test(where), `${to} -> ${where}`).toBe(true);
+    }
+    expect((await c.s3.get(`/api/courses/open?to=${encodeURIComponent('/tasks?x=1')}`).redirects(0)).headers.location).toBe('/tasks?x=1');
+  });
+});

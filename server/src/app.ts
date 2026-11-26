@@ -126,9 +126,12 @@ export function createApp(opts: { staticDir?: string } = {}) {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     if (err instanceof ZodError) return res.status(400).json({ error: zodMessage(err) });
-    const e = err as { type?: string; status?: number };
+    const e = err as { type?: string; status?: number; expose?: boolean };
     if (e?.type === 'entity.too.large') return res.status(413).json({ error: 'הקובץ גדול מדי' });
     if (e?.type === 'entity.parse.failed') return res.status(400).json({ error: 'בקשה לא תקינה' });
+    // the rest of what reading the request refuses (a broken compressed body, an unknown encoding or character
+    // set): the sender's mistake - answered as such, and not written to the log, which anyone could fill with them
+    if (e?.expose && typeof e.status === 'number' && e.status >= 400 && e.status < 500) return res.status(e.status).json({ error: 'בקשה לא תקינה' });
     console.error(err);
     res.status(500).json({ error: 'שגיאת שרת' });
   });

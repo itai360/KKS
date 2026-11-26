@@ -748,8 +748,8 @@ export function v3Router(): Router {
     } catch {
       switchSlot(res, null); // a course since deleted, or become the current one
     }
-    // only a screen of this app - never an address elsewhere
-    res.redirect(302, /^\/(?![/\\])/.test(to) && !to.startsWith('/api/') ? to : '/');
+    // only a screen of this app - never an address elsewhere (no "//", backslash, spaces or control characters)
+    res.redirect(302, /^\/(?![/\\])[^\s\\]*$/.test(to) && !to.startsWith('/api/') ? to : '/');
   });
   r.get('/courses/parallel/:id/copy/:area', requireCommander, (req, res) => {
     const area = z.enum(COPY_AREAS as [string, ...string[]]).parse(req.params.area) as (typeof COPY_AREAS)[number];

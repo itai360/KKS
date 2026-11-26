@@ -14,6 +14,7 @@ import { ask } from './Confirm';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Loading } from './ui';
+import { safeUrl } from '../lib/safeUrl';
 
 const save = async (id: number, patch: Partial<Pick<ActivityFile, 'status' | 'link' | 'note' | 'title'>>) => {
   await api.patch(`/api/activity-files/${id}`, patch);
@@ -64,7 +65,7 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
         )}
         {!file.canEdit && <ActivityStatusBadge status={file.status} />}
         {file.link && (
-          <a className="btn btn-ghost btn-sm" href={file.link} target="_blank" rel="noreferrer">
+          <a className="btn btn-ghost btn-sm" href={safeUrl(file.link)} target="_blank" rel="noreferrer">
             <Icon name="external" size={14} /> לתיק
           </a>
         )}
