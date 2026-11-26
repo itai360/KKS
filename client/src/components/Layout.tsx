@@ -61,7 +61,7 @@ interface NavItem {
 /** the menu's last group: the course's calendar and, on it, which calendars it shows */
 const CAL_GROUP = 'יומן';
 /** each topic of the menu, by its title - its mark beside it, and alone when the menu is folded to icons */
-const GROUP_ICONS: Record<string, string> = { 'ניהול משימות': 'tasks', 'תכנון הקורס': 'plan', 'פיקוד ובקרה': 'pulse', 'סגל וצוערים': 'cap', 'תחקירים ולמידה': 'lightbulb', 'סגל וכלים': 'wrench', [CAL_GROUP]: 'calendar' };
+const GROUP_ICONS: Record<string, string> = { 'ניהול משימות': 'tasks', 'תכנון הקורס': 'plan', 'פיקוד ובקרה': 'pulse', 'סגל וצוערים': 'cap', 'תחקירים ולמידה': 'lightbulb', 'כלים': 'wrench', [CAL_GROUP]: 'calendar' };
 
 /** the bell: how many are new, a short ring as one arrives, and a tap opens them over the screen (Notifications.tsx) */
 function Bell({ unread }: { unread: number }) {
@@ -280,7 +280,7 @@ export function useNavSections(): NavSection[] {
       cadets,
       learning,
       {
-        title: 'סגל וכלים',
+        title: 'כלים',
         tab: 'more',
         items: [
           { to: '/announcements', label: 'הודעות לסגל', icon: 'flag' },
@@ -335,7 +335,7 @@ export function useNavSections(): NavSection[] {
     cadets,
     learning,
     {
-      title: 'סגל וכלים',
+      title: 'כלים',
       tab: 'more',
       items: [
         { to: '/announcements', label: 'הודעות לסגל', icon: 'flag' },

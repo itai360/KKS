@@ -35,7 +35,7 @@ const SECTION_ICONS: Record<string, string> = {
   'פיקוד ובקרה': 'pulse',
   צוערים: 'cap',
   'תחקירים ולמידה': 'lightbulb',
-  'סגל וכלים': 'wrench',
+  'כלים': 'wrench',
   חשבון: 'settings',
 };
 const SECTION_TONES: Record<string, string> = {
@@ -45,7 +45,7 @@ const SECTION_TONES: Record<string, string> = {
   'פיקוד ובקרה': 'orange',
   צוערים: 'green',
   'תחקירים ולמידה': 'yellow',
-  'סגל וכלים': 'gray',
+  'כלים': 'gray',
   חשבון: 'gray',
 };
 
