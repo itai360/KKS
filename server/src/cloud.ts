@@ -126,7 +126,7 @@ async function bootstrap(): Promise<void> {
   closeLocal();
   openDb(dbPath(), { wal: false });
   if (env('ADMIN_USERNAME') && env('ADMIN_PASSWORD')) {
-    createUser({ username: env('ADMIN_USERNAME'), password: env('ADMIN_PASSWORD'), displayName: env('ADMIN_NAME') || 'מפקד הקורס', title: 'מפקד הקורס', role: 'commander' });
+    createUser({ username: env('ADMIN_USERNAME'), password: env('ADMIN_PASSWORD'), displayName: env('ADMIN_NAME') || 'מפקד הקורס', title: 'מפקד הקורס', role: 'commander', mustChangePassword: true });
   }
   version = 0;
   if (!(await save())) await ensureFresh(0); // another instance started it first

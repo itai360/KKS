@@ -63,6 +63,8 @@ describe('serverless storage', () => {
     const reads = await call('GET', '/api/tasks', undefined, cookie);
     expect(reads.statusCode).toBe(200);
     expect(store.state?.version).toBe(2); // reading saves nothing
+    // the password from the hosting settings is not a personal one: a new one is asked for at once
+    expect((await call('GET', '/api/auth/me', undefined, cookie)).json().mustChangePassword).toBe(true);
   });
 
   it('replays a request on newer data when another instance saved first', async () => {

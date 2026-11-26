@@ -113,11 +113,11 @@ npm run typecheck
 אין סוד להגדיר: הפונקציה ב-Supabase (`supabase/functions/kks-store`) מקבלת רק בקשות שנושאות את אסימון הזהות ש-Vercel מנפיק לפונקציות של הפרויקט (OIDC), ובודקת את החתימה, את הצוות, את הפרויקט ואת סביבת הייצור. הטבלאות סגורות לכל גישה אחרת (RLS בלי הרשאות).
 
 להקמה מחדש בחשבון אחר:
-1. ב-Supabase מריצים את `supabase/migrations/0001_kks_storage.sql`, ומעלים את `supabase/functions/kks-store` (עם verify_jwt כבוי) אחרי עדכון מזהי הצוות והפרויקט ב-Vercel שבראש הקובץ.
+1. ב-Supabase מריצים את `supabase/migrations/0001_kks_storage.sql` ואחריו את `supabase/migrations/0002_close_secret_path.sql` (סוגר את הפונקציות של הדרך החלופית, כך ששום דבר במסד לא נקרא מבחוץ), ומעלים את `supabase/functions/kks-store` (עם verify_jwt כבוי) אחרי עדכון מזהי הצוות והפרויקט ב-Vercel שבראש הקובץ.
 2. ב-Vercel מייבאים את הריפו (הגדרות הבנייה ב-`vercel.json`). אם כתובת הפונקציה שונה, מגדירים `KKS_STORE_URL`.
-3. נכנסים לכתובת ומשלימים מיד את מסך הקמת הקורס.
+3. נכנסים לכתובת ומשלימים מיד את מסך הקמת הקורס. (חשבון מפקד שנוצר מ-`ADMIN_USERNAME` / `ADMIN_PASSWORD` מתבקש לבחור סיסמה אישית בכניסה הראשונה, ואחריה אפשר למחוק את שני המשתנים מ-Vercel - הם משמשים רק בהפעלה הראשונה.)
 
-דרך חלופית בלי פונקציה (בפריסה הפעילה היא סגורה, כדי שלא יישאר במסד שום דבר שאפשר לקרוא לו מבחוץ): משתני הסביבה `SUPABASE_URL`, `SUPABASE_KEY` (המפתח הציבורי) ו-`KKS_SECRET`, עם הגדרת הסוד ב-Supabase:
+דרך חלופית בלי פונקציה (בפריסה הפעילה היא סגורה ב-`0002_close_secret_path.sql`, כדי שלא יישאר במסד שום דבר שאפשר לקרוא לו מבחוץ - בדרך הזו לא מריצים אותו): משתני הסביבה `SUPABASE_URL`, `SUPABASE_KEY` (המפתח הציבורי) ו-`KKS_SECRET`, עם הגדרת הסוד ב-Supabase:
 ```sql
 insert into kks_secret values (1, encode(sha256(convert_to('הסוד-שלכם', 'UTF8')), 'hex'));
 ```

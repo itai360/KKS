@@ -19,6 +19,8 @@ if (users === 0 && process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
     displayName: process.env.ADMIN_NAME ?? 'מפקד הקורס',
     title: 'מפקד הקורס',
     role: 'commander',
+    // a password written in the hosting settings is not a personal one: a new one is chosen at the first sign-in
+    mustChangePassword: true,
   });
   console.log(`Created commander account "${process.env.ADMIN_USERNAME}"`);
 }
