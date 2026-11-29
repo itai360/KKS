@@ -13,6 +13,7 @@ import {
   goalsFromText,
   GOAL_STATUS_LABELS,
   LESSON_HORIZON_LABELS,
+  planRows,
   proposalRows,
   type DebriefAnswers,
   type DebriefKind,
@@ -83,6 +84,7 @@ const lessonNowHint = (kind: DebriefKind) => `${LESSON_HORIZON_LABELS[kind].now.
 export const GOAL_HEADERS = ['מטרה', 'הושג / חלקית / לא הושג', 'הערה'] as const;
 export const PROPOSAL_HEADERS = ['נושא', 'הצעה / פתרון', 'באחריות מי', 'תיעוד התקדמות'] as const;
 export const LESSON_HEADERS = ['לקח', 'אחראי', 'תאריך יעד'] as const;
+export const PLAN_HEADERS = ['מערך', 'מה לשפר', 'אחראי (רשות)'] as const;
 /** a question's hint as the file writes it beside the label */
 export const SLOT_HINTS: Partial<Record<SlotType, string>> = { rating: 'מספר מ-1 עד 5', flag: 'כן / לא', list: 'שורה לכל דבר' };
 
@@ -171,6 +173,12 @@ function answerOf(input: TemplateInput, q: DebriefQuestion): string {
         [3, 3.4, 1.8, 2.2],
         PROPOSAL_HEADERS,
         proposalRows(v).map((r) => [r.topic, r.proposal, r.owners?.length ? ownerNames(r.owners) : (r.ownerText ?? ''), r.progress ?? '']),
+      );
+    case 'plans':
+      return grid(
+        [3, 4.6, 1.8],
+        PLAN_HEADERS,
+        planRows(v).map((r) => [r.plan, r.improvement, r.owner?.name ?? '']),
       );
   }
 }

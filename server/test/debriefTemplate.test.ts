@@ -53,6 +53,11 @@ describe('a debrief as a template to fill in', () => {
       schedule: 'הלו"ז היה צפוף\nביום שלישי זז שיעור',
       load: 'על הסגל בערבים',
       cadets: 'מצב רוח טוב',
+      // lesson plans to improve: one of the list with its owner, another by its name without one
+      plans: [
+        { plan: 'ניהול מטווח', improvement: 'לקצר את התדריך ולהוסיף תרגול יבש', owner: { kind: 'user', id: c.ids.s1, name: 'מפק"צ 1' } },
+        { plan: 'מערך חדש שכתבנו', improvement: 'להוסיף דוגמה מהשטח', owner: null },
+      ],
     };
     await c.s2.patch(`/api/debriefs/${filled}`, { answers });
     await c.s2.post(`/api/debriefs/${filled}/items`, { kind: 'lesson', body: 'לתאם הסעות יומיים מראש', horizon: 'now', ownerId: c.ids.s1, dueDate: '2026-10-12' });

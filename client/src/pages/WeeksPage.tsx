@@ -253,7 +253,13 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                     >
                       <Icon name="history" size={13} />
                       <span>
-                        {p.kind === 'company' ? 'התחק״ש' : 'התחקיר השבועי'} במחזור הקודם{p.lessons ? ` · ${p.lessons === 1 ? 'לקח אחד' : `${p.lessons} לקחים`} למחזור הזה` : ''}
+                        {[
+                          `${p.kind === 'company' ? 'התחק״ש' : 'התחקיר השבועי'} במחזור הקודם`,
+                          p.lessons ? (p.lessons === 1 ? 'לקח אחד' : `${p.lessons} לקחים`) : '',
+                          p.plans ? (p.plans === 1 ? 'מערך לשיפור' : `${p.plans} מערכים לשיפור`) : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </span>
                     </Link>
                   ))}
@@ -510,7 +516,21 @@ function PreviousWeekDebrief({ week: w }: { week: Week }) {
                 {d.inBank === 1 ? 'לקח אחד ממנו' : `${d.inBank} לקחים ממנו`} ב״לקחים מהמחזור הקודם לשבוע הזה״, עם החלטה על כל אחד.
               </p>
             )}
-            {!d.lessons.length && !d.inBank && <p className="tiny muted">לא נשמרו בו לקחים למחזור הבא.</p>}
+            {d.plans.length > 0 && (
+              <div>
+                <div className="label-caps">מערכים לשיפור</div>
+                <ul className="prev-lessons">
+                  {d.plans.map((p, i) => (
+                    <li key={i} className="small">
+                      <span className="strong">{p.plan}</span>
+                      {p.improvement && ` - ${p.improvement}`}
+                      {p.ownerName && <span className="muted"> · אחראי: {p.ownerName}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {!d.lessons.length && !d.inBank && !d.plans.length && <p className="tiny muted">לא נשמרו בו לקחים או מערכים לשיפור למחזור הבא.</p>}
           </div>
         ))}
       </div>

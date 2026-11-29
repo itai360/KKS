@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { addDays, diffDays, isDateKey, localDateKey, localTime, zonedIso } from '../../shared/dates';
 import { searchKey } from '../../shared/search';
 import type { Priority, TaskStatus } from '../../shared/constants';
-import type { DebriefKind } from '../../shared/debriefForms';
+import { planRows, type DebriefKind } from '../../shared/debriefForms';
 import type { CourseArchive, CoursesOverview, CourseStats, PreviousCycleDebrief, PreviousCycleWeek, PreviousWeekDebrief, PreviousWeekDebriefs } from '../../shared/types';
 import { parseCookies, type UserRow } from './auth';
 import { clock, config, forbidden, getSettings, HttpError, notFound, nowIso, resetSettingsCache, tz, updateSettings } from './core';
@@ -486,13 +486,28 @@ interface PrevDebriefRow {
   title: string;
   occurred_on: string;
   status: 'draft' | 'final';
+  answers: string;
+}
+
+/** the lesson plans a weekly debrief said to improve for the next cycle (its form's "plans") */
+function plansOf(r: Pick<PrevDebriefRow, 'kind' | 'answers'>): PreviousWeekDebrief['plans'] {
+  if (r.kind !== 'weekly') return [];
+  let answers: Record<string, unknown> = {};
+  try {
+    answers = JSON.parse(r.answers || '{}') as Record<string, unknown>;
+  } catch {
+    /* none */
+  }
+  return planRows(answers.plans)
+    .filter((p) => p.plan.trim())
+    .map((p) => ({ plan: p.plan, improvement: p.improvement, ownerName: p.owner?.name || null }));
 }
 
 /** a week's own debriefs (weekly, company) in a course - all of them, or the one of each kind that counts: the
  *  summed-up one before a draft, the latest of them (a week has one of each; a second is a mistake) */
 function weekDebriefRows(d: Db, weekId: number, all = false): PrevDebriefRow[] {
   const rows = d.all<PrevDebriefRow>(
-    "SELECT id, kind, title, occurred_on, status FROM debriefs WHERE week_id = ? AND kind IN ('weekly', 'company') ORDER BY kind DESC, status = 'final' DESC, occurred_on DESC, id DESC",
+    "SELECT id, kind, title, occurred_on, status, answers FROM debriefs WHERE week_id = ? AND kind IN ('weekly', 'company') ORDER BY kind DESC, status = 'final' DESC, occurred_on DESC, id DESC",
     weekId,
   );
   return all ? rows : rows.filter((r, i) => rows.findIndex((x) => x.kind === r.kind) === i);
@@ -510,7 +525,7 @@ function previousWeekDebriefsOf(prev: Db, prevWeekId: number, weekId: number): P
   return weekDebriefRows(prev, prevWeekId).map((r) => {
     const all = nextLessons(prev, r.id);
     const lessons = all.filter((l) => !banked.has(searchKey(l.body)));
-    return { id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons, inBank: all.length - lessons.length };
+    return { id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons, inBank: all.length - lessons.length, plans: plansOf(r) };
   });
 }
 
@@ -522,7 +537,7 @@ export async function previousWeekDebriefs(): Promise<PreviousWeekDebriefs | nul
   for (const w of db().all<WeekRow>('SELECT id, number, name, start_date, lead_id FROM weeks')) {
     const match = matchingWeek(a.d, w);
     if (!match) continue;
-    const list = weekDebriefRows(a.d, match.id).map((r) => ({ id: r.id, kind: r.kind, title: r.title, lessons: nextLessons(a.d, r.id).length }));
+    const list = weekDebriefRows(a.d, match.id).map((r) => ({ id: r.id, kind: r.kind, title: r.title, lessons: nextLessons(a.d, r.id).length, plans: plansOf(r).length }));
     if (list.length) weeks[w.id] = list;
   }
   return { archiveName: a.name, weeks };

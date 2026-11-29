@@ -27,6 +27,9 @@ import {
   LESSON_REQUIRED,
   needsAPoint,
   proposalRows,
+  LESSON_PLANS,
+  planRows,
+  type PlanAnswer,
   type OwnerPool,
   type ProposalAnswer,
   type ProposalOwner,
@@ -638,6 +641,7 @@ function Question({ q, value, editable, onChange, onDone, alert, idPrefix = '', 
       {head}
       {q.type === 'list' && <ListInput value={Array.isArray(value) ? (value as string[]) : []} editable={editable} onChange={onChange} onDone={onDone} label={q.label} />}
       {q.type === 'proposals' && <ProposalsInput value={proposalRows(value)} editable={editable} onChange={onChange} onDone={onDone} label={q.label} pool={q.owners} />}
+      {q.type === 'plans' && <PlansInput value={planRows(value)} editable={editable} onChange={onChange} onDone={onDone} label={q.label} />}
       {q.type === 'rating' && <Rating value={typeof value === 'number' ? value : 0} editable={editable} onChange={(v) => (onChange(v), onDone())} />}
       {q.type === 'goals' && <Goals value={Array.isArray(value) ? (value as GoalAnswer[]) : []} editable={editable} onChange={onChange} onDone={onDone} />}
       {q.type === 'numbers' && <Numbers fields={q.fields ?? []} value={value && typeof value === 'object' ? (value as Record<string, number>) : {}} editable={editable} onChange={onChange} onDone={onDone} />}
@@ -754,6 +758,122 @@ function ListInput({ value, editable, onChange, onDone, label }: { value: string
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** "another plan", in the list of plans: its name is typed */
+const OTHER_PLAN = '__other';
+
+/**
+ * Lesson plans to improve before the next cycle gives them: each a plan of the course's list - or another by its
+ * name - what to improve in it, and who (if anyone). Another row for another plan.
+ */
+function PlansInput({ value, editable, onChange, onDone, label }: { value: PlanAnswer[]; editable: boolean; onChange: (v: PlanAnswer[]) => void; onDone: () => void; label: string }) {
+  const { users } = useSession();
+  // rows where "another" was just chosen: the name box shows before anything is typed in it
+  const [typing, setTyping] = useState<Set<number>>(() => new Set());
+  if (!editable) {
+    const rows = value.filter((r) => r.plan.trim());
+    return rows.length ? (
+      <ul className="dq-plans-read">
+        {rows.map((r, i) => (
+          <li key={i}>
+            <span className="strong">{r.plan}</span>
+            {r.improvement && <span className="prewrap"> - {r.improvement}</span>}
+            {r.owner?.name && <span className="muted"> · אחראי: {r.owner.name}</span>}
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="muted">-</p>
+    );
+  }
+  const set = (i: number, patch: Partial<PlanAnswer>) => onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const remove = (i: number) => {
+    setTyping(new Set());
+    onChange(value.filter((_, j) => j !== i));
+    onDone();
+  };
+  return (
+    <div className="dq-plans">
+      {value.map((r, i) => {
+        const listed = (LESSON_PLANS as readonly string[]).includes(r.plan);
+        const other = typing.has(i) || (!!r.plan && !listed);
+        return (
+          <div key={i} className="dq-plan">
+            <div className="dq-plan-head">
+              <span className="dq-bullet" aria-hidden="true">
+                {i + 1}
+              </span>
+              <Select
+                className="select grow"
+                value={other ? OTHER_PLAN : r.plan}
+                aria-label={`${label} ${i + 1}: המערך`}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  const t = new Set(typing);
+                  if (v === OTHER_PLAN) {
+                    t.add(i);
+                    setTyping(t);
+                    set(i, { plan: '' });
+                    return;
+                  }
+                  t.delete(i);
+                  setTyping(t);
+                  set(i, { plan: v });
+                  onDone();
+                }}
+              >
+                <option value="">בחירת מערך...</option>
+                {LESSON_PLANS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+                <option value={OTHER_PLAN}>אחר...</option>
+              </Select>
+              <button type="button" className="icon-btn" aria-label={`הסרת מערך ${i + 1}`} onClick={() => remove(i)}>
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+            {other && (
+              <input
+                className="input"
+                value={r.plan}
+                placeholder="שם המערך"
+                aria-label={`${label} ${i + 1}: שם המערך`}
+                maxLength={200}
+                autoFocus={typing.has(i) && !r.plan}
+                onChange={(e) => set(i, { plan: e.target.value })}
+                onBlur={onDone}
+              />
+            )}
+            <GrowText
+              className="input dq-grow"
+              value={r.improvement}
+              placeholder="מה לשפר במערך"
+              aria-label={`${label} ${i + 1}: מה לשפר`}
+              maxLength={4000}
+              onChange={(e) => set(i, { improvement: e.target.value })}
+              onBlur={onDone}
+            />
+            <OwnerSelect
+              value={r.owner?.id ?? null}
+              required={false}
+              label={`${label} ${i + 1}: אחראי`}
+              onChange={(id) => {
+                const u = users.find((x) => x.id === id);
+                set(i, { owner: u ? { kind: 'user', id: u.id, name: u.displayName } : null });
+                onDone();
+              }}
+            />
+          </div>
+        );
+      })}
+      <button type="button" className="btn btn-sm dq-plans-add" onClick={() => onChange([...value, { plan: '', improvement: '', owner: null }])}>
+        <Icon name="plus" /> {value.length ? 'מערך נוסף' : 'הוספת מערך לשיפור'}
+      </button>
     </div>
   );
 }

@@ -1832,12 +1832,14 @@ export interface PreviousWeekDebrief {
   lessons: { id: number; body: string }[];
   /** how many of them are there already, to decide on */
   inBank: number;
+  /** the weekly debrief: the lesson plans it said to improve before this cycle gives them */
+  plans: { plan: string; improvement: string; ownerName: string | null }[];
 }
 
 /** for the weeks list: each week's debriefs in the previous course, by this course's week id */
 export interface PreviousWeekDebriefs {
   archiveName: string;
-  weeks: Record<number, { id: number; kind: DebriefKind; title: string; lessons: number }[]>;
+  weeks: Record<number, { id: number; kind: DebriefKind; title: string; lessons: number; plans: number }[]>;
 }
 
 /** a debrief of the previous course, to read from the week it repeats: nothing in it can be changed */

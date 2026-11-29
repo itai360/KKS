@@ -208,6 +208,11 @@ describe('the same week in the previous course', () => {
     const { weekId } = await fillCourse();
     // a second weekly debrief of the week, by mistake and earlier: the week's own is the one shown
     const twice = await c.s1.post('/api/debriefs', { kind: 'weekly', weekId, title: 'תחקיר שבועי כפול', occurredOn: '2026-09-28' });
+    // the week's own weekly debrief said which lesson plans to improve for the next cycle
+    const own = db().get<{ id: number }>("SELECT id FROM debriefs WHERE title = 'תחקיר שבועי - שבוע שטח'")!.id;
+    expect(
+      (await c.s1.patch(`/api/debriefs/${own}`, { answers: { plans: [{ plan: 'ניהול מטווח', improvement: 'לקצר את התדריך', owner: { kind: 'user', id: c.ids.s1, name: 'מפק"צ 1' } }, { plan: '', improvement: 'בלי מערך' }] } })).status,
+    ).toBe(200);
     await startNew();
     const next = (await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2027-03-07', endDate: '2027-03-11', leadId: c.ids.s2 })).body;
     const nextId = next.week?.id ?? next.id;
@@ -221,12 +226,14 @@ describe('the same week in the previous course', () => {
     db().run("DELETE FROM debrief_items WHERE kind = 'lesson' AND horizon = 'next'");
     prev = (await c.s3.get(`/api/weeks/${nextId}/previous-cycle`)).body as PreviousCycleWeek;
     expect(prev.debriefs[0]).toMatchObject({ lessons: [{ body: 'להקדים את תרגיל ההגנה ליום שני' }], inBank: 0 });
+    // and the plans to improve before this cycle gives them (a row without a plan is not one)
+    expect(prev.debriefs[0].plans).toEqual([{ plan: 'ניהול מטווח', improvement: 'לקצר את התדריך', ownerName: 'מפק"צ 1' }]);
     const debriefId = prev.debriefs[0].id;
 
     // the weeks list: each week with its debrief then - none for a week that was not there
     const list = (await c.s3.get('/api/weeks-previous-debriefs')).body as PreviousWeekDebriefs;
     expect(list.archiveName).toBe('מחזור 52');
-    expect(list.weeks[nextId]).toEqual([{ id: debriefId, kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', lessons: 1 }]);
+    expect(list.weeks[nextId]).toEqual([{ id: debriefId, kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', lessons: 1, plans: 1 }]);
     expect(list.weeks[otherId]).toBeUndefined();
 
     // read by anyone on the staff: all of it, and nothing in it to change or to follow into this course

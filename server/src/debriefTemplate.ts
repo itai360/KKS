@@ -17,9 +17,11 @@ import {
   type DebriefKind,
   type GoalAnswer,
   type LessonHorizon,
+  type PlanAnswer,
+  planRows,
   type ProposalAnswer,
 } from '../../shared/debriefForms';
-import { GOAL_HEADERS, LESSON_HEADERS, PROPOSAL_HEADERS, TEMPLATE_TITLE, detailLabel, templateHints, templateSlots, type TemplateResult, type TemplateSlot } from '../../shared/debriefTemplate';
+import { GOAL_HEADERS, LESSON_HEADERS, PLAN_HEADERS, PROPOSAL_HEADERS, TEMPLATE_TITLE, detailLabel, templateHints, templateSlots, type TemplateResult, type TemplateSlot } from '../../shared/debriefTemplate';
 import type { BroadHolder } from '../../shared/types';
 import { appendImportedRows, appendImportedText, importTextKey } from '../../shared/importMerge';
 import type { UserRow } from './auth';
@@ -225,6 +227,18 @@ export function readTemplate(blocks: Block[], kind: DebriefKind, all: Person[] =
         if (out.length) answers[s.key] = out;
         break;
       }
+      case 'plans': {
+        // a plan by its name in the file - one of the list, or another kept as written; an owner found by name, or none
+        const out = rowsOf(g, PLAN_HEADERS)
+          .filter((r) => r[0] || r[1])
+          .map((r): PlanAnswer => {
+            const who = (r[2] ?? '').trim();
+            const owner = who ? personNamed(who, staff, []) : null;
+            return { plan: (r[0] ?? '').trim(), improvement: [r[1] ?? '', owner || !who ? '' : `(אחראי: ${who})`].filter(Boolean).join(' '), owner };
+          });
+        if (out.length) answers[s.key] = out;
+        break;
+      }
       case 'lessonsNow':
         for (const r of rowsOf(g, LESSON_HEADERS)) {
           if (!r[0]) continue;
@@ -272,6 +286,9 @@ function mergedAnswer(type: TemplateSlot['type'], had: unknown, read: unknown): 
   }
   if (type === 'proposals') {
     return appendImportedProposals(had, read as ProposalAnswer[]);
+  }
+  if (type === 'plans') {
+    return appendImportedRows(planRows(had), planRows(read), (a, b) => flat(a.plan) === flat(b.plan) && flat(a.improvement) === flat(b.improvement));
   }
   if (type === 'numbers') {
     const out = had && typeof had === 'object' && !Array.isArray(had) ? { ...had } as Record<string, unknown> : {};

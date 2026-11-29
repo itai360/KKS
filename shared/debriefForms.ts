@@ -37,7 +37,7 @@ export const isStaffDebrief = (kind: DebriefKind): boolean => kind === 'weekly' 
 /** a form made of points (the company debrief) sums up with lessons or without; the others need one */
 export const LESSON_REQUIRED: Record<DebriefKind, boolean> = { general: false, weekly: true, track: true, event: true, company: false };
 
-export type QuestionType = 'text' | 'list' | 'proposals' | 'rating' | 'goals' | 'numbers' | 'flag';
+export type QuestionType = 'text' | 'list' | 'proposals' | 'rating' | 'goals' | 'numbers' | 'flag' | 'plans';
 
 export interface DebriefQuestion {
   id: string;
@@ -162,10 +162,81 @@ export function proposalRows(v: unknown): ProposalAnswer[] {
   });
 }
 
-/** the answers as kept: each topic's owner in its known shape */
+/** the course's lesson plans (מערכי שיעור): a weekly debrief picks from them the ones to improve for the next cycle */
+export const LESSON_PLANS = [
+  'מבוא לפוש ומעגל הפוש',
+  'פקמב מעמל',
+  'זמן קהד משוב וביקורת',
+  'עקרונות הפוש',
+  'סקמים',
+  'סדנאת זהות',
+  'נוףמו',
+  'סדנאת זהות נוספת?',
+  'מגילת העצמאות',
+  'הבחירה להיות קצין',
+  'צבא העם והשירות המשותף',
+  'מעבר מחייל לקצין',
+  'רוח צהל ומגילת צהל + קפה דילמה',
+  'לויאליות ומערכתיות',
+  'שורשי הממלכתיות',
+  'אמצע',
+  'סוף',
+  'סדר במבחנים',
+  'ניהול מטווח',
+  'מקראות',
+  'חש"צ',
+  'ניווטים',
+  'תפיסת הפיקוד שלי',
+  'מודע לחוזקותיו וחולשותיו',
+  'מרחק פיקודי והצבת גבולות',
+  'פיתוח פקודים',
+  'יציבות ובהירות',
+  'יעורר מוטיבציה',
+  'קבלת החלטת',
+  'סדנאת נכונות',
+  'אמת או חובה? דילמות ערכיות',
+  'צידה לדרך',
+  'השבת שלי',
+  'צוות לומד ומלמד',
+  'מעגל החניכה',
+  'העברת משוב וביקורת',
+  'אמנה צוותית',
+  'מעבר מלחימה להכשרה',
+  '0 ביחסי אנוש',
+  'סדנאת תקשורת',
+  'גשר מאחד',
+  'קרוסלת מפקצים',
+  'קרוסלת כלים',
+  'מרחב בטוח',
+] as const;
+
+/** a lesson plan to improve before the next cycle gives it: which one (from the list, or another by name), what
+ *  to improve in it, and who - if anyone (a staff member, optional) */
+export interface PlanAnswer {
+  plan: string;
+  improvement: string;
+  owner?: ProposalOwner | null;
+}
+
+/** a plans answer as rows: each in its known shape, the owner a staff member or no one */
+export function planRows(v: unknown): PlanAnswer[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((x) => !!x && typeof x === 'object')
+    .map((x) => {
+      const owner = ownerOf(x.owner);
+      return { plan: textOf(x.plan).slice(0, 200), improvement: textOf(x.improvement).slice(0, 4000), owner: owner?.kind === 'user' ? owner : null };
+    });
+}
+
+/** the answers as kept: each topic's owner in its known shape, each plan's row too */
 export function tidyAnswers(kind: DebriefKind, a: DebriefAnswers): DebriefAnswers {
   const out = { ...a };
-  for (const s of formFor(kind)) for (const q of s.questions) if (q.type === 'proposals' && q.id in out) out[q.id] = proposalRows(out[q.id]);
+  for (const s of formFor(kind))
+    for (const q of s.questions) {
+      if (q.type === 'proposals' && q.id in out) out[q.id] = proposalRows(out[q.id]);
+      if (q.type === 'plans' && q.id in out) out[q.id] = planRows(out[q.id]);
+    }
   return out;
 }
 
@@ -271,6 +342,12 @@ export const WEEKLY_FORM: DebriefSection[] = [
     title: 'הצוערים',
     questions: [{ id: 'cadets', label: 'מה עלה מהצוערים השבוע? (משוב, מצב רוח, צוערים במעקב)', type: 'text' }],
   },
+  {
+    id: 'plans',
+    title: 'שיפור מערכים למחזור הבא',
+    hint: 'מערך שעבר השבוע ומה לשפר בו לפני שיועבר שוב - מופיע באותו שבוע במחזור הבא. אחראי - רשות.',
+    questions: [{ id: 'plans', label: 'מערכים לשיפור', type: 'plans' }],
+  },
 ];
 
 export const EVENT_FORM: DebriefSection[] = [
@@ -371,7 +448,7 @@ export const COMPANY_FORM: DebriefSection[] = [
 ];
 
 /** Same questions and answer shapes as the weekly form, phrased for a training track. */
-export const TRACK_FORM: DebriefSection[] = WEEKLY_FORM.map((section) => ({
+export const TRACK_FORM: DebriefSection[] = WEEKLY_FORM.filter((section) => section.id !== 'plans').map((section) => ({
   ...section,
   title: section.id === 'goals' ? 'מטרות הציר' : section.title,
   questions: section.questions.map((question) => ({
@@ -442,6 +519,7 @@ export function answered(q: DebriefQuestion, a: DebriefAnswers): boolean {
   if (q.type === 'flag') return v === true || v === false;
   if (q.type === 'list') return Array.isArray(v) && v.some((x) => typeof x === 'string' && x.trim());
   if (q.type === 'proposals') return proposalRows(v).some((r) => r.topic.trim());
+  if (q.type === 'plans') return planRows(v).some((r) => r.plan.trim());
   if (q.type === 'goals') return Array.isArray(v) && v.some((g) => (g as GoalAnswer)?.goal?.trim() && (g as GoalAnswer).status);
   if (q.type === 'numbers') return !!v && typeof v === 'object' && Object.values(v as object).some((n) => typeof n === 'number');
   return typeof v === 'string' && !!v.trim();

@@ -17026,3 +17026,31 @@ html:has(.subtask-fold) {
   flex: none;
   margin-top: 2px;
 }
+
+/* the weekly debrief's lesson plans to improve for the next cycle (DebriefFormView, PlansInput) */
+.dq-plans {
+  display: grid;
+  gap: 12px;
+}
+.dq-plan {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card-2);
+}
+.dq-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dq-plans-add {
+  justify-self: start;
+}
+.dq-plans-read {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 6px;
+}
