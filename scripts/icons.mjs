@@ -4,6 +4,7 @@
 // the small one an Android phone shows in its status bar, and the shortcuts' (a long press on the icon), whose
 // symbols are the app's own (client/src/components/Icon.tsx).
 // Needs Playwright with its Chromium: NODE_PATH=<where playwright is> node scripts/icons.mjs
+// Or set CHROMIUM_EXECUTABLE_PATH to an installed Chromium executable.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -18,7 +19,13 @@ const viewBox = /viewBox="([^"]+)"/.exec(logo)[1];
 const [, , boxW, boxH] = viewBox.split(/\s+/).map(Number);
 // the word in its pieces (the opening screen moves them one by one): קק״, then the ס
 const pieces = [...logo.matchAll(/<path class="([^"]+)" d="([^"]+)"/g)];
-const paths = [pieces.filter((m) => !m[1].includes('kks-s')).map((m) => m[2]).join(''), pieces.find((m) => m[1].includes('kks-s'))[2]];
+const paths = [pieces.filter((m) => m[1].includes('kks-q') || m[1].includes('kks-g')).map((m) => m[2]).join(''), pieces.find((m) => m[1].includes('kks-s'))[2]];
+// setContent has no site origin, and the favicon must also carry its own image.
+const beretImage = /<image\b(?=[^>]*\bclass="[^"]*\bkks-beret\b)[^>]*(?:\/>|>[\s\S]*?<\/image>)/.exec(logo)?.[0] ?? '';
+const beretDefs = /<defs>[\s\S]*?<\/defs>/.exec(logo)?.[0] ?? '';
+const beret = beretImage.replace('href="/brand/green-beret.webp"', () =>
+  `href="data:image/webp;base64,${readFileSync(`${root}client/public/brand/green-beret.webp`).toString('base64')}"`
+);
 
 // the mark's ground (look.css .brand-mark): a little lighter at the top, at 150°
 const FROM = '#2a2824';
@@ -29,9 +36,9 @@ const GREY = '#b3afa7';
 
 /** the word as wide as asked: קק״ white and the ס grey - or all of it white (the status bar's reads only shape) */
 const word = (width, plain = false) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${(width * boxH) / boxW}">${paths
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${(width * boxH) / boxW}">${beretDefs}${paths
     .map((d, i) => `<path d="${d}" fill="${plain || i === 0 ? WHITE : GREY}"/>`)
-    .join('')}</svg>`;
+    .join('')}${plain ? `<g style="filter:brightness(0) invert(1)">${beret}</g>` : beret}</svg>`;
 
 // [file, size, the word's width as a share of it, on the ground (or clear, for the status bar's)]
 // The home screen's icons fill their square - the phone rounds the corners, and Android cuts its own shape
@@ -59,7 +66,7 @@ const SHORTCUTS = [
 const symbol = (name, width) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${width}" height="${width}" fill="none" stroke="${WHITE}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${glyph(name)}"/></svg>`;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
 const draw = async (file, size, inner, ground) => {
   const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
   await page.setContent(
@@ -83,9 +90,9 @@ writeFileSync(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs><linearGradient id="g" x1="0.158" y1="-0.092" x2="0.842" y2="1.092"><stop offset="0" stop-color="${FROM}"/><stop offset="1" stop-color="${TO}"/></linearGradient></defs>
   <rect width="64" height="64" rx="14" fill="url(#g)"/>
-  <svg x="${((64 - w) / 2).toFixed(2)}" y="${((64 - h) / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" viewBox="${viewBox}">${paths
+  <svg x="${((64 - w) / 2).toFixed(2)}" y="${((64 - h) / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" viewBox="${viewBox}">${beretDefs}${paths
     .map((d, i) => `<path d="${d}" fill="${i === 0 ? WHITE : GREY}"/>`)
-    .join('')}</svg>
+    .join('')}${beret}</svg>
 </svg>
 `,
 );
