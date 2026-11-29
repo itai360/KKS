@@ -183,7 +183,14 @@ function useOwnerPools(data: DebriefDetail, editable: boolean): OwnerPools {
   }, [company, users, holders, cadets]);
 }
 
-export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail; setData: (d: DebriefDetail) => void; onEdit: () => void }) {
+/** a debrief of the previous course, read from the week that repeats its week: what it was, and nothing that acts on this course */
+export interface ArchivedDebrief {
+  courseName: string;
+  /** this course's week it is read from */
+  weekId: number;
+}
+
+export function DebriefFormView({ data, setData, onEdit, archived }: { data: DebriefDetail; setData: (d: DebriefDetail) => void; onEdit: () => void; archived?: ArchivedDebrief }) {
   const d = data.debrief;
   const toast = useToast();
   const navigate = useNavigate();
@@ -312,9 +319,15 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
       <CourseOrigin course={d.originCourse} />
       <PageHead
         eyebrow={
-          <Link to="/debriefs" className="muted">
-            תחקירים
-          </Link>
+          archived ? (
+            <Link to={`/weeks/${archived.weekId}`} className="muted">
+              חזרה לשבוע
+            </Link>
+          ) : (
+            <Link to="/debriefs" className="muted">
+              תחקירים
+            </Link>
+          )
         }
         title={d.title}
         sub={[
@@ -386,6 +399,14 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
               </span>
             </div>
             <Bar value={(done / total) * 100} tone={done === total ? 'green' : 'blue'} label="התקדמות מילוי הטופס" />
+            {archived && (
+              <div className="dform-archived small" role="note">
+                <Icon name="history" size={15} />
+                <span>
+                  מתוך <b>{archived.courseName}</b> - לקריאה בלבד. הלקחים למחזור הבא שבו מופיעים בשבוע של המחזור הנוכחי.
+                </span>
+              </div>
+            )}
             <p className="small muted">{d.status === 'final' ? 'התחקיר סוכם: הלקחים להמשך המחזור נפתחו כמשימות, והלקחים למחזור הבא שמורים בבנק הלקחים.' : DEBRIEF_KIND_HINTS[d.kind]}</p>
             {waiting && (
               <div className="dform-waiting small" role="status">
@@ -440,7 +461,7 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
             )}
           </div>
 
-          {isStaffDebrief(d.kind) && <DebriefContributions
+          {!archived && isStaffDebrief(d.kind) && <DebriefContributions
             data={data} setData={setData} beforeReview={flush} sections={sections}
             renderSection={(section, n, answers, onChange) => <Section key={section.id} section={{ ...section, questions: section.questions.map((q) => ({ ...q, required: false })) }} n={n + 1} answers={answers} editable onChange={onChange} onDone={() => {}} idPrefix="contribution-" />}
             renderPoint={(point) => {
@@ -452,7 +473,7 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
 
           <SectionRail label="סעיפי הטופס" items={parts} />
 
-          {prior && (
+          {prior && !archived && (
             <PriorLessons
               title={isWeekDebrief(d.kind) ? 'מה המחזור הקודם למד על השבוע הזה' : 'מה למדנו במופעים קודמים'}
               context={{ ...prior, canDecide: isCommander && editable, owner: null, due: addDays(d.occurredOn, 3) }}
@@ -472,16 +493,19 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
 
           <DebriefTopics data={data} setData={setData} id={ANCHOR('topics')} n={sections.length + 3} />
 
-          <div className="card">
-            <div className="card-head">
-              <Icon name="tasks" />
-              <h3 className="grow">משימות בעקבות התחקיר</h3>
-              <span className="mono tiny muted">{data.tasks.length}</span>
+          {/* its tasks were that course's: not here */}
+          {!archived && (
+            <div className="card">
+              <div className="card-head">
+                <Icon name="tasks" />
+                <h3 className="grow">משימות בעקבות התחקיר</h3>
+                <span className="mono tiny muted">{data.tasks.length}</span>
+              </div>
+              <div className="card-body">
+                <OpenTaskList tasks={data.tasks} drawerId="debrief-tasks-done" empty={<p className="small muted">בסיכום התחקיר כל לקח להמשך המחזור נפתח כאן כמשימה לאחראי שלו.</p>} />
+              </div>
             </div>
-            <div className="card-body">
-              <OpenTaskList tasks={data.tasks} drawerId="debrief-tasks-done" empty={<p className="small muted">בסיכום התחקיר כל לקח להמשך המחזור נפתח כאן כמשימה לאחראי שלו.</p>} />
-            </div>
-          </div>
+          )}
         </div>
 
         <nav className="dform-toc no-print" aria-label="סעיפי הטופס">

@@ -97,7 +97,7 @@ import { bulkSchema, runBulk } from './bulk';
 import { addAbsence, deleteAbsence, listAbsences, reasonSeenBy, staffLoad } from './absences';
 import { deleteAnnouncement, listAnnouncements, markAnnouncement, postAnnouncement, remindAnnouncement } from './announcements';
 import { listSnapshots, restoreSnapshot, snapshotBefore, takeSnapshot } from './snapshots';
-import { copyPreviousCycleTasks, coursesOverview, previousCycleWeek, promoteParallelCourse, startNewCourse, viewCourse, viewingCourse } from './courses';
+import { copyPreviousCycleTasks, coursesOverview, previousCycleDebrief, previousCycleWeek, previousWeekDebriefs, promoteParallelCourse, startNewCourse, viewCourse, viewingCourse } from './courses';
 import {
   addAction,
   addPoint as addDiscussionPoint,
@@ -658,6 +658,9 @@ export function v3Router(): Router {
   r.get('/courses', requireCommander, (req, res) => res.json(coursesOverview(viewingCourse(req))));
   // the same week in the previous course: what was done, and repeating it here
   r.get('/weeks/:id/previous-cycle', async (req, res) => res.json(await previousCycleWeek(id(req.params.id), me(req))));
+  // the same week's debrief in the previous course: for every week (the weeks list), and one of them to read
+  r.get('/weeks-previous-debriefs', async (_req, res) => res.json(await previousWeekDebriefs()));
+  r.get('/weeks/:id/previous-cycle/debriefs/:debriefId', async (req, res) => res.json(await previousCycleDebrief(id(req.params.id), id(req.params.debriefId), me(req))));
   r.post('/weeks/:id/previous-cycle/copy', async (req, res) => res.json(await copyPreviousCycleTasks(me(req), id(req.params.id), req.body)));
   r.post('/courses/new', requireCommander, async (req, res) => {
     const archive = await startNewCourse(me(req), req.body);

@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { CARRY_ACTION_LABELS, LESSON_KIND_LABELS, LESSON_KINDS, WEEK_STATUS_LABELS, type CarryAction, type LessonKind } from '@shared/constants';
 import { addDays, diffDays, shortDate, weekdayName, weekdayOf } from '@shared/dates';
-import type { CarryDecision, CloseCheck, PreviousCycleWeek, Task, Template, Week, WeekDetail, WeekRenumber } from '@shared/types';
+import type { CarryDecision, CloseCheck, PreviousCycleWeek, PreviousWeekDebriefs, Task, Template, Week, WeekDetail, WeekRenumber } from '@shared/types';
 import { KindBadge, PriorLessons } from '../components/DebriefBits';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { CalendarWeeksModal } from '../components/GoogleCalendar';
@@ -189,6 +189,9 @@ function RenumberDialog({ byCalendar, onClose }: { byCalendar?: boolean; onClose
 function WeekCards({ list, today }: { list: Week[]; today: string }) {
   const navigate = useNavigate();
   const bulk = useBulk();
+  // each week's debrief in the previous course, a link on its card
+  const { viewing } = useSession();
+  const previous = useApi<PreviousWeekDebriefs | null>(viewing ? null : '/api/weeks-previous-debriefs', ['weeks', 'debriefs']).data;
   // what is over folds into a row of small links; the week now - and the ones to come - lead the page
   const past = bulk?.active ? [] : list.filter((w) => w.endDate < today);
   const ahead = bulk?.active ? list : list.filter((w) => w.endDate >= today);
@@ -239,6 +242,21 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                     {w.name}
                   </div>
                   {w.topic && <div className="small muted">{w.topic}</div>}
+                  {previous?.weeks[w.id]?.map((p) => (
+                    <Link
+                      key={p.id}
+                      to={`/weeks/${w.id}/previous-debrief/${p.id}`}
+                      className="week-prev-debrief tiny"
+                      title={`${p.title} · ${previous.archiveName}`}
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      <Icon name="history" size={13} />
+                      <span>
+                        {p.kind === 'company' ? 'התחק״ש' : 'התחקיר השבועי'} במחזור הקודם{p.lessons ? ` · ${p.lessons === 1 ? 'לקח אחד' : `${p.lessons} לקחים`} למחזור הזה` : ''}
+                      </span>
+                    </Link>
+                  ))}
                   <div className="tiny muted mt-8">
                     <span className="mono">
                       {shortDate(w.startDate)}-{shortDate(w.endDate)}
@@ -447,9 +465,62 @@ export function GenerateWeeks({ onClose }: { onClose: () => void }) {
 type Dialog = null | 'edit' | 'open' | 'close';
 
 /** what was done in this week in the previous course - and repeating it, at the same point of the week */
+/**
+ * The week's debrief in the previous course: a link to read it, and the lessons it kept for this cycle. One already
+ * among the lessons from the previous cycle (PriorLessons, decided on there) is not listed twice.
+ */
+function PreviousWeekDebrief({ week: w }: { week: Week }) {
+  const { viewing } = useSession();
+  const { data } = useApi<PreviousCycleWeek | null>(viewing ? null : `/api/weeks/${w.id}/previous-cycle`, ['tasks', 'weeks', 'debriefs']);
+  if (!data?.week || !data.debriefs.length) return null;
+  return (
+    <div className="card prev-debrief-card">
+      <div className="card-head">
+        <Icon name="history" />
+        <h3 className="grow">תחקיר השבוע במחזור הקודם</h3>
+      </div>
+      <div className="card-body col gap-12">
+        {data.debriefs.map((d) => (
+          <div key={d.id} className="col gap-8">
+            <Link to={`/weeks/${w.id}/previous-debrief/${d.id}`} className="prev-debrief-link">
+              <span className="grow col">
+                <span className="small strong">{d.title}</span>
+                <span className="tiny muted row gap-6 wrap">
+                  <KindBadge kind={d.kind} />
+                  {data.archiveName} · {shortDate(d.occurredOn)}
+                  {d.status === 'draft' && ' · לא סוכם'}
+                </span>
+              </span>
+              <Icon name="chevronLeft" size={16} />
+            </Link>
+            {d.lessons.length > 0 && (
+              <div>
+                <div className="label-caps">לקחים למחזור הבא</div>
+                <ul className="prev-lessons">
+                  {d.lessons.map((l) => (
+                    <li key={l.id} className="small">
+                      {l.body}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {d.inBank > 0 && (
+              <p className="tiny muted">
+                {d.inBank === 1 ? 'לקח אחד ממנו' : `${d.inBank} לקחים ממנו`} ב״לקחים מהמחזור הקודם לשבוע הזה״, עם החלטה על כל אחד.
+              </p>
+            )}
+            {!d.lessons.length && !d.inBank && <p className="tiny muted">לא נשמרו בו לקחים למחזור הבא.</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PreviousCycle({ week: w, canCopy }: { week: Week; canCopy: boolean }) {
   const { viewing } = useSession();
-  const { data } = useApi<PreviousCycleWeek | null>(viewing ? null : `/api/weeks/${w.id}/previous-cycle`, ['tasks', 'weeks']);
+  const { data } = useApi<PreviousCycleWeek | null>(viewing ? null : `/api/weeks/${w.id}/previous-cycle`, ['tasks', 'weeks', 'debriefs']);
   const [picked, setPicked] = useState<Set<number> | null>(null);
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
@@ -705,6 +776,7 @@ export function WeekPage() {
         </div>
         <div className="col gap-16 sticky-side">
           <LeadWorkflow week={w} />
+          <PreviousWeekDebrief week={w} />
           {!w.staffPrep && <PriorLessons title="לקחים מהמחזור הקודם לשבוע הזה" context={{ weekId: w.id, canDecide: isCommander || w.leadId === user.id, owner: w.leadId, due: addDays(w.startDate, -2) }} />}
           <PreviousCycle week={w} canCopy={canManage} />
           {(w.topic || w.goals) && (

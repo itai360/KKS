@@ -17,7 +17,8 @@ import { z } from 'zod';
 import { addDays, diffDays, isDateKey, localDateKey, localTime, zonedIso } from '../../shared/dates';
 import { searchKey } from '../../shared/search';
 import type { Priority, TaskStatus } from '../../shared/constants';
-import type { CourseArchive, CoursesOverview, CourseStats, PreviousCycleWeek } from '../../shared/types';
+import type { DebriefKind } from '../../shared/debriefForms';
+import type { CourseArchive, CoursesOverview, CourseStats, PreviousCycleDebrief, PreviousCycleWeek, PreviousWeekDebrief, PreviousWeekDebriefs } from '../../shared/types';
 import { parseCookies, type UserRow } from './auth';
 import { clock, config, forbidden, getSettings, HttpError, notFound, nowIso, resetSettingsCache, tz, updateSettings } from './core';
 import { currentSlot, db, Db, homeDb, migrate, withDb } from './db';
@@ -26,6 +27,7 @@ import { listSlots, takeSlotIn } from './parallel';
 import type { Topic } from './realtime';
 import { fetchSnapshot, takeSnapshot } from './snapshots';
 import { keepPrepForNextCourse, prepForNextCourse } from './staffPrep';
+import { debriefDetail, lessonBank } from './debriefs';
 import { createTasks } from './taskService';
 import { may } from './abilities';
 
@@ -453,8 +455,9 @@ export async function previousCycleWeek(weekId: number, actor: UserRow): Promise
   if (!a) return null;
   const prev = a.d;
   const match = matchingWeek(prev, w);
-  const out: PreviousCycleWeek = { archiveId: a.id, archiveName: a.name, week: match ? { name: match.name, number: match.number, startDate: match.start_date } : null, tasks: [] };
+  const out: PreviousCycleWeek = { archiveId: a.id, archiveName: a.name, week: match ? { name: match.name, number: match.number, startDate: match.start_date } : null, tasks: [], debriefs: [] };
   if (!match) return out;
+  out.debriefs = previousWeekDebriefsOf(prev, match.id, w.id);
   const here = new Set(db().all<{ title: string }>('SELECT title FROM tasks WHERE week_id = ? AND parent_id IS NULL', w.id).map((t) => searchKey(t.title)));
   const names = new Map(db().all<{ id: number; display_name: string }>('SELECT id, display_name FROM users').map((u) => [u.id, u.display_name]));
   out.tasks = previousItems(prev, match.id).map(({ row: r, owners }) => {
@@ -473,6 +476,78 @@ export async function previousCycleWeek(weekId: number, actor: UserRow): Promise
     };
   });
   return out;
+}
+
+// ---------------- the same week's debrief in the previous course ----------------
+
+interface PrevDebriefRow {
+  id: number;
+  kind: DebriefKind;
+  title: string;
+  occurred_on: string;
+  status: 'draft' | 'final';
+}
+
+/** a week's own debriefs (weekly, company) in a course - all of them, or the one of each kind that counts: the
+ *  summed-up one before a draft, the latest of them (a week has one of each; a second is a mistake) */
+function weekDebriefRows(d: Db, weekId: number, all = false): PrevDebriefRow[] {
+  const rows = d.all<PrevDebriefRow>(
+    "SELECT id, kind, title, occurred_on, status FROM debriefs WHERE week_id = ? AND kind IN ('weekly', 'company') ORDER BY kind DESC, status = 'final' DESC, occurred_on DESC, id DESC",
+    weekId,
+  );
+  return all ? rows : rows.filter((r, i) => rows.findIndex((x) => x.kind === r.kind) === i);
+}
+
+const nextLessons = (d: Db, debriefId: number) =>
+  d.all<{ id: number; body: string }>("SELECT id, body FROM debrief_items WHERE debrief_id = ? AND kind = 'lesson' AND horizon = 'next' ORDER BY sort, id", debriefId);
+
+/**
+ * The week's debriefs in the previous course, with the lessons they kept for this cycle. A lesson already among
+ * this week's lessons from the previous cycle (the bank, decided on in the week) is counted there, not repeated.
+ */
+function previousWeekDebriefsOf(prev: Db, prevWeekId: number, weekId: number): PreviousWeekDebrief[] {
+  const banked = new Set(lessonBank({ weekId }).map((l) => searchKey(l.body)));
+  return weekDebriefRows(prev, prevWeekId).map((r) => {
+    const all = nextLessons(prev, r.id);
+    const lessons = all.filter((l) => !banked.has(searchKey(l.body)));
+    return { id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons, inBank: all.length - lessons.length };
+  });
+}
+
+/** for the weeks list: every week's debriefs in the previous course - none when there is no previous course */
+export async function previousWeekDebriefs(): Promise<PreviousWeekDebriefs | null> {
+  const a = await previousCourse();
+  if (!a) return null;
+  const weeks: PreviousWeekDebriefs['weeks'] = {};
+  for (const w of db().all<WeekRow>('SELECT id, number, name, start_date, lead_id FROM weeks')) {
+    const match = matchingWeek(a.d, w);
+    if (!match) continue;
+    const list = weekDebriefRows(a.d, match.id).map((r) => ({ id: r.id, kind: r.kind, title: r.title, lessons: nextLessons(a.d, r.id).length }));
+    if (list.length) weeks[w.id] = list;
+  }
+  return { archiveName: a.name, weeks };
+}
+
+/**
+ * A debrief of the previous course, read from the week of this course that repeats its week - only that week's
+ * own debriefs, and nothing in it to change: no edit, no tasks of that course, no points to raise.
+ */
+export async function previousCycleDebrief(weekId: number, debriefId: number, actor: UserRow): Promise<PreviousCycleDebrief> {
+  const w = liveWeek(weekId);
+  const a = await previousCourse();
+  if (!a) throw notFound('אין קורס קודם');
+  const match = matchingWeek(a.d, w);
+  if (!match || !weekDebriefRows(a.d, match.id, true).some((r) => r.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
+  const detail = withDb(a.d, () => debriefDetail(actor, debriefId));
+  return {
+    ...detail,
+    courseName: a.name,
+    debrief: { ...detail.debrief, originCourse: null, canEdit: false, canSumUp: false, canContribute: false },
+    items: detail.items.map((i) => ({ ...i, taskId: null, taskTitle: null, taskStatus: null, recurringRuleId: null, recurringTitle: null })),
+    topics: detail.topics.map((t) => ({ ...t, taskId: null, taskTitle: null, canEdit: false, canSettle: false })),
+    canAddTopic: false,
+    tasks: [],
+  };
 }
 
 export const copyPreviousSchema = z.object({

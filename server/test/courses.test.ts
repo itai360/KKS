@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CourseArchive, CoursesOverview, PreviousCycleWeek, SnapshotInfo } from '../../shared/types';
+import type { CourseArchive, CoursesOverview, PreviousCycleDebrief, PreviousCycleWeek, PreviousWeekDebriefs, SnapshotInfo } from '../../shared/types';
 import { config } from '../src/core';
 import { db } from '../src/db';
 import { setSnapshotProvider, toPrune } from '../src/snapshots';
@@ -202,6 +202,46 @@ describe('the same week in the previous course', () => {
     expect(db().all<{ owner_id: number }>("SELECT owner_id FROM tasks WHERE title = 'קריאת נוהל בטיחות' ORDER BY owner_id").map((t) => t.owner_id)).toEqual([c.ids.s2, c.ids.s3]);
     expect((await c.s2.post(`/api/weeks/${nextId}/previous-cycle/copy`, { archiveId: prev.archiveId, taskIds: ids })).body).toEqual({ created: 0, skipped: ids.length });
     expect(((await c.s2.get(`/api/weeks/${nextId}/previous-cycle`)).body as PreviousCycleWeek).tasks.every((t) => t.exists)).toBe(true);
+  });
+
+  it('links the week to its debrief then, with the lessons it kept for this cycle - to read, not to change', async () => {
+    const { weekId } = await fillCourse();
+    // a second weekly debrief of the week, by mistake and earlier: the week's own is the one shown
+    const twice = await c.s1.post('/api/debriefs', { kind: 'weekly', weekId, title: 'תחקיר שבועי כפול', occurredOn: '2026-09-28' });
+    await startNew();
+    const next = (await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2027-03-07', endDate: '2027-03-11', leadId: c.ids.s2 })).body;
+    const nextId = next.week?.id ?? next.id;
+    const other = (await c.cmd.post('/api/weeks', { name: 'שבוע חדש לגמרי', startDate: '2027-03-14', endDate: '2027-03-18' })).body;
+    const otherId = other.week?.id ?? other.id;
+
+    // the lesson came over in the lessons bank: it is decided on in the week, and only counted here
+    let prev = (await c.s3.get(`/api/weeks/${nextId}/previous-cycle`)).body as PreviousCycleWeek;
+    expect(prev.debriefs).toMatchObject([{ kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', occurredOn: '2026-10-01', lessons: [], inBank: 1 }]);
+    // a course that did not take the bank: the lesson itself (the one for "now" is not for this cycle)
+    db().run("DELETE FROM debrief_items WHERE kind = 'lesson' AND horizon = 'next'");
+    prev = (await c.s3.get(`/api/weeks/${nextId}/previous-cycle`)).body as PreviousCycleWeek;
+    expect(prev.debriefs[0]).toMatchObject({ lessons: [{ body: 'להקדים את תרגיל ההגנה ליום שני' }], inBank: 0 });
+    const debriefId = prev.debriefs[0].id;
+
+    // the weeks list: each week with its debrief then - none for a week that was not there
+    const list = (await c.s3.get('/api/weeks-previous-debriefs')).body as PreviousWeekDebriefs;
+    expect(list.archiveName).toBe('מחזור 52');
+    expect(list.weeks[nextId]).toEqual([{ id: debriefId, kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', lessons: 1 }]);
+    expect(list.weeks[otherId]).toBeUndefined();
+
+    // read by anyone on the staff: all of it, and nothing in it to change or to follow into this course
+    const read = await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/${debriefId}`);
+    expect(read.status).toBe(200);
+    const d = read.body as PreviousCycleDebrief;
+    expect(d).toMatchObject({ courseName: 'מחזור 52', canAddTopic: false, tasks: [], debrief: { title: 'תחקיר שבועי - שבוע שטח', canEdit: false, canSumUp: false, canContribute: false } });
+    expect(d.items.map((i) => i.body).sort()).toEqual(['להקדים את תרגיל ההגנה ליום שני', 'תדריך בטיחות יום לפני'].sort());
+    expect(d.items.every((i) => i.taskId === null)).toBe(true);
+    // only that week's own debriefs, from the week that repeats it
+    expect((await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/${debriefId + 1}`)).status).toBe(404);
+    expect((await c.s3.get(`/api/weeks/${otherId}/previous-cycle/debriefs/${debriefId}`)).status).toBe(404);
+    // the one made by mistake is not offered, but still opens from its week
+    expect(twice.status).toBe(200);
+    expect((await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/${twice.body.debrief.id}`)).status).toBe(200);
   });
 
   it('finds the week by its number when the name changed', async () => {

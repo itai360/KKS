@@ -44,7 +44,7 @@ export function DebriefTopics({ data, setData, id, n }: { data: DebriefDetail; s
         )}
       </div>
       <div className="card-body col gap-12">
-        <p className="tiny muted weekly-hint no-print">מה שעלה ורוצים לדון בו בתחקיר. כל אחד בסגל יכול להוסיף; בתחקיר מסמנים ״נדון״ וכותבים מה הוחלט.</p>
+        {data.canAddTopic && <p className="tiny muted weekly-hint no-print">מה שעלה ורוצים לדון בו בתחקיר. כל אחד בסגל יכול להוסיף; בתחקיר מסמנים ״נדון״ וכותבים מה הוחלט.</p>}
         {!topics.length ? (
           <p className="small muted">{data.canAddTopic ? 'אין עדיין נקודות לדיון.' : 'לא עלו נקודות לדיון.'}</p>
         ) : open.length ? (

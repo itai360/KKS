@@ -1817,6 +1817,32 @@ export interface PreviousCycleWeek {
   archiveName: string;
   week: { name: string; number: number; startDate: string } | null;
   tasks: PreviousCycleTask[];
+  /** the same week's debriefs then (weekly, company), with what they kept for the next cycle - this one */
+  debriefs: PreviousWeekDebrief[];
+}
+
+/** a week's debrief in the previous course, and its lessons for the next cycle */
+export interface PreviousWeekDebrief {
+  id: number;
+  kind: DebriefKind;
+  title: string;
+  occurredOn: string;
+  status: 'draft' | 'final';
+  /** its lessons for the next cycle not already among this week's lessons from the previous cycle (PriorLessons) */
+  lessons: { id: number; body: string }[];
+  /** how many of them are there already, to decide on */
+  inBank: number;
+}
+
+/** for the weeks list: each week's debriefs in the previous course, by this course's week id */
+export interface PreviousWeekDebriefs {
+  archiveName: string;
+  weeks: Record<number, { id: number; kind: DebriefKind; title: string; lessons: number }[]>;
+}
+
+/** a debrief of the previous course, to read from the week it repeats: nothing in it can be changed */
+export interface PreviousCycleDebrief extends DebriefDetail {
+  courseName: string;
 }
 
 export interface CoursesOverview {

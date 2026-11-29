@@ -16962,3 +16962,67 @@ html:has(.subtask-fold) {
 .debrief-page > .debrief-topics {
   margin-top: 16px;
 }
+
+/* the same week's debrief in the previous course (WeeksPage): a link on the week's card, a card in the week */
+.week-prev-debrief {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+  max-width: 100%;
+}
+.week-prev-debrief span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.week-prev-debrief:hover,
+.week-prev-debrief:focus-visible {
+  color: var(--ink);
+  background: var(--fill-2);
+}
+.prev-debrief-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.prev-debrief-link:hover,
+.prev-debrief-link:focus-visible {
+  border-color: var(--line-2);
+  background: var(--hover);
+}
+.prev-debrief-link > svg {
+  flex: none;
+  color: var(--muted);
+}
+.prev-lessons {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+}
+/* read from the previous course: said once, at the top of the form */
+.dform-archived {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  color: var(--ink-2);
+}
+.dform-archived svg {
+  flex: none;
+  margin-top: 2px;
+}
