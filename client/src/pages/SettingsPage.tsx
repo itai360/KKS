@@ -33,13 +33,16 @@ import { turnPushOff, turnPushOn, usePushState } from '../lib/push';
 import { ask } from '../components/Confirm';
 import { TwoFactorSettings } from '../components/TwoFactor';
 import { ParallelCoursesCard } from '../components/ParallelCourses';
+import { courseChoices, CourseSwitchCard } from '../components/CourseSwitch';
 import { STAFF_GROUP_RULE_LABELS, type StaffGroupDef } from '@shared/staffGroups';
 import { useStaffGroups } from '../lib/taskGroups';
 
 export function SettingsPage() {
-  const { isCommander, user } = useSession();
+  const { isCommander, user, parallel } = useSession();
   // the page's parts, in order - each one a stop on the floating strip once the page is scrolled
   const parts: { key: string; label: string; node: ReactNode }[] = [
+    // the staff: the next cycle the commander opened, to move into (the commander has it in "קורסים" below)
+    ...(!isCommander && courseChoices(parallel).length > 1 ? [{ key: 'courses', label: 'קורסים', node: <CourseSwitchCard /> }] : []),
     ...(isCommander
       ? [
           { key: 'setup', label: 'הקמת הקורס', node: <SetupChecklist /> },
