@@ -16957,3 +16957,8 @@ html:has(.subtask-fold) {
   direction: ltr;
   white-space: nowrap;
 }
+
+/* a debrief's points for discussion (DebriefTopics): on the general debrief, a step below the four columns */
+.debrief-page > .debrief-topics {
+  margin-top: 16px;
+}

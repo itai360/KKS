@@ -42,6 +42,7 @@ import { Icon } from './Icon';
 import { SectionRail, useCurrentSection, type RailItem } from './SectionRail';
 import { KIND_TONES, PriorLessons } from './DebriefBits';
 import { OpenTaskList } from './TaskRow';
+import { DebriefTopics, TOPICS_TITLE } from './DebriefTopics';
 import { useToast } from './Toasts';
 import { Bar, DateInput, PageHead, Select } from './ui';
 import { api } from '../lib/api';
@@ -222,6 +223,14 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
       const need = h === 'now' ? (needLesson && !lessons.length) || unowned.length > 0 : false;
       return { id: ANCHOR(h), n: sections.length + i + 1, label: LESSON_HORIZON_LABELS[d.kind][h].title, state: n && !need ? ('ok' as const) : need ? ('need' as const) : null, count: n ? String(n) : undefined };
     }),
+    // the points for discussion: done once every one raised is discussed
+    {
+      id: ANCHOR('topics'),
+      n: sections.length + 3,
+      label: TOPICS_TITLE,
+      state: data.topics.length && data.topics.every((t) => t.done) ? ('ok' as const) : null,
+      count: data.topics.length ? `${data.topics.filter((t) => t.done).length}/${data.topics.length}` : undefined,
+    },
   ];
   const here = useCurrentSection(parts.map((p) => p.id));
   // summed up while the page is open: the form says so for a moment
@@ -460,6 +469,8 @@ export function DebriefFormView({ data, setData, onEdit }: { data: DebriefDetail
               <LessonsCard key={h} n={sections.length + i + 1} horizon={h} data={data} items={ofHorizon(h)} editable={editable} run={run} />
             ))}
           </OwnersContext.Provider>
+
+          <DebriefTopics data={data} setData={setData} id={ANCHOR('topics')} n={sections.length + 3} />
 
           <div className="card">
             <div className="card-head">

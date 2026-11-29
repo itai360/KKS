@@ -26,6 +26,8 @@ export interface NewTaskInitial {
   trackId?: number | null;
   eventId?: number | null;
   parentId?: number | null;
+  /** a task following a debrief: it shows under the debrief's tasks */
+  debriefId?: number | null;
   domain?: string;
   priority?: Priority;
   description?: string;
@@ -326,6 +328,7 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
         trackId: trackId === 'auto' ? undefined : trackId === 'none' ? null : Number(trackId),
         eventId: initial.eventId ?? null,
         parentId: initial.parentId ?? null,
+        debriefId: initial.debriefId ?? null,
         requiresApproval,
         visibility,
         links: link.trim() ? [{ url: link.trim() }] : [],

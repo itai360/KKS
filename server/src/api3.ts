@@ -60,6 +60,9 @@ import {
   updateDebrief,
   updateItem,
   weekNoteTarget,
+  addTopic,
+  deleteTopic,
+  updateTopic,
 } from './debriefs';
 import {
   addDynamics,
@@ -511,6 +514,13 @@ export function v3Router(): Router {
     addItem(me(req), id(req.params.id), req.body);
     res.json(debriefDetail(me(req), id(req.params.id)));
   });
+  // points for discussion (as the weekly's topics): raised by the staff, discussed and decided in the debrief
+  r.post('/debriefs/:id/topics', (req, res) => {
+    addTopic(me(req), id(req.params.id), req.body);
+    res.json(debriefDetail(me(req), id(req.params.id)));
+  });
+  r.patch('/debrief-topics/:id', (req, res) => res.json(debriefDetail(me(req), updateTopic(me(req), id(req.params.id), req.body))));
+  r.delete('/debrief-topics/:id', (req, res) => res.json(debriefDetail(me(req), deleteTopic(me(req), id(req.params.id)))));
 
   const itemDebrief = (itemId: number) => {
     const row = db().get<{ debrief_id: number }>('SELECT debrief_id FROM debrief_items WHERE id = ?', itemId);

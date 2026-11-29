@@ -1667,9 +1667,32 @@ export interface DebriefContributions {
   contributions: DebriefContribution[];
 }
 
+/** a point raised for a debrief's discussion (נקודות לדיון) - as the weekly's topics: discussed, and what was decided */
+export interface DebriefTopic {
+  id: number;
+  debriefId: number;
+  title: string;
+  details: string;
+  done: boolean;
+  outcome: string;
+  taskId: number | null;
+  taskTitle: string | null;
+  createdBy: number | null;
+  createdByName: string | null;
+  createdAt: string;
+  /** its wording: whoever raised it, and whoever runs the debrief */
+  canEdit: boolean;
+  /** marking it discussed, what was decided, a task from it: whoever runs the debrief, and whoever raised it */
+  canSettle: boolean;
+}
+
 export interface DebriefDetail {
   debrief: Debrief;
   items: DebriefItem[];
+  /** the points for discussion, in the order raised */
+  topics: DebriefTopic[];
+  /** may raise a point: anyone on the staff while it is a draft, whoever runs it after it is summed up */
+  canAddTopic: boolean;
   tasks: Task[];
   /** a weekly (or company) debrief: the week it is about */
   week: { id: number; number: number; name: string; goals: string } | null;

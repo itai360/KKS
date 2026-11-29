@@ -13,6 +13,7 @@ import type { BankLesson, Cadet, Debrief, DebriefDetail, DebriefItem, EventDetai
 import { BulkCheck, BulkRow, BulkScope, BulkToggle } from '../components/Bulk';
 import { KIND_TONES, KindBadge } from '../components/DebriefBits';
 import { DebriefFormView } from '../components/DebriefFormView';
+import { DebriefTopics } from '../components/DebriefTopics';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { DateTimeInputs, UserPicker } from '../components/NewTask';
@@ -664,6 +665,7 @@ export function DebriefPage() {
           />
         ))}
       </div>
+      <DebriefTopics data={data} setData={setData} id="debrief-topics" />
       <div className="section-title">
         <h2>משימות בעקבות התחקיר</h2>
         <span className="count-pill">{data.tasks.length}</span>

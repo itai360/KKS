@@ -78,6 +78,7 @@ describe('dated work continuing into the next course', () => {
     expect((await c.cmd.post(`/api/discussions/${discussion.body.id}/actions`, { body: 'החלטה להמשך', ownerId: c.ids.s1, dueOn: '2026-10-07' })).status).toBe(200);
     const debrief = await c.cmd.post('/api/debriefs', { title: 'תחקיר עם לקח לביצוע', occurredOn: '2026-09-30' });
     expect((await c.cmd.post(`/api/debriefs/${debrief.body.debrief.id}/items`, { kind: 'lesson', body: 'לשפר תיאום', horizon: 'now', ownerId: c.ids.s1, dueDate: '2026-10-06' })).status).toBe(200);
+    expect((await c.cmd.post(`/api/debriefs/${debrief.body.debrief.id}/topics`, { title: 'נקודה לדיון שעוד לא נדונה' })).status).toBe(200);
     expect((await c.cmd.post('/api/absences', { userId: c.ids.s1, startDate: '2026-09-30', endDate: '2026-10-05', reason: 'leave', note: 'חופשה' })).status).toBe(200);
     expect((await c.cmd.post('/api/entries', { fullName: 'מבקר לבדיקה', phone: '0501234567', visitorKind: 'civilian', idNumber: '123456782', visitDate: '2026-10-06', reason: 'הרצאה' })).status).toBe(200);
     db().run("UPDATE entry_requests SET visit_date = '2026-10-06' WHERE full_name = 'מבקר לבדיקה'");
@@ -89,6 +90,8 @@ describe('dated work continuing into the next course', () => {
     const debriefs = (await c.cmd.get('/api/debriefs')).body;
     expect(debriefs[0].originCourse).toBe('מחזור כ׳');
     expect((await c.cmd.get(`/api/debriefs/${debriefs[0].id}`)).body.items[0]).toMatchObject({ body: 'לשפר תיאום', dueDate: '2026-10-06', taskId: null });
+    // its points for discussion come along with it
+    expect((await c.cmd.get(`/api/debriefs/${debriefs[0].id}`)).body.topics).toMatchObject([{ title: 'נקודה לדיון שעוד לא נדונה', done: false }]);
     expect((await c.cmd.get('/api/absences')).body[0]).toMatchObject({ endDate: '2026-10-05', originCourse: 'מחזור כ׳' });
     expect((await c.cmd.get('/api/entries')).body[0]).toMatchObject({ fullName: 'מבקר לבדיקה', originCourse: 'מחזור כ׳' });
     expect(await list()).toEqual([]); // pending lessons/actions retain their review, no approval bypass

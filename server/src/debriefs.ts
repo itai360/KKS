@@ -34,7 +34,7 @@ import {
   type WeekNotePart,
 } from '../../shared/debriefForms';
 import { searchKey } from '../../shared/search';
-import type { BankLesson, BroadHolder, Debrief, DebriefDetail, DebriefContributions, DebriefContributionLesson, DebriefContributionPoint, DebriefItem, LessonReview, WeekNoteWeek } from '../../shared/types';
+import type { BankLesson, BroadHolder, Debrief, DebriefDetail, DebriefContributions, DebriefContributionLesson, DebriefContributionPoint, DebriefItem, DebriefTopic, LessonReview, WeekNoteWeek } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
@@ -1182,6 +1182,8 @@ export function debriefDetail(actor: UserRow, id: number): DebriefDetail {
     items: db()
       .all<ItemRow>(`${ITEM_BASE} WHERE i.debrief_id = ? ORDER BY i.sort, i.id`, id)
       .map(toItem),
+    topics: topicsOf(actor, d),
+    canAddTopic: mayRaiseTopic(actor, d),
     tasks: visibleTasks(actor, 't.debrief_id = ?', id).sort((a, b) => Number(isOpenStatus(b.status)) - Number(isOpenStatus(a.status))),
   };
 }
@@ -1347,4 +1349,110 @@ export function reviewDebriefContributions(actor: UserRow, id: number, raw: z.in
     logActivity({ userId: actor.id, action: 'debrief_contribution_review', text: `${actor.display_name} ${p.decision === 'accepted' ? 'שילב' : 'דחה'} ${pending.length} נקודות בתחקיר "${d.title}"` });
   });
   changed('debriefs');
+}
+
+// ---------------- points for discussion (נקודות לדיון), as the weekly's topics ----------------
+
+interface TopicRow {
+  id: number;
+  debrief_id: number;
+  title: string;
+  details: string;
+  done: number;
+  outcome: string;
+  task_id: number | null;
+  task_title: string | null;
+  created_by: number | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+const TOPIC_BASE = `SELECT p.*, t.title AS task_title, u.display_name AS created_by_name FROM debrief_topics p
+ LEFT JOIN tasks t ON t.id = p.task_id LEFT JOIN users u ON u.id = p.created_by`;
+
+/** a point is whoever runs the debrief's, and while it is a draft its writer's too; summed up, it is closed to the rest */
+const mayKeepTopic = (actor: UserRow, d: DebriefRow, t: Pick<TopicRow, 'created_by'>) => canEditDebrief(actor, d) || (d.status === 'draft' && t.created_by === actor.id);
+
+/** raising a point: anyone on the staff while the debrief is a draft; once summed up, whoever runs it */
+const mayRaiseTopic = (actor: UserRow, d: DebriefRow) => !!actor.active && (d.status === 'draft' || canEditDebrief(actor, d));
+
+function topicsOf(actor: UserRow, d: DebriefRow): DebriefTopic[] {
+  return db()
+    .all<TopicRow>(`${TOPIC_BASE} WHERE p.debrief_id = ? ORDER BY p.created_at, p.id`, d.id)
+    .map((t) => ({
+      id: t.id,
+      debriefId: t.debrief_id,
+      title: t.title,
+      details: t.details,
+      done: !!t.done,
+      outcome: t.outcome,
+      taskId: t.task_id,
+      taskTitle: t.task_title,
+      createdBy: t.created_by,
+      createdByName: t.created_by_name,
+      createdAt: t.created_at,
+      canEdit: mayKeepTopic(actor, d, t),
+      canSettle: mayKeepTopic(actor, d, t),
+    }));
+}
+
+export const topicSchema = z.object({
+  title: z.string().trim().min(1, 'כתבו על מה רוצים לדון').max(300),
+  details: z.string().trim().max(4000).optional().default(''),
+});
+
+export function addTopic(actor: UserRow, debriefId: number, raw: z.input<typeof topicSchema>): number {
+  const d = debriefRow(debriefId);
+  if (!mayRaiseTopic(actor, d)) throw forbidden('התחקיר כבר סוכם - נקודה לדיון מוסיף מי שמעביר את התחקיר');
+  const p = topicSchema.parse(raw);
+  const now = nowIso();
+  const id = db().run('INSERT INTO debrief_topics(debrief_id, title, details, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)', d.id, p.title, p.details, actor.id, now, now).id;
+  changed('debriefs');
+  return id;
+}
+
+export const topicPatchSchema = z
+  .object({
+    title: z.string().trim().min(1, 'כתבו על מה רוצים לדון').max(300),
+    details: z.string().trim().max(4000),
+    done: z.boolean(),
+    outcome: z.string().trim().max(4000),
+    taskId: z.number().int().positive().nullable(),
+  })
+  .partial();
+
+function topicRow(id: number): TopicRow {
+  const t = db().get<TopicRow>(`${TOPIC_BASE} WHERE p.id = ?`, id);
+  if (!t) throw notFound('הנקודה לא נמצאה');
+  return t;
+}
+
+/** changes a point (its wording, discussed, what was decided, its task); returns its debrief */
+export function updateTopic(actor: UserRow, id: number, raw: z.input<typeof topicPatchSchema>): number {
+  const cur = topicRow(id);
+  const d = debriefRow(cur.debrief_id);
+  if (!mayKeepTopic(actor, d, cur)) throw forbidden('את הנקודה משנים מי שהעלה אותה ומי שמעביר את התחקיר');
+  const p = topicPatchSchema.parse(raw);
+  if (p.taskId && !db().get('SELECT 1 FROM tasks WHERE id = ?', p.taskId)) throw badRequest('המשימה לא נמצאה');
+  db().run(
+    'UPDATE debrief_topics SET title = ?, details = ?, done = ?, outcome = ?, task_id = ?, updated_at = ? WHERE id = ?',
+    p.title ?? cur.title,
+    p.details ?? cur.details,
+    p.done === undefined ? cur.done : p.done ? 1 : 0,
+    p.outcome ?? cur.outcome,
+    p.taskId !== undefined ? p.taskId : cur.task_id,
+    nowIso(),
+    id,
+  );
+  changed('debriefs');
+  return d.id;
+}
+
+/** removes a point; returns its debrief */
+export function deleteTopic(actor: UserRow, id: number): number {
+  const cur = topicRow(id);
+  const d = debriefRow(cur.debrief_id);
+  if (!mayKeepTopic(actor, d, cur)) throw forbidden('את הנקודה מוחקים מי שהעלה אותה ומי שמעביר את התחקיר');
+  db().run('DELETE FROM debrief_topics WHERE id = ?', id);
+  changed('debriefs');
+  return d.id;
 }

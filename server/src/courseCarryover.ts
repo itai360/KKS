@@ -23,7 +23,7 @@ export function courseOrigin(table: string, id: number): string | null {
 }
 
 // Only operational work and its context; foreign cadet IDs must never refer to another cohort.
-const TABLES = ['settings', 'meta', 'course_entity_tokens', 'weeks', 'tracks', 'tasks', 'task_participants', 'task_dependencies', 'task_updates', 'attachments', 'events', 'event_guests', 'debriefs', 'debrief_items', 'debrief_submissions', 'debrief_submission_points', 'discussions', 'discussion_participants', 'discussion_guests', 'discussion_points', 'discussion_actions', 'weekly_items', 'absences', 'entry_requests', 'recurring_rules', 'recurring_instances'];
+const TABLES = ['settings', 'meta', 'course_entity_tokens', 'weeks', 'tracks', 'tasks', 'task_participants', 'task_dependencies', 'task_updates', 'attachments', 'events', 'event_guests', 'debriefs', 'debrief_items', 'debrief_topics', 'debrief_submissions', 'debrief_submission_points', 'discussions', 'discussion_participants', 'discussion_guests', 'discussion_points', 'discussion_actions', 'weekly_items', 'absences', 'entry_requests', 'recurring_rules', 'recurring_instances'];
 /** Capture before a course is cleared; no disk copy or credentials are needed. */
 export function captureDatedCourse(from: Db): Db {
   const copy = new Db(':memory:');
@@ -187,6 +187,7 @@ export function carryDatedCourse(from: Db, to: Db, end: string): number {
     child('discussion_guests', 'discussions', 'discussion_id');
     child('discussion_actions', 'discussions', 'discussion_id', r => ({ task_id: mapped('tasks', r.task_id) }), r => r.task_id ? taskDue(r.task_id) : after(r.due_on));
     child('debrief_items', 'debriefs', 'debrief_id', r => ({ task_id: mapped('tasks', r.task_id), recurring_rule_id: null, track_id: named('tracks', r.track_id), owners: noCadets(r.owners) }), r => r.horizon === 'next' || (r.task_id ? taskDue(r.task_id) : after(r.due_date)));
+    child('debrief_topics', 'debriefs', 'debrief_id', r => ({ task_id: mapped('tasks', r.task_id) }));
     child('debrief_submissions', 'debriefs', 'debrief_id');
     child('debrief_submission_points', 'debrief_submissions', 'submission_id', r => {
       if (!r.lesson) return {};
