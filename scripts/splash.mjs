@@ -2,6 +2,7 @@
 // same קק״ס in the same place, its ס still - so as the app's page takes over, only the ס starts turning.
 // With the default status bar the page begins under it, so each image draws the word as far down.
 // Needs Playwright with its Chromium: NODE_PATH=<where playwright is> node scripts/splash.mjs
+// Or set CHROMIUM_EXECUTABLE_PATH to an installed Chromium executable.
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -12,7 +13,10 @@ const { chromium } = require('playwright');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const html = readFileSync(`${root}client/index.html`, 'utf8');
 const style = /<style>([\s\S]*?)<\/style>/.exec(html)[1];
-const boot = /<div id="boot"[\s\S]*?<\/svg>\s*<\/div>/.exec(html)[0];
+// setContent has no site origin: include the beret bytes so every launch image contains it.
+const boot = /<div id="boot"[\s\S]*?<\/svg>\s*<\/div>/.exec(html)[0].replace('href="/brand/green-beret.webp"', () =>
+  `href="data:image/webp;base64,${readFileSync(`${root}client/public/brand/green-beret.webp`).toString('base64')}"`
+);
 
 // [the image's name, the screen in points, its scale, the status bar's height in points]
 const SCREENS = [
@@ -29,7 +33,7 @@ const SCREENS = [
   ['750x1334', 375, 667, 2, 20],
 ];
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
 for (const [name, w, h, scale, bar] of SCREENS) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale, colorScheme: 'light' });
   await page.setContent(
