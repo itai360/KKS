@@ -1232,7 +1232,8 @@ export function apiRouter(): Router {
     const limit = Math.min(300, Number(req.query.limit) || 80);
     const rows = listActivity('1=1', [], isCommander(u) ? limit : 500);
     if (isCommander(u)) return res.json(rows);
-    const visible = new Set<number>(visibleTasks(u).map((t: Task) => t.id));
+    // command and control: the staff see the log of their own tasks (owner or participant), not the course's
+    const visible = new Set<number>(visibleTasks(u).filter((t: Task) => t.ownerId === u.id || t.participantIds.includes(u.id)).map((t: Task) => t.id));
     res.json(rows.filter((a) => a.taskId && visible.has(a.taskId)).slice(0, limit));
   });
 

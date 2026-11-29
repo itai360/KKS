@@ -37,6 +37,15 @@ const byDeadline = (a: Task, b: Task) => ms(a.deadline) - ms(b.deadline);
 const byPriorityThenDeadline = (a: Task, b: Task) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || byDeadline(a, b);
 /** the task is the person's: theirs, or one they take part in - a commander attached to oversee it excepted */
 const involves = (t: Task, uid: number) => t.ownerId === uid || (t.participantIds.includes(uid) && !t.overseerIds.includes(uid));
+/**
+ * Command and control (פיקוד ובקרה): the commander sees the whole course; anyone else, their own picture alone -
+ * the tasks that are theirs (owner or participant), and themselves among the staff.
+ */
+function picture(actor: UserRow): { tasks: Task[]; staff: UserRow[] } {
+  if (isCommander(actor)) return { tasks: visibleTasks(actor), staff: staffRows() };
+  return { tasks: visibleTasks(actor).filter((t) => involves(t, actor.id)), staff: staffRows().filter((u) => u.id === actor.id) };
+}
+
 /** a commander attached to someone else's task: it is in his oversight (בבקרה), not among his tasks */
 const oversees = (t: Task, uid: number) => t.ownerId !== uid && t.overseerIds.includes(uid);
 
@@ -362,7 +371,8 @@ export function staffPage(actor: UserRow, userId: number): StaffPageData {
 
 export function briefing(actor: UserRow): BriefingData {
   const c = ctx();
-  const open = visibleTasks(actor).filter((t) => isOpenStatus(t.status));
+  const mine = picture(actor);
+  const open = mine.tasks.filter((t) => isOpenStatus(t.status));
   const tomorrowEnd = dayRange(addDays(c.today, 1), c.zone)[1].getTime();
   const critical = open
     .filter((t) => (t.priority === 'critical' || t.priority === 'high') && ms(t.deadline) < tomorrowEnd)
@@ -370,7 +380,7 @@ export function briefing(actor: UserRow): BriefingData {
   const dueToday = open.filter((t) => !t.overdue && ms(t.deadline) < c.dayEnd).sort(byDeadline);
   const overdue = open.filter((t) => t.overdue).sort(byDeadline);
   const blocked = open.filter((t) => t.status === 'waiting' || t.needsCommander).sort(byDeadline);
-  const byOwner = staffRows()
+  const byOwner = mine.staff
     .map((u) => ({
       userId: u.id,
       name: u.display_name,
@@ -388,7 +398,8 @@ export function weeklyReport(actor: UserRow, weekStartKey?: string): WeeklyRepor
   const to = addDays(from, 6);
   const start = zonedToUtc(from, '00:00', c.zone).getTime();
   const end = zonedToUtc(addDays(to, 1), '00:00', c.zone).getTime();
-  const tasks = visibleTasks(actor).filter((t) => !t.recurringRuleId);
+  const mine = picture(actor);
+  const tasks = mine.tasks.filter((t) => !t.recurringRuleId);
   const inRange = (iso: string | null) => !!iso && ms(iso) >= start && ms(iso) < end;
   const due = tasks.filter((t) => inRange(t.deadline) && t.status !== 'cancelled');
   const ids = new Set(tasks.map((t) => t.id));
@@ -408,9 +419,9 @@ export function weeklyReport(actor: UserRow, weekStartKey?: string): WeeklyRepor
     domains.set(d, e);
   }
   const completed = tasks.filter((t) => t.status === 'done' && inRange(t.completedAt));
-  const staff = staffRows().map((u) => {
-    const mine = completed.filter((t) => t.ownerId === u.id);
-    return { userId: u.id, name: u.display_name, done: mine.length, late: mine.filter((t) => ms(t.completedAt!) > ms(t.deadline)).length };
+  const staff = mine.staff.map((u) => {
+    const theirs = completed.filter((t) => t.ownerId === u.id);
+    return { userId: u.id, name: u.display_name, done: theirs.length, late: theirs.filter((t) => ms(t.completedAt!) > ms(t.deadline)).length };
   });
   return {
     from,
@@ -430,7 +441,8 @@ export function weeklyReport(actor: UserRow, weekStartKey?: string): WeeklyRepor
 
 export function lookAhead(actor: UserRow): LookAheadData {
   const c = ctx();
-  const open = visibleTasks(actor).filter((t) => isOpenStatus(t.status) && !t.recurringRuleId);
+  const mine = picture(actor);
+  const open = mine.tasks.filter((t) => isOpenStatus(t.status) && !t.recurringRuleId);
   const days: LookAheadData['days'] = [];
   for (let i = 0; i < 14; i++) {
     const key = addDays(c.today, i);
@@ -455,7 +467,7 @@ export function lookAhead(actor: UserRow): LookAheadData {
     };
   });
   const horizon = dayRange(addDays(c.today, 13), c.zone)[1].getTime();
-  const staffLoad = staffRows()
+  const staffLoad = mine.staff
     .map((u) => ({ userId: u.id, name: u.display_name, total: open.filter((t) => t.ownerId === u.id && ms(t.deadline) < horizon).length }))
     .sort((a, b) => b.total - a.total);
   return { days, weeks, staffLoad };

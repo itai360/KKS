@@ -116,6 +116,8 @@ export function WeeklyReportPage() {
   const [params, setParams] = useSearchParams();
   const from = params.get('from') ?? addDays(startOfWeek(todayKey()), -7);
   const { data, error, loading } = useApi<WeeklyReport>(`/api/reports/weekly?from=${from}`, ['tasks', 'cadets', 'users', 'settings']);
+  // the staff: their own week (server: reports.ts, picture)
+  const { isCommander } = useSession();
   const isLast = from === addDays(startOfWeek(todayKey()), -7);
   const isCurrent = from === startOfWeek(todayKey());
   // a week back or on: the arrows, a swipe on a phone (the one after is fetched ahead)
@@ -133,7 +135,8 @@ export function WeeklyReportPage() {
         // the week's dates are between the arrows on the screen; on paper, here
         sub={
           <>
-            <span className="print-only">{range(from)} · </span>ללא משימות שגרה חוזרות
+            <span className="print-only">{range(from)} · </span>
+            {isCommander ? '' : 'המשימות שלך · '}ללא משימות שגרה חוזרות
           </>
         }
         actions={
@@ -204,6 +207,7 @@ export function WeeklyReportPage() {
                   ))}
                 </div>
               </div>
+              {isCommander && (
               <div className="card">
                 <div className="card-head">
                   <h3>ביצוע לפי איש סגל</h3>
@@ -235,6 +239,7 @@ export function WeeklyReportPage() {
                   </div>
                 )}
               </div>
+              )}
             </div>
           </div>
           {data.discipline && <WeeklyDiscipline d={data.discipline} from={data.from} to={data.to} />}
@@ -257,12 +262,13 @@ function Num({ n, label, alert }: { n: number; label: string; alert?: boolean })
 
 export function LookAheadPage() {
   const { data, error, loading } = useApi<LookAheadData>('/api/reports/lookahead', ['tasks', 'weeks', 'users', 'settings']);
-  const { staff } = useSession();
+  // the staff: their own load ahead (server: reports.ts, picture)
+  const { staff, isCommander } = useSession();
   const navigate = useNavigate();
   const max = Math.max(1, ...(data?.days.map((d) => d.total) ?? [1]));
   return (
     <div className="page">
-      <PageHead title="מבט קדימה" sub="14 הימים הקרובים - לזהות עומס מראש, לא רק לטפל בבעיות כשהן מגיעות." />
+      <PageHead title="מבט קדימה" sub={isCommander ? '14 הימים הקרובים - לזהות עומס מראש, לא רק לטפל בבעיות כשהן מגיעות.' : 'המשימות שלך ב-14 הימים הקרובים - לזהות עומס מראש.'} />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={3} />
@@ -324,6 +330,7 @@ export function LookAheadPage() {
             </div>
             {data.days.every((d) => !d.total) && <p className="small muted" style={{ textAlign: 'center', margin: 0 }}>אין משימות פתוחות ב-14 הימים הקרובים.</p>}
           </div>
+          {isCommander && (
           <div className="card">
             <div className="card-head">
               <h3>עומס לפי איש סגל - 14 ימים</h3>
@@ -348,6 +355,7 @@ export function LookAheadPage() {
               {!data.staffLoad.length && <p className="small muted">{staff.length ? 'לאף איש סגל אין משימות פתוחות ב-14 הימים הקרובים.' : 'עדיין לא הוגדרו אנשי סגל.'}</p>}
             </div>
           </div>
+          )}
         </div>
       ) : null}
     </div>
@@ -439,6 +447,8 @@ function DoneToday({ n }: { n: number }) {
 
 export function ActivityPage() {
   const { data, error, loading } = useApi<ActivityEntry[]>('/api/activity?limit=200', ['tasks', 'weeks', 'events']);
+  // the staff: the log of their own tasks (server: api.ts, /activity)
+  const { isCommander } = useSession();
   const groups = new Map<string, ActivityEntry[]>();
   for (const a of data ?? []) {
     const k = fmtLongDate(dateKeyOf(a.createdAt));
@@ -446,7 +456,7 @@ export function ActivityPage() {
   }
   return (
     <div className="page narrow">
-      <PageHead title="יומן פעילות" sub="כל שינוי נשמר: מי, מה ומתי." />
+      <PageHead title="יומן פעילות" sub={isCommander ? 'כל שינוי נשמר: מי, מה ומתי.' : 'השינויים במשימות שלך: מי, מה ומתי.'} />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={4} />

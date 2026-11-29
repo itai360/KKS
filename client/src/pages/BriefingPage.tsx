@@ -18,7 +18,8 @@ import { useApi, useTick } from '../lib/useApi';
 
 export function BriefingPage() {
   const { data, error, loading } = useApi<BriefingData>('/api/briefing', ['tasks', 'events', 'cadets', 'users', 'weeks', 'settings']);
-  const { settings } = useSession();
+  // the staff: their own briefing (server: reports.ts, picture)
+  const { settings, isCommander } = useSession();
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   useTick(30_000);
@@ -37,7 +38,7 @@ export function BriefingPage() {
       <div className="brief-head">
         <div>
           <div className="label-caps">
-            {settings.courseName} · תדריך בוקר
+            {settings.courseName} · {isCommander ? 'תדריך בוקר' : 'התדריך שלך'}
           </div>
           <div className="brief-title" data-bar-title="תדריך בוקר">
             {data ? fmtLongDate(data.date) : 'תדריך בוקר'}
@@ -103,20 +104,23 @@ export function BriefingPage() {
                 ))}
               </div>
             )}
-            <div className="card">
-              <div className="card-head">
-                <h3>אחראים</h3>
-              </div>
-              {data.byOwner.length === 0 && <div className="card-body muted small">אין פריטים פתוחים לאף איש סגל.</div>}
-              {data.byOwner.map((o) => (
-                <div key={o.userId} className="health">
-                  <span className="strong grow">{o.name}</span>
-                  {o.dueToday > 0 && <span className="small">{o.dueToday} היום</span>}
-                  {o.overdue > 0 && <span className="small" style={{ color: 'var(--red-ink)' }}>{o.overdue} באיחור</span>}
-                  {o.blocked > 0 && <span className="small" style={{ color: 'var(--purple)' }}>{o.blocked} חסמים</span>}
+            {/* the staff by person: the commander's - anyone else sees only their own, above */}
+            {isCommander && (
+              <div className="card">
+                <div className="card-head">
+                  <h3>אחראים</h3>
                 </div>
-              ))}
-            </div>
+                {data.byOwner.length === 0 && <div className="card-body muted small">אין פריטים פתוחים לאף איש סגל.</div>}
+                {data.byOwner.map((o) => (
+                  <div key={o.userId} className="health">
+                    <span className="strong grow">{o.name}</span>
+                    {o.dueToday > 0 && <span className="small">{o.dueToday} היום</span>}
+                    {o.overdue > 0 && <span className="small" style={{ color: 'var(--red-ink)' }}>{o.overdue} באיחור</span>}
+                    {o.blocked > 0 && <span className="small" style={{ color: 'var(--purple)' }}>{o.blocked} חסמים</span>}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       ) : null}
