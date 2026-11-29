@@ -2,7 +2,7 @@
 // rewritten by the commander, approved by the commander above - and what changed since.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { PlanDocument, PlanEvent, PlansOverview, ThreeWeekPlan } from '../../shared/types';
+import type { PlanDocument, PlanEvent, PlansOverview, ThreeWeekPlan, TrackPlanDocument } from '../../shared/types';
 import { classify, joinHe, readEvents } from '../src/plans';
 import { calendarReadsSettled, forgetCalendarCopies, setCalendarFetcher, setCalendarWaits } from '../src/calendar';
 import { db } from '../src/db';
@@ -142,6 +142,65 @@ describe('plan approval', () => {
     // back to ready: the approval no longer stands
     const back = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { status: 'ready' })).body as PlanDocument;
     expect(back).toMatchObject({ status: 'ready', approval: null, changes: [] });
+  });
+});
+
+describe("a training track's plan", () => {
+  const trackDoc = async (id: number) => (await c.cmd.get(`/api/plans/tracks/${id}`)).body as TrackPlanDocument;
+
+  it('drafts the track from its activities in the schedule, its goals and tasks - rewritten, approved, and what changed since', async () => {
+    const trackId = (await c.cmd.post('/api/tracks', { name: 'מופע עצים', leadId: c.ids.s2, goals: 'לתרגל פיקוד בשטח\nלבנות צוות' })).body.id as number;
+    await event('מופע עצים - פתיחה', '2026-10-12', '08:00', '18:00', c.ids.s2);
+    await event('מופע עצים - תרגיל לילה', '2026-10-13', '20:00', '02:00', c.ids.s2);
+    await newTask(c.cmd, { title: 'הכנת שטח למופע', ownerIds: [c.ids.s2], trackId, deadline: at('2026-10-10') });
+
+    let d = await trackDoc(trackId);
+    expect(d.track).toMatchObject({ name: 'מופע עצים', leadName: 'מפק"צ 2' });
+    expect(d.events.map((e) => e.title)).toEqual(['מופע עצים - פתיחה', 'מופע עצים - תרגיל לילה']);
+    expect(d.sections.goals.items.slice(0, 2)).toEqual(['לתרגל פיקוד בשטח', 'לבנות צוות']);
+    expect(d.sections.requests.items[0]).toBe('אישור תוכנית הציר: מופע עצים');
+    expect(d.sections.achievements.items.some((a) => a.includes('0/1'))).toBe(true);
+    expect(d.bluf.text).toContain('ציר מופע עצים - באחריות מפק"צ 2');
+    expect(d.byWeek.map((w) => w.total)).toEqual([1]);
+    expect(d).toMatchObject({ status: 'draft', approval: null, changes: [] });
+
+    // the commander's wording, and back to the draft
+    d = (await c.cmd.patch(`/api/plans/tracks/${trackId}`, { goals: ['מטרה שלי'], bluf: 'שורה תחתונה שלי' })).body as TrackPlanDocument;
+    expect(d.sections.goals).toMatchObject({ items: ['מטרה שלי'], edited: true });
+    expect(d.bluf).toMatchObject({ text: 'שורה תחתונה שלי', edited: true });
+    d = (await c.cmd.patch(`/api/plans/tracks/${trackId}`, { bluf: null })).body as TrackPlanDocument;
+    expect(d.bluf.edited).toBe(false);
+
+    // prepared by the staff, approved by the commander alone
+    expect((await c.s1.patch(`/api/plans/tracks/${trackId}`, { status: 'ready' })).body.status).toBe('ready');
+    expect((await c.s1.post(`/api/plans/tracks/${trackId}/approve`, { by: 'מח"ט', on: '2026-10-01' })).status).toBe(403);
+    expect((await c.cmd.post(`/api/plans/tracks/${trackId}/approve`, { by: 'מח"ט', on: '2026-10-09' })).status).toBe(400); // not yet
+    const ok = await c.cmd.post(`/api/plans/tracks/${trackId}/approve`, { by: 'אל"ם ישראלי, מפקד בה"ד', on: '2026-10-01', notes: 'בטיחות בלילה' });
+    expect(ok.body).toMatchObject({ status: 'approved', approval: { by: 'אל"ם ישראלי, מפקד בה"ד', on: '2026-10-01', notes: 'בטיחות בלילה' }, changes: [] });
+    // the staff do not take an approval back
+    expect((await c.s1.patch(`/api/plans/tracks/${trackId}`, { status: 'draft' })).status).toBe(403);
+
+    // an activity moved after the approval
+    expect((await c.cmd.patch(`/api/events/${eventIds['מופע עצים - פתיחה']}`, { date: '2026-10-14' })).status).toBe(200);
+    d = await trackDoc(trackId);
+    expect(d.changes).toEqual(['הוזז: מופע עצים - פתיחה - משני 12.10 08:00 לרביעי 14.10 08:00']);
+    const list = (await c.cmd.get('/api/plans')).body as PlansOverview;
+    expect(list.tracks.find((t) => t.track.id === trackId)).toMatchObject({ status: 'approved', changed: true, events: 2, approval: { by: 'אל"ם ישראלי, מפקד בה"ד' } });
+    expect(list.tracks.find((t) => t.track.name === 'אימון גופני')).toMatchObject({ status: 'draft', changed: false });
+
+    // where the commander does not let the staff prepare plans: not theirs to read
+    await staffMay(c, { plans: false });
+    expect((await c.s1.get(`/api/plans/tracks/${trackId}`)).status).toBe(403);
+    expect((await c.s1.patch(`/api/plans/tracks/${trackId}`, { bluf: 'x' })).status).toBe(403);
+    expect((await c.cmd.get('/api/plans/tracks/999999')).status).toBe(404);
+  });
+
+  it('a track without a lead or activities says so among its risks', async () => {
+    const trackId = (await c.cmd.post('/api/tracks', { name: 'ציר בלי כלום' })).body.id as number;
+    const d = await trackDoc(trackId);
+    expect(d.events).toEqual([]);
+    expect(d.risks.map((r) => r.text)).toEqual(expect.arrayContaining(['לציר אין אחראי', 'אין עדיין פעילויות בלו"ז ששמן כולל "ציר בלי כלום"']));
+    expect(d.sections.requests.items).toContain('מינוי אחראי לציר');
   });
 });
 

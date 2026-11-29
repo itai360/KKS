@@ -1998,6 +1998,51 @@ export interface PlanListItem {
 export interface PlansOverview {
   weeks: PlanListItem[];
   currentWeekId: number | null;
+  /** the training tracks, each with its own plan approval */
+  tracks: TrackPlanListItem[];
+}
+
+export interface TrackPlanListItem {
+  track: Track;
+  status: PlanStatus;
+  approval: { by: string; on: string } | null;
+  changed: boolean;
+  edited: boolean;
+  /** how many of its activities the schedule has */
+  events: number;
+}
+
+/** a lesson the track's plan brings: this course's debriefs, or the previous cycle's in the same track */
+export interface TrackPlanLesson {
+  body: string;
+  /** where it is from: "מהמחזור הקודם", or the debrief's title */
+  from: string;
+  /** what was done with it, where known: a task, done or not */
+  note: string;
+}
+
+/**
+ * A training track's plan approval (אישור תוכנית לציר) - as a week's: the track's activities in the schedule, its
+ * tasks across the weeks, goals, achievements, emphases, risks, the cadets, lessons and what is asked of the
+ * commander above; any part rewritten by the commander, the approval recorded, what changed since said.
+ */
+export interface TrackPlanDocument {
+  track: Track;
+  /** the track's tasks by course week */
+  byWeek: TrackDetail['byWeek'];
+  bluf: { text: string; auto: string; edited: boolean };
+  /** the track's activities in the schedule (by its name), by date */
+  events: PlanEvent[];
+  sections: Record<PlanSectionKey, PlanSection>;
+  risks: PlanRisk[];
+  cadets: PlanDocument['cadets'];
+  lessons: TrackPlanLesson[];
+  status: PlanStatus;
+  approval: { by: string; on: string; notes: string } | null;
+  /** what changed in the track's activities since it was approved */
+  changes: string[];
+  updatedAt: string | null;
+  updatedByName: string | null;
 }
 
 /** one week of the three-week plan: as its own plan document has it */

@@ -6675,6 +6675,16 @@ button.fab-missing {
   margin-bottom: 14px;
 }
 
+/* the weeks' documents or the tracks' */
+.plan-view {
+  margin-bottom: 14px;
+}
+
+/* a track's activity that is over: still in the document, a step back */
+.plan-events tr.is-past td {
+  color: var(--muted);
+}
+
 .plan-card {
   grid-template-rows: auto 1fr auto;
 }

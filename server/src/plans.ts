@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { addDays, diffDays, isDateKey, localDateKey, shortDate, weekdayName } from '../../shared/dates';
 import { goalsFromText } from '../../shared/debriefForms';
-import type { Absence, BankLesson, ExternalEvent, PlanDocument, PlanEvent, PlanEventKind, PlanHorizonWeek, PlanListItem, PlanRisk, PlanSection, PlanSectionKey, PlansOverview, PlanStatus, ScheduleEvent, ThreeWeekPlan, Week } from '../../shared/types';
+import type { Absence, BankLesson, ExternalEvent, PlanDocument, PlanEvent, PlanEventKind, PlanHorizonWeek, PlanListItem, PlanRisk, PlanSection, PlanSectionKey, PlansOverview, PlanStatus, ScheduleEvent, ThreeWeekPlan, Track, TrackPlanDocument, TrackPlanLesson, TrackPlanListItem, Week } from '../../shared/types';
 import type { UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, tz } from './core';
 import { db } from './db';
@@ -19,6 +19,8 @@ import { lessonBank } from './debriefs';
 import { changed } from './journal';
 import { listEvents } from './schedule';
 import { getCourseWeek, listCourseWeeks } from './weeks';
+import { getTrack, listTracks, trackDetail, trackWithPrevious } from './tracks';
+import { searchKey } from '../../shared/search';
 import { isCommander } from './taskRepo';
 
 const SECTIONS: PlanSectionKey[] = ['goals', 'achievements', 'emphases', 'requests'];
@@ -578,7 +580,7 @@ export async function plansOverview(): Promise<PlansOverview> {
       edited: !!row && (row.bluf !== null || SECTIONS.some((k) => row[k] !== null)),
     });
   }
-  return { weeks: out, currentWeekId: current?.id ?? null };
+  return { weeks: out, currentWeekId: current?.id ?? null, tracks: await trackPlansOverview() };
 }
 
 // ---------------- the commander's wording and the approval ----------------
@@ -645,6 +647,244 @@ export async function approvePlan(actor: UserRow, weekId: number, raw: unknown):
       nowIso(),
       actor.id,
       weekId,
+    );
+  });
+  changed('plans');
+}
+
+// ---------------- a training track's plan (אישור תוכנית לציר) ----------------
+// As a week's document, for a track that runs through the course (מופע עצים, אימון גופני...): its activities are
+// the schedule's that carry its name, its preparation is its tasks across the weeks, its lessons are its own
+// debriefs' and the previous cycle's in the same track. The commander rewrites any part and records the approval;
+// when its activities change after that, the document says what changed.
+
+interface TrackDocRow extends Omit<DocRow, 'week_id'> {
+  track_id: number;
+}
+
+const trackDocRow = (trackId: number) =>
+  db().get<TrackDocRow>('SELECT d.*, u.display_name AS updated_by_name FROM track_plan_docs d LEFT JOIN users u ON u.id = d.updated_by WHERE d.track_id = ?', trackId);
+
+/** the days the course runs: its dates, else its weeks, else four months around today */
+function courseSpan(): { from: string; to: string } {
+  const s = getSettings();
+  const weeks = listCourseWeeks();
+  const now = today();
+  const from = (isDateKey(s.startDate) ? s.startDate : weeks[0]?.startDate) ?? addDays(now, -60);
+  const to = (isDateKey(s.endDate) ? s.endDate : weeks[weeks.length - 1]?.endDate) ?? addDays(now, 120);
+  return from <= to ? { from, to } : { from: to, to: from };
+}
+
+/** a track's activities: those of the schedule that carry its name */
+const ofTrack = (events: PlanEvent[], name: string) => {
+  const key = searchKey(name);
+  return key ? events.filter((e) => searchKey(e.title).includes(key)) : [];
+};
+
+interface TrackFacts {
+  track: Track;
+  events: PlanEvent[];
+  lessons: TrackPlanLesson[];
+  cadets: PlanDocument['cadets'];
+  risks: PlanRisk[];
+  now: string;
+}
+
+function draftTrackGoals(f: TrackFacts): string[] {
+  const out = goalsFromText(f.track.goals)
+    .map((g) => g.goal)
+    .slice(0, 4);
+  if (!out.length) out.push(`להקנות ולתרגל את ${f.track.name} לאורך הקורס`);
+  const exam = ofKind(f.events, 'exam');
+  const effort = ofKind(f.events, 'field', 'navigation', 'range', 'physical');
+  if (effort.length) out.push(`לבנות את יכולת הצוערים בהדרגה, מהבסיס ועד ${titles(effort.slice(-1))}`);
+  if (exam.length) out.push(`לבחון את רמת השליטה ולזהות מוקדם את מי שצריך חיזוק - ${titles(exam)}`);
+  return unique(out).slice(0, 6);
+}
+
+function draftTrackAchievements(f: TrackFacts): string[] {
+  const out: string[] = [];
+  for (const e of ofKind(f.events, 'exam').slice(0, 2)) out.push(`כל הצוערים נבחנו ב${e.title}; למי שלא עמד ביעד - תוכנית חיזוק ומועד נוסף`);
+  for (const e of ofKind(f.events, 'field', 'navigation', 'range').slice(0, 2)) out.push(`${e.title} בוצע במלואו לפי התוכנית, ללא אירועי בטיחות, עם תחקיר ולקחים`);
+  if (f.track.totalTasks) out.push(`כל משימות ההכנה של הציר הושלמו במועדן (${f.track.doneTasks}/${f.track.totalTasks} כרגע)`);
+  const prev = f.lessons.filter((l) => l.from === 'מהמחזור הקודם').length;
+  if (prev) out.push(`${prev === 1 ? 'הלקח מהמחזור הקודם בציר קיבל החלטה ויושם' : `${prev} הלקחים מהמחזור הקודם בציר קיבלו החלטה ויושמו`}`);
+  out.push('תחקיר ציר מסוכם, עם לקחים, אחראים ומועדים');
+  return unique(out).slice(0, 7);
+}
+
+function draftTrackEmphases(f: TrackFacts): string[] {
+  const out: string[] = [];
+  const effort = ofKind(f.events, 'field', 'range', 'navigation', 'physical');
+  if (effort.length) out.push(`בטיחות: תדריך ואישורים לפני כל פעילות בציר; רפואה ופינוי זמינים לאורך הפעילות`);
+  const night = f.events.filter((e) => e.night);
+  if (night.length) out.push(`פעילות לילה (${titles(night)}): עייפות, תאורה ונהיגה אחרי לילה ער`);
+  const months = new Set(f.events.map((e) => Number(e.date.slice(5, 7))));
+  if ([...months].some((m) => m >= 5 && m <= 9) && effort.length) out.push('עונת חום: שתייה מבוקרת, צל והפסקות, והעברת מאמצים לשעות הקרירות לפי הצורך');
+  if ([...months].some((m) => m >= 11 || m <= 2) && effort.length) out.push('חורף: ביגוד חם וציוד גשם, וחלופה מוכנה לכל פעילות בשטח');
+  for (const l of f.lessons.filter((x) => x.from === 'מהמחזור הקודם').slice(0, 3)) out.push(`לקח מהמחזור הקודם: ${l.body}`);
+  const next = f.events.find((e) => e.endDate >= f.now);
+  if (next) out.push(`הפעילות הקרובה בציר: ${next.title} (${shortDate(next.date)}) - להשלים את ההכנות לפניה`);
+  return unique(out).slice(0, 8);
+}
+
+function draftTrackRequests(f: TrackFacts): string[] {
+  const out: string[] = [`אישור תוכנית הציר: ${f.track.name}`];
+  const approve = ofKind(f.events, 'field', 'range', 'navigation');
+  if (approve.length) out.push(`אישור תוכניות האימון: ${titles(approve, 3)}`);
+  const ceremony = f.events.find((e) => e.kind === 'ceremony' && e.date >= f.now);
+  if (ceremony) out.push(`הזמנה ל${ceremony.title} (${whenLabel(ceremony)}) - נשמח לנוכחותך`);
+  if (!f.track.leadId) out.push('מינוי אחראי לציר');
+  return unique(out).slice(0, 6);
+}
+
+function trackRisks(track: Track, events: PlanEvent[], lessons: TrackPlanLesson[], now: string): PlanRisk[] {
+  const out: PlanRisk[] = [];
+  const ahead = events.filter((e) => e.endDate >= now);
+  if (!track.leadId) out.push({ level: 'high', text: 'לציר אין אחראי', answer: 'למנות אחראי לציר' });
+  if (!events.length) out.push({ level: 'medium', text: `אין עדיין פעילויות בלו"ז ששמן כולל "${track.name}"`, answer: 'להשלים את פעילויות הציר בלו"ז לפני הצגת התוכנית' });
+  for (const e of ahead) {
+    if (e.prep && e.prep.total && e.prep.done < e.prep.total) {
+      out.push({ level: e.prep.done / e.prep.total < 0.5 ? 'high' : 'medium', text: `מוכנות ${e.title}: ${e.prep.done}/${e.prep.total} משימות הכנה`, answer: `לסגור את משימות ההכנה עד ${shortDate(addDays(e.date, -1))}` });
+    }
+    if (e.source === 'course' && !e.ownerName) out.push({ level: 'medium', text: `ל${e.title} (${shortDate(e.date)}) אין אחראי`, answer: 'למנות אחראי ולעדכן בלו"ז' });
+  }
+  if (track.leadName) {
+    const absences = ahead.length ? listAbsences({ from: ahead[0].date, to: ahead[ahead.length - 1].endDate }) : [];
+    for (const a of absences.filter((x) => x.userId === track.leadId)) {
+      const during = ahead.filter((e) => e.date <= a.endDate && e.endDate >= a.startDate);
+      if (during.length) out.push({ level: 'high', text: `${track.leadName}, אחראי הציר, בהיעדרות בזמן ${titles(during)}`, answer: 'להעביר את האחריות או להזיז את המועד' });
+    }
+  }
+  if (track.overdueTasks) out.push({ level: track.overdueTasks >= 3 ? 'high' : 'medium', text: `${count(track.overdueTasks, 'משימה אחת', 'משימות')} של הציר באיחור`, answer: 'לסגור או לדחות בהחלטה מפורשת' });
+  const open = lessons.filter((l) => l.note === 'ממתין לביצוע').length;
+  if (open) out.push({ level: 'medium', text: `${count(open, 'לקח אחד', 'לקחים')} של הציר עוד לא בוצעו`, answer: 'לסגור את המשימות שנפתחו מהלקחים' });
+  return out.slice(0, 8);
+}
+
+/** what the track's plan brings of its lessons: the previous cycle's first, then this course's debriefs' */
+async function trackLessons(actor: UserRow, trackId: number): Promise<TrackPlanLesson[]> {
+  const detail = await trackWithPrevious(actor, trackId);
+  const prev = (detail.previous?.lessons ?? []).map((l): TrackPlanLesson => ({ body: l.body, from: 'מהמחזור הקודם', note: '' }));
+  const here = detail.lessons.map((l): TrackPlanLesson => ({
+    body: l.body,
+    from: l.debriefTitle,
+    note: l.horizon === 'next' ? 'למחזור הבא' : l.taskStatus === 'done' ? 'בוצע' : l.taskId ? 'ממתין לביצוע' : '',
+  }));
+  return [...prev, ...here].slice(0, 30);
+}
+
+/** the track's document */
+export async function trackPlanDocument(actor: UserRow, trackId: number): Promise<TrackPlanDocument> {
+  const track = getTrack(trackId);
+  const span = courseSpan();
+  const events = ofTrack(await eventsBetween(span.from, span.to), track.name);
+  const lessons = await trackLessons(actor, trackId);
+  const now = today();
+  const cadets = cadetFacts();
+  const risks = trackRisks(track, events, lessons, now);
+  const facts: TrackFacts = { track, events, lessons, cadets, risks, now };
+  const row = trackDocRow(trackId);
+  const auto: Record<PlanSectionKey, string[]> = { goals: draftTrackGoals(facts), achievements: draftTrackAchievements(facts), emphases: draftTrackEmphases(facts), requests: draftTrackRequests(facts) };
+  const sections = Object.fromEntries(
+    SECTIONS.map((k): [PlanSectionKey, PlanSection] => {
+      const mine = parseList(row?.[k] ?? null);
+      return [k, { items: mine ?? auto[k], auto: auto[k], edited: mine !== null }];
+    }),
+  ) as Record<PlanSectionKey, PlanSection>;
+  const next = events.find((e) => e.endDate >= now);
+  const highs = risks.filter((r) => r.level === 'high').length;
+  const autoBluf = [
+    `ציר ${track.name}${track.leadName ? ` - באחריות ${track.leadName}` : ''}.`,
+    events.length ? `${count(events.length, 'פעילות אחת', 'פעילויות')} בלו"ז${next ? `; הקרובה: ${next.title} (${shortDate(next.date)})` : ''}.` : 'עדיין אין פעילויות של הציר בלו"ז.',
+    track.totalTasks ? `מוכנות ${track.readiness}% (${track.doneTasks}/${track.totalTasks} משימות).` : '',
+    highs ? `${highs === 1 ? 'נקודה אחת דורשת' : `${highs} נקודות דורשות`} מענה.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const approved = row?.status === 'approved' ? (JSON.parse(row.approved_events ?? '[]') as Approved[]) : null;
+  return {
+    track,
+    byWeek: trackDetail(actor, trackId).byWeek,
+    bluf: { text: row?.bluf ?? autoBluf, auto: autoBluf, edited: row?.bluf != null },
+    events,
+    sections,
+    risks,
+    cadets,
+    lessons,
+    status: row?.status ?? 'draft',
+    approval: row?.status === 'approved' && row.approved_on ? { by: row.approved_by, on: row.approved_on, notes: row.approval_notes } : null,
+    changes: approved ? changesSince(approved, events) : [],
+    updatedAt: row?.updated_at ?? null,
+    updatedByName: row?.updated_by_name ?? null,
+  };
+}
+
+/** every track, where its plan stands - for the plans' list */
+async function trackPlansOverview(): Promise<TrackPlanListItem[]> {
+  const tracks = listTracks();
+  if (!tracks.length) return [];
+  const rows = new Map(db().all<TrackDocRow>('SELECT d.*, NULL AS updated_by_name FROM track_plan_docs d').map((r) => [r.track_id, r]));
+  const span = courseSpan();
+  const all = await eventsBetween(span.from, span.to);
+  return tracks.map((track) => {
+    const row = rows.get(track.id);
+    const events = ofTrack(all, track.name);
+    return {
+      track,
+      status: row?.status ?? 'draft',
+      approval: row?.status === 'approved' && row.approved_on ? { by: row.approved_by, on: row.approved_on } : null,
+      changed: row?.status === 'approved' ? changesSince(JSON.parse(row.approved_events ?? '[]') as Approved[], events).length > 0 : false,
+      edited: !!row && (row.bluf !== null || SECTIONS.some((k) => row[k] !== null)),
+      events: events.length,
+    };
+  });
+}
+
+function ensureTrackRow(trackId: number, actor: UserRow): void {
+  db().run('INSERT INTO track_plan_docs(track_id, updated_at, updated_by) VALUES (?, ?, ?) ON CONFLICT(track_id) DO NOTHING', trackId, nowIso(), actor.id);
+}
+
+/** rewrites parts of the track's document (null: back to the draft), or marks it ready / a draft again */
+export function saveTrackPlan(actor: UserRow, trackId: number, raw: unknown): void {
+  getTrack(trackId);
+  const p = saveSchema.parse(raw);
+  if (p.status && !isCommander(actor) && db().get<{ status: string }>('SELECT status FROM track_plan_docs WHERE track_id = ?', trackId)?.status === 'approved') {
+    throw forbidden('ביטול אישור הוא של מפקד הקורס');
+  }
+  db().tx(() => {
+    ensureTrackRow(trackId, actor);
+    if (p.bluf !== undefined) db().run('UPDATE track_plan_docs SET bluf = ? WHERE track_id = ?', p.bluf, trackId);
+    for (const k of SECTIONS) {
+      const v = p[k];
+      if (v === undefined) continue;
+      // the same column names as the section keys, fixed above
+      db().run(`UPDATE track_plan_docs SET ${k} = ? WHERE track_id = ?`, v === null || !v.length ? null : JSON.stringify(v), trackId);
+    }
+    if (p.status) db().run("UPDATE track_plan_docs SET status = ?, approved_by = '', approved_on = NULL, approval_notes = '', approved_events = NULL WHERE track_id = ?", p.status, trackId);
+    db().run('UPDATE track_plan_docs SET updated_at = ?, updated_by = ? WHERE track_id = ?', nowIso(), actor.id, trackId);
+  });
+  changed('plans');
+}
+
+/** the superior approved the track's plan: who, when, what they said - and the track's activities then */
+export async function approveTrackPlan(actor: UserRow, trackId: number, raw: unknown): Promise<void> {
+  const track = getTrack(trackId);
+  const p = approveSchema.parse(raw);
+  if (p.on > addDays(today(), 1)) throw badRequest('תאריך האישור עוד לא הגיע');
+  const span = courseSpan();
+  const approved: Approved[] = ofTrack(await eventsBetween(span.from, span.to), track.name).map((e) => ({ key: e.key, title: e.title, date: e.date, startTime: e.startTime }));
+  db().tx(() => {
+    ensureTrackRow(trackId, actor);
+    db().run(
+      "UPDATE track_plan_docs SET status = 'approved', approved_by = ?, approved_on = ?, approval_notes = ?, approved_events = ?, updated_at = ?, updated_by = ? WHERE track_id = ?",
+      p.by,
+      p.on,
+      p.notes,
+      JSON.stringify(approved),
+      nowIso(),
+      actor.id,
+      trackId,
     );
   });
   changed('plans');

@@ -4,16 +4,16 @@ import { weekNavigationLabel } from '@shared/sort';
 // any part can be rewritten, the approval is recorded, and the document prints as is.
 
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { shortDate } from '@shared/dates';
-import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus } from '@shared/types';
+import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus, TrackPlanListItem } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { ApproveDialog, dateRange as range, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
-import { Empty, Loading, openable, PageError, PageHead } from '../components/ui';
+import { Empty, Loading, openable, PageError, PageHead, Seg } from '../components/ui';
 import { api } from '../lib/api';
 import { todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
@@ -37,6 +37,10 @@ const TOPICS = ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debrief
 export function PlansPage() {
   const navigate = useNavigate();
   const { data, error, status, loading } = useApi<PlansOverview>('/api/plans', TOPICS);
+  // the weeks' documents, or the training tracks' (a track runs across the course: its own plan to approve)
+  const [params, setParams] = useSearchParams();
+  const view: 'weeks' | 'tracks' = params.get('view') === 'tracks' ? 'tracks' : 'weeks';
+  const setView = (v: 'weeks' | 'tracks') => setParams(v === 'tracks' ? { view: v } : {}, { replace: true });
 
   if (loading && !data)
     return (
@@ -60,26 +64,48 @@ export function PlansPage() {
   // the next one to present: from this week on, the first that is not approved as it stands
   const next = data.weeks.slice(Math.max(0, at)).find((w) => w.status !== 'approved' || w.changed);
   const count = (s: PlanStatus) => data.weeks.filter((w) => w.status === s).length;
+  const nextTrack = data.tracks.find((t) => t.status !== 'approved' || t.changed);
 
   return (
     <div className="page">
       <PageHead
         title="אישור תוכניות"
-        sub="מסמך לכל שבוע בקורס, להצגה למפקד הממונה: אירועי המפתח וארבעה שבועות קדימה, מטרות, הישגים נדרשים, דגשים, סיכונים ומה נדרש ממנו."
+        sub={
+          view === 'tracks'
+            ? 'מסמך לכל ציר בקורס, להצגה למפקד הממונה: הפעילויות של הציר בלו"ז, המשימות לאורך הקורס, מטרות, הישגים נדרשים, דגשים, סיכונים ומה נדרש ממנו.'
+            : 'מסמך לכל שבוע בקורס, להצגה למפקד הממונה: אירועי המפתח וארבעה שבועות קדימה, מטרות, הישגים נדרשים, דגשים, סיכונים ומה נדרש ממנו.'
+        }
         actions={
           <>
             <button className="btn" onClick={() => navigate('/three-week')}>
               <Icon name="threeWeeks" /> תלת שבועי
             </button>
-            {next && (
+            {view === 'weeks' && next && (
               <button className="btn btn-primary" onClick={() => navigate(`/plans/${next.week.id}`)}>
                 הבא להצגה: {next.week.name} <Icon name="chevronLeft" />
+              </button>
+            )}
+            {view === 'tracks' && nextTrack && (
+              <button className="btn btn-primary" onClick={() => navigate(`/plans/tracks/${nextTrack.track.id}`)}>
+                הבא להצגה: ציר {nextTrack.track.name} <Icon name="chevronLeft" />
               </button>
             )}
           </>
         }
       />
-      {data.weeks.length === 0 ? (
+      <div className="plan-view no-print">
+        <Seg
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'weeks', label: `שבועות (${data.weeks.length})`, icon: 'layers' },
+            { value: 'tracks', label: `צירים (${data.tracks.length})`, icon: 'route' },
+          ]}
+        />
+      </div>
+      {view === 'tracks' ? (
+        <TrackPlans tracks={data.tracks} />
+      ) : data.weeks.length === 0 ? (
         <Empty
           icon="layers"
           title="אין עדיין שבועות בקורס"
@@ -154,6 +180,68 @@ export function PlansPage() {
         </>
       )}
     </div>
+  );
+}
+
+// ---------------- the tracks ----------------
+
+function TrackPlans({ tracks }: { tracks: TrackPlanListItem[] }) {
+  const navigate = useNavigate();
+  if (!tracks.length)
+    return (
+      <Empty
+        icon="route"
+        title="אין עדיין צירים בקורס"
+        text={
+          <>
+            לכל ציר (כמו מופע, אימון גופני או ניווטים) יש מסמך אישור משלו. <Link to="/tracks">להגדרת הצירים</Link>
+          </>
+        }
+      />
+    );
+  const count = (s: PlanStatus) => tracks.filter((t) => t.status === s).length;
+  return (
+    <>
+      <div className="plan-progress-all" role="img" aria-label={`${count('approved')} מתוך ${tracks.length} צירים אושרו, ${count('ready')} מוכנים להצגה, ${count('draft')} בטיוטה`}>
+        {(['approved', 'ready', 'draft'] as const).map((st) => (count(st) ? <span key={st} className={`is-${st}`} style={{ flexGrow: count(st) }} /> : null))}
+      </div>
+      <div className="row wrap gap-6 small muted plan-counts">
+        <span className="badge t-green">{count('approved')} אושרו</span>
+        <span className="badge t-blue">{count('ready')} מוכנים להצגה</span>
+        <span className="badge t-gray">{count('draft')} בטיוטה</span>
+        {tracks.some((t) => t.changed) && <span className="badge t-yellow">{tracks.filter((t) => t.changed).length} השתנו מאז האישור</span>}
+      </div>
+      <div className="weeks-track fade-in">
+        {tracks.map(({ track: t, status: s, approval, changed, edited, events }) => (
+          <div key={t.id} className="card week-card plan-card" {...openable(() => navigate(`/plans/tracks/${t.id}`))} aria-label={`אישור תוכנית - ציר ${t.name}`}>
+            <div>
+              <div className="row gap-6 wrap">
+                <span className={`badge ${STATUS[s].tone}`}>{STATUS[s].label}</span>
+                {changed && <span className="badge t-yellow">השתנה מאז האישור</span>}
+                {edited && <span className="badge">נערך</span>}
+              </div>
+              <div className="strong mt-8" style={{ fontSize: 19 }}>
+                ציר {t.name}
+              </div>
+              <div className="small muted">{t.leadName ? `אחראי: ${t.leadName}` : 'ללא אחראי'}</div>
+              <div className="tiny muted mt-8">
+                {events > 1 ? `${events} פעילויות בלו"ז` : events ? 'פעילות אחת בלו"ז' : 'אין עדיין פעילויות בלו"ז'}
+                {t.totalTasks > 0 && ` · מוכנות ${t.readiness}%`}
+              </div>
+            </div>
+            <div className="small">
+              {approval ? (
+                <>
+                  <Icon name="check" size={14} /> אושר ע"י {approval.by} ב-<span className="mono">{shortDate(approval.on)}</span>
+                </>
+              ) : (
+                <span className="muted">{s === 'ready' ? 'מוכן, ממתין להצגה' : 'טיוטה אוטומטית מהלו"ז ומהמשימות'}</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

@@ -133,7 +133,7 @@ import { analyzeSmart, applySmart, checkSmart, smartStatus } from './smartEntry'
 import { SUGGEST_MAX_CHARS } from '../../shared/traitSuggest';
 import { TALK_TYPES } from '../../shared/constants';
 import { isDateKey, localDateKey } from '../../shared/dates';
-import { addKeyEvents, approvePlan, approveThreeWeek, planDocument, plansOverview, removeKeyEvent, savePlan, saveThreeWeek, threeWeekCandidates, threeWeekPlan } from './plans';
+import { addKeyEvents, approvePlan, approveThreeWeek, approveTrackPlan, planDocument, plansOverview, removeKeyEvent, savePlan, saveThreeWeek, saveTrackPlan, threeWeekCandidates, threeWeekPlan, trackPlanDocument } from './plans';
 
 const id = (v: unknown): number => {
   const n = Number(v);
@@ -820,6 +820,16 @@ export function v3Router(): Router {
     res.json({ ok: true });
   });
   r.get('/plans', requireAbility('plans'), async (_req, res) => res.json(await plansOverview()));
+  // a training track's plan approval, as a week's
+  r.get('/plans/tracks/:trackId', requireAbility('plans'), async (req, res) => res.json(await trackPlanDocument(me(req), id(req.params.trackId))));
+  r.patch('/plans/tracks/:trackId', requireAbility('plans'), async (req, res) => {
+    saveTrackPlan(me(req), id(req.params.trackId), req.body);
+    res.json(await trackPlanDocument(me(req), id(req.params.trackId)));
+  });
+  r.post('/plans/tracks/:trackId/approve', requireCommander, async (req, res) => {
+    await approveTrackPlan(me(req), id(req.params.trackId), req.body);
+    res.json(await trackPlanDocument(me(req), id(req.params.trackId)));
+  });
   r.get('/plans/:weekId', requireAbility('plans'), async (req, res) => res.json(await planDocument(id(req.params.weekId))));
   r.patch('/plans/:weekId', requireAbility('plans'), async (req, res) => {
     savePlan(me(req), id(req.params.weekId), req.body);

@@ -348,7 +348,10 @@ type GroupBy = 'week' | 'status' | 'owner';
 export function TrackPage() {
   const { id } = useParams();
   const { data, error, loading, status } = useApi<TrackDetail>(`/api/tracks/${id}`, ['weeks', 'tasks', 'debriefs', 'users', 'settings']);
-  const isCommander = useSession().can('tracks');
+  const { can } = useSession();
+  const isCommander = can('tracks');
+  // the track's plan, to present to the commander above (pages/TrackPlanPage.tsx)
+  const canPlans = can('plans');
   const newTask = useNewTask();
   const toast = useToast();
   const navigate = useNavigate();
@@ -420,6 +423,11 @@ export function TrackPage() {
               <Link to={`/tasks?track=${t.id}&scope=all`} className="btn btn-ghost">
                 <Icon name="tasks" /> בכל המשימות
               </Link>
+              {canPlans && (
+                <Link to={`/plans/tracks/${t.id}`} className="btn btn-ghost">
+                  <Icon name="stamp" /> אישור תוכנית
+                </Link>
+              )}
               <button className="btn btn-primary" onClick={() => newTask({ trackId: t.id, ownerIds: t.leadId ? [t.leadId] : undefined, deadline: isoAt(addDays(today, 7), '18:00') })}>
                 <Icon name="plus" /> משימה לציר
               </button>

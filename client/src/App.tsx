@@ -72,6 +72,7 @@ const AlignmentPage = lazyPage(() => import('./pages/AlignmentPage'), 'Alignment
 const PlansPage = lazyPage(() => import('./pages/PlansPage'), 'PlansPage');
 const PlanPage = lazyPage(() => import('./pages/PlansPage'), 'PlanPage');
 const ThreeWeekPage = lazyPage(() => import('./pages/ThreeWeekPage'), 'ThreeWeekPage');
+const TrackPlanPage = lazyPage(() => import('./pages/TrackPlanPage'), 'TrackPlanPage');
 const TalkPage = lazyPage(() => import('./pages/TalkPage'), 'TalkPage');
 const WeeklyHome = lazyPage(() => import('./pages/WeeklyPage'), 'WeeklyHome');
 const WeeklyPage = lazyPage(() => import('./pages/WeeklyPage'), 'WeeklyPage');
@@ -134,6 +135,7 @@ function AuthedRoutes() {
               <Route path="/tracks" element={<TracksPage />} />
               <Route path="/tracks/:id" element={<TrackPage />} />
               <Route path="/plans" element={can('plans') ? <PlansPage /> : <Navigate to="/" />} />
+              <Route path="/plans/tracks/:trackId" element={can('plans') ? <TrackPlanPage /> : <Navigate to="/" />} />
               <Route path="/plans/:id" element={can('plans') ? <PlanPage /> : <Navigate to="/" />} />
               <Route path="/three-week" element={can('plans') ? <ThreeWeekPage /> : <Navigate to="/" />} />
               <Route path="/three-week/:weekId" element={can('plans') ? <ThreeWeekPage /> : <Navigate to="/" />} />
