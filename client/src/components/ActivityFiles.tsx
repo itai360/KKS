@@ -1,5 +1,5 @@
 // A week's activity file (תיק פעילות, server/src/activityFiles.ts): where it stands - built, waiting for the company
-// commander's approval, sent on to headquarters, approved - its link, and what is still missing. Its people (the
+// commander's approval, sent on to headquarters, approved - where it is (a path, or a link), and what is still missing. Its people (the
 // activity files' and the week's lead) and the commander move it on; everyone else sees where it is.
 
 import { useState } from 'react';
@@ -16,6 +16,9 @@ import { useToast } from './Toasts';
 import { ErrorBox, Loading } from './ui';
 import { safeUrl } from '../lib/safeUrl';
 
+/** a path is written and copied; a link (https://...) also opens */
+const isLink = (s: string) => /^https?:\/\//i.test(s.trim());
+
 const save = async (id: number, patch: Partial<Pick<ActivityFile, 'status' | 'link' | 'note' | 'title'>>) => {
   await api.patch(`/api/activity-files/${id}`, patch);
   emitLocalChange('weeks');
@@ -25,7 +28,7 @@ export function ActivityStatusBadge({ status }: { status: ActivityFileStatus }) 
   return <span className={`badge ${ACTIVITY_FILE_STATUS_TONES[status]}`}>{ACTIVITY_FILE_STATUS_LABELS[status]}</span>;
 }
 
-/** one activity file: its steps to tap (or where it stands), its link, what is missing, who fills it in */
+/** one activity file: its steps to tap (or where it stands), where it is, what is missing, who fills it in */
 export function ActivityFileItem({ file }: { file: ActivityFile }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -40,14 +43,22 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
     setBusy(false);
   };
   const remove = async () => {
-    if (await ask({ title: `למחוק את ${file.title}?`, body: 'הקישור והסטטוס שלו יימחקו.', confirm: 'מחיקה', danger: true })) {
+    if (await ask({ title: `למחוק את ${file.title}?`, body: 'הניתוב והסטטוס שלו יימחקו.', confirm: 'מחיקה', danger: true })) {
       await run(async () => {
         await api.del(`/api/activity-files/${file.id}`);
         emitLocalChange('weeks');
       });
     }
   };
-  // its name, link and note are saved as they are left - the floating "שמירה" is in sight meanwhile (FloatingSave)
+  const copyPath = async () => {
+    try {
+      await navigator.clipboard.writeText(file.link);
+      toast({ title: 'הניתוב הועתק', tone: 'green' });
+    } catch {
+      toast({ title: 'לא הצלחתי להעתיק - אפשר לסמן ולהעתיק ידנית', tone: 'red' });
+    }
+  };
+  // its name, path and note are saved as they are left - the floating "שמירה" is in sight meanwhile (FloatingSave)
   return (
     <div className="af-item" data-autosave>
       <div className="af-top">
@@ -64,10 +75,15 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
           <b className="grow small">{file.title}</b>
         )}
         {!file.canEdit && <ActivityStatusBadge status={file.status} />}
-        {file.link && (
+        {file.link && isLink(file.link) && (
           <a className="btn btn-ghost btn-sm" href={safeUrl(file.link)} target="_blank" rel="noreferrer">
             <Icon name="external" size={14} /> לתיק
           </a>
+        )}
+        {file.link && (
+          <button type="button" className="icon-btn" aria-label={`העתקת הניתוב של ${file.title}`} title="העתקת הניתוב" onClick={() => void copyPath()}>
+            <Icon name="copy" size={15} />
+          </button>
         )}
         {file.canEdit && (
           <button type="button" className="icon-btn" aria-label={`מחיקת ${file.title}`} title="מחיקה" onClick={() => void remove()}>
@@ -98,12 +114,11 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
           <input
             key={`l${file.link}`}
             className="input"
-            type="url"
-            inputMode="url"
-            dir="ltr"
+            dir="auto"
             defaultValue={file.link}
-            placeholder="קישור לתיק (Drive)"
-            aria-label="קישור לתיק"
+            placeholder="ניתוב לתיק - למשל: תיקיית הקורס > שבוע 3 > תיק פעילות"
+            aria-label="ניתוב לתיק"
+            maxLength={1000}
             onBlur={(e) => e.target.value.trim() !== file.link && void run(() => save(file.id, { link: e.target.value.trim() }))}
           />
           <input
@@ -117,7 +132,15 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
           />
         </div>
       ) : (
-        file.note && <p className="small af-note">{file.note}</p>
+        <>
+          {file.link && !isLink(file.link) && (
+            <p className="small af-path">
+              <Icon name="folder" size={14} />
+              <span dir="auto">{file.link}</span>
+            </p>
+          )}
+          {file.note && <p className="small af-note">{file.note}</p>}
+        </>
       )}
       <div className="tiny muted af-meta">
         {file.owners.length ? `באחריות: ${file.owners.map((o) => o.name).join(', ')}` : 'עוד לא נבחר מי אחראי על תיקי הפעילות'}

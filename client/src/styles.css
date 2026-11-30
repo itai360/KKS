@@ -16936,6 +16936,19 @@ html:has(.subtask-fold) {
 .af-note {
   margin: 0;
 }
+/* where the file is, for those who only read it: a path, to copy */
+.af-path {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.af-path svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--muted);
+}
 .af-more {
   padding: 8px 18px 12px;
   border-top: 1px solid var(--line);

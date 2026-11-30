@@ -113,7 +113,7 @@ export interface ActivityFile {
   weekId: number;
   title: string;
   status: ActivityFileStatus;
-  /** where the file is (a link to Drive, say) */
+  /** where the file is, as the staff write it: a path (תיקיית הקורס > שבוע 3 > תיק פעילות), or a link */
   link: string;
   /** what is still missing, a word to the commander */
   note: string;

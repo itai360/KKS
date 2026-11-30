@@ -1,5 +1,5 @@
 import { weekWithinCourse } from '../../shared/sort';
-// A week's activity file (תיק פעילות, shared/activityFiles.ts): its link and where it stands - built, waiting for the
+// A week's activity file (תיק פעילות, shared/activityFiles.ts): its path and where it stands - built, waiting for the
 // company commander's approval, sent on to headquarters, approved. It is filled in by the people who look after
 // the activity files (chosen in the course, settings.activityFileOwners) with the week's lead; they and the
 // commander move it on. Waiting for approval tells the commander; approved, or sent back to be built, tells them.
@@ -95,11 +95,8 @@ export function activityFiles(actor: UserRow, weekId?: number): ActivityFilesWee
   }));
 }
 
-const link = z
-  .string()
-  .trim()
-  .max(1000)
-  .refine((v) => !v || /^https?:\/\//i.test(v), 'קישור צריך להתחיל ב-https://');
+// where the file is, as the staff write it: a path (תיקיית הקורס > שבוע 3 > תיק פעילות, \\שרת\תיקים) or a link
+const link = z.string().trim().max(1000, 'הניתוב ארוך מדי');
 
 export const newFileSchema = z.object({
   weekId: z.number().int().positive(),

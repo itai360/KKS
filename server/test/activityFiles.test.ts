@@ -31,7 +31,14 @@ describe('activity files', () => {
     const file = made.body as ActivityFile;
     expect(file).toMatchObject({ title: 'תיק פעילות', status: 'building', link: 'https://drive.example/file/1', canEdit: true });
     expect(file.owners.map((o) => o.id)).toEqual([c.ids.s1, c.ids.s2]);
-    expect((await c.s2.post('/api/activity-files', { weekId: field, link: 'drive.example' })).status).toBe(400);
+    // where it is, as the staff write it: a path, not only a link
+    const path = 'תיקיית הקורס > שבוע שטח > תיק פעילות';
+    const second = await c.s2.post('/api/activity-files', { weekId: field, title: 'תיק ניווט', link: path });
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect(second.body).toMatchObject({ link: path });
+    expect((await c.s2.patch(`/api/activity-files/${second.body.id}`, { link: '\\\\שרת\\תיקים\\שבוע 3' })).body).toMatchObject({ link: '\\\\שרת\\תיקים\\שבוע 3' });
+    expect((await c.s2.post('/api/activity-files', { weekId: field, link: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await c.s2.del(`/api/activity-files/${second.body.id}`)).status).toBe(200);
 
     // every week, with its files - the files' person may open one for any week
     const all = (await c.s3.get('/api/activity-files')).body as ActivityFilesWeek[];
