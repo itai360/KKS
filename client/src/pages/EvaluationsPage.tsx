@@ -24,6 +24,7 @@ import { FileDocument, fileParts, HistoryDialog, LiveFile } from '../components/
 import { GradesImport } from '../components/GradesImport';
 import { Icon } from '../components/Icon';
 import { CadetFeedbacksCard } from '../components/CadetFeedbacks';
+import { CadetFilesExport } from '../components/CadetFilesExport';
 import { SectionRail } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, initials, Loading, Modal, PageError, PageHead, Select } from '../components/ui';
@@ -80,6 +81,8 @@ export function EvaluationsPage() {
         sub={'תיק חי שמלווה כל צוער לאורך הקורס - פתוח למ"פ ולמפק"צ האחראי על הצוער בלבד. אפשר להשלים ולעדכן כל סעיף בכל שלב.'}
         actions={
           <>
+          {/* every cadet's file, for the course that follows (קמ"נים) */}
+          <CadetFilesExport cadets={shown} />
           {can('imports') && (
             <button className="btn btn-primary" onClick={() => set('import', '1')}>
               <Icon name="upload" /> ייבוא ציונים
