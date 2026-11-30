@@ -27,6 +27,8 @@ export interface ExperienceFeedbackForm {
   keep: FeedbackPoint[];
   /** the points to improve (נקודות לשיפור) */
   improve: FeedbackPoint[];
+  /** what the score says, in a sentence or two - under it in the format (may stay empty) */
+  scoreReason?: string;
 }
 
 export type PointKind = 'keep' | 'improve';
@@ -185,7 +187,7 @@ export function feedbackText(f: ExperienceFeedbackForm, score: number | null): s
     f[kind]
       .filter((p) => p.title.trim())
       .map((p) => [`${POINT_LABELS[kind]}: ${pointLine(p)}`, p.text.trim()].filter(Boolean).join('\n'));
-  return [f.general.trim() && `התייחסות כללית: ${f.general.trim()}`, ...points('keep'), ...points('improve'), score !== null && `ציון להתנסות: ${scoreText(score)}`]
+  return [f.general.trim() && `התייחסות כללית: ${f.general.trim()}`, ...points('keep'), ...points('improve'), score !== null && `ציון להתנסות: ${scoreText(score)}`, f.scoreReason?.trim()]
     .filter(Boolean)
     .join('\n\n');
 }
@@ -200,7 +202,8 @@ export function asFeedbackForm(v: unknown): ExperienceFeedbackForm | null {
     const read = given.map((p) => ({ title: str(p?.title), axis: str(p?.axis), text: str(p?.text), ...(typeof p?.trait === 'string' && p.trait ? { trait: p.trait } : {}) }));
     return read.length >= FEEDBACK_POINTS ? read : [...read, ...Array.from({ length: FEEDBACK_POINTS - read.length }, emptyPoint)];
   };
-  return { general: str(o.general), keep: points(o.keep), improve: points(o.improve) };
+  const reason = str(o.scoreReason).trim();
+  return { general: str(o.general), keep: points(o.keep), improve: points(o.improve), ...(reason ? { scoreReason: reason } : {}) };
 }
 
 /** a form as stored (JSON) read back */

@@ -79,6 +79,10 @@ export interface CourseSettings {
   defaultDeadlineTime: string;
   overloadThreshold: number;
   readinessWarnThreshold: number;
+  /** the documents given to a cadet (feedback - shared/feedbackDocx.ts): the classification line at their top */
+  docClassification: string;
+  /** and the lines of their heading - the training body, the branch, the course - one a line */
+  docHeader: string;
   domains: string[];
   /** the groups tasks go to together (staffGroups.ts) */
   staffGroups: StaffGroupDef[];
@@ -1452,6 +1456,8 @@ export interface EvaluationFile {
   /** from the cadet file: average score by criterion */
   scores: { criterion: string; average: number; count: number }[];
   experiences: { role: string; startDate: string; endDate: string; mentorName: string | null; score: number | null; strengths: string; improvements: string; form: ExperienceFeedbackForm | null }[];
+  /** the mid and end feedback (null: not written yet) */
+  feedbacks: Record<CadetFeedbackKind, CadetFeedback | null>;
   discipline: CadetRecord[];
   talks: CadetRecord[];
   committees: Committee[];
@@ -1460,6 +1466,20 @@ export interface EvaluationFile {
   canEditSummary: boolean;
   canRefer: boolean;
   generatedAt: string;
+}
+
+/** the course's mid and end feedback to a cadet (משוב אמצע, משוב סוף) */
+export type CadetFeedbackKind = 'mid' | 'end';
+
+/** a mid or end feedback, in the format of the feedback after an experience */
+export interface CadetFeedback {
+  kind: CadetFeedbackKind;
+  form: ExperienceFeedbackForm;
+  /** out of 100, read on the legend */
+  score: number;
+  givenOn: string;
+  byName: string | null;
+  updatedAt: string;
 }
 
 export interface EvaluationListItem {

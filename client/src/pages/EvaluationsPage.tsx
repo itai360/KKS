@@ -23,6 +23,7 @@ import { DocPager, useDocNav, WordButton, type DocLink } from '../components/Doc
 import { FileDocument, fileParts, HistoryDialog, LiveFile } from '../components/EvaluationFile';
 import { GradesImport } from '../components/GradesImport';
 import { Icon } from '../components/Icon';
+import { CadetFeedbacksCard } from '../components/CadetFeedbacks';
 import { SectionRail } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, initials, Loading, Modal, PageError, PageHead, Select } from '../components/ui';
@@ -341,7 +342,7 @@ export function EvaluationFilePage() {
             <FileDocument file={data} />
           </div>
         )}
-        <ContextColumn file={data} />
+        <ContextColumn file={data} onFeedbacks={(feedbacks) => setFile({ ...data, feedbacks })} />
       </div>
       {dialog === 'refer' && <ReferDialog cadetId={c.id} name={c.fullName} reasonInFile={data.committeeReason} onClose={() => setDialog(null)} onDone={setData} />}
       {dialog && typeof dialog === 'object' && 'decide' in dialog && <DecisionDialog committee={dialog.decide} name={c.fullName} onClose={() => setDialog(null)} onDone={setData} />}
@@ -358,9 +359,11 @@ function experienceSummary(x: EvaluationFile['experiences'][number]): string {
 }
 
 /** beside the file: what the cadet file already holds */
-function ContextColumn({ file, readOnly = false }: { file: EvaluationFile; readOnly?: boolean }) {
+function ContextColumn({ file, readOnly = false, onFeedbacks }: { file: EvaluationFile; readOnly?: boolean; onFeedbacks?: (f: EvaluationFile['feedbacks']) => void }) {
   return (
     <div className="col gap-16 sticky-side eval-context">
+      {/* the mid and end feedback: written here, given to the cadet as a Word file */}
+      {!readOnly && onFeedbacks && <CadetFeedbacksCard file={file} onChange={onFeedbacks} />}
       <div className="label-caps">מתיק הצוער</div>
       <DisciplineCard file={file} />
       <SideCard title="שיחות אישיות" empty="אין שיחות מתועדות." items={file.talks.map((r) => `${dateLabel(r.occurredOn)} · ${r.category || r.title || 'שיחה'}${r.authorName ? ` (${r.authorName})` : ''}`)} />

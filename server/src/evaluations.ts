@@ -18,6 +18,7 @@ import { EVALUATION_FIELDS, EVALUATION_SECTIONS, EXAM_FIELDS, EXAM_TESTS, EXAM_T
 import { groupProblem, groupsText, TRAIT_AXES, traitPlace, type TraitGroup } from '../../shared/evaluationTraits';
 import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, EvaluationField, EvaluationFile, EvaluationListItem, EvaluationNote, EvaluationPoint, ExamTest } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
+import { cadetFeedbacks } from './cadetFeedback';
 import { cadetRow, canManageCadet, disciplineOrder, listExperiences, RECORD_BASE, toCadet, toRecord, type CadetRow, type RecordRow } from './cadets';
 import { badRequest, clock, forbidden, HttpError, notFound, nowIso, tz } from './core';
 import { db } from './db';
@@ -374,6 +375,7 @@ function buildFile(viewer: UserRow, cadetId: number): EvaluationFile {
     experiences: listExperiences(viewer, { cadetId })
       .filter((x) => x.status === 'done')
       .map((x) => ({ role: x.role, startDate: x.startDate, endDate: x.endDate, mentorName: x.mentorName, score: x.score, strengths: x.strengths, improvements: x.improvements, form: x.feedbackForm })),
+    feedbacks: cadetFeedbacks(cadetId),
     discipline: records.filter((r) => r.kind === 'discipline').map((r) => toRecord(viewer, r, order)),
     talks: records.filter((r) => r.kind === 'talk').map((r) => toRecord(viewer, r)),
     committees: db().all<CommitteeRow>(`${COMMITTEE_BASE} WHERE c.cadet_id = ? ORDER BY c.referred_at DESC`, cadetId).map(toCommittee),
@@ -1060,7 +1062,8 @@ function withTests(file: EvaluationFile): EvaluationFile {
   const exams = { ...examsOf(undefined), ...file.exams };
   // a version kept before remarks named traits: its remarks name none
   const notes = file.notes.map((n) => ({ ...n, traits: n.traits ?? [] }));
-  return { ...file, exams, notes, tests: file.tests ?? shownTests([], exams), removableTests: [], grades: file.grades ?? [] };
+  // a version kept before the mid and end feedback: none of them
+  return { ...file, exams, notes, tests: file.tests ?? shownTests([], exams), removableTests: [], grades: file.grades ?? [], feedbacks: file.feedbacks ?? { mid: null, end: null } };
 }
 
 /** a version given to a committee before the file had its present form */
@@ -1120,6 +1123,7 @@ function fromLegacy(old: LegacyFile): EvaluationFile {
     standing: old.standing,
     scores: old.scores ?? [],
     experiences: old.experiences ?? [],
+    feedbacks: { mid: null, end: null },
     discipline: old.discipline ?? [],
     talks: old.talks ?? [],
     committees: old.committees ?? [],

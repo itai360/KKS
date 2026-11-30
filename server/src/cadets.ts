@@ -17,7 +17,7 @@ import {
 } from '../../shared/constants';
 import { addDays, isDateKey, localDateKey, zonedIso } from '../../shared/dates';
 import { byHe, byTeamAndName } from '../../shared/sort';
-import { axisTraits, FEEDBACK_POINTS, FEEDBACK_POINTS_MAX, feedbackMissing, feedbackText, pointProblem, pointName, pointsText, readFeedbackForm, SCORE_MAX, scoreText, tidyFeedback, type FeedbackPoint } from '../../shared/experienceFeedback';
+import { axisTraits, FEEDBACK_POINTS, FEEDBACK_POINTS_MAX, feedbackMissing, feedbackText, pointProblem, pointName, pointsText, readFeedbackForm, SCORE_MAX, scoreText, tidyFeedback, type ExperienceFeedbackForm, type FeedbackPoint } from '../../shared/experienceFeedback';
 import { traitPlace } from '../../shared/evaluationTraits';
 import { DRESS_ITEMS, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview } from '../../shared/procedures';
 import { placeAxis } from '../../shared/traitSuggest';
@@ -1162,6 +1162,7 @@ export const feedbackSchema = z
     keep: points,
     improve: points,
     score: z.number().int('ציון שלם בין 0 ל-100').min(0, 'ציון בין 0 ל-100').max(SCORE_MAX, 'ציון בין 0 ל-100'),
+    scoreReason: z.string().trim().max(2000, 'ההסבר לציון - עד 2000 תווים').optional().default(''),
   })
   .superRefine((f, ctx) => {
     const missing = feedbackMissing(f, f.score);
@@ -1181,6 +1182,12 @@ function catalogPoint(p: FeedbackPoint): FeedbackPoint {
   const id = p.trait ?? axisTraits(p.axis).find((t) => t.name === p.title.trim())?.id;
   const t = id ? traitPlace(id) : undefined;
   return t ? { title: t.trait.name, axis: placeAxis(t), text: p.text, trait: t.trait.id } : { title: p.title, axis: p.axis, text: p.text };
+}
+
+/** a feedback as kept: a point added and left empty dropped, each point as the catalog names it, the score's reason when written */
+export function catalogForm(f: z.output<typeof feedbackSchema>): ExperienceFeedbackForm {
+  const tidy = tidyFeedback({ general: f.general, keep: f.keep, improve: f.improve });
+  return { ...tidy, keep: tidy.keep.map(catalogPoint), improve: tidy.improve.map(catalogPoint), ...(f.scoreReason ? { scoreReason: f.scoreReason } : {}) };
 }
 
 /** who may ask for a recommendation on a feedback's points: whoever may give it */
@@ -1204,8 +1211,7 @@ export function giveFeedback(actor: UserRow, id: number, raw: z.input<typeof fee
   if (!experiencePerms(actor, x).canGiveFeedback) throw forbidden('רק החונך, מפקד הצוות או מפקד הקורס נותנים משוב');
   const f = feedbackSchema.parse(raw);
   // a point added and left empty is not kept
-  const tidy = tidyFeedback({ general: f.general, keep: f.keep, improve: f.improve });
-  const form = { ...tidy, keep: tidy.keep.map(catalogPoint), improve: tidy.improve.map(catalogPoint) };
+  const form = catalogForm(f);
   const at = nowIso();
   db().tx(() => {
     // the form whole, and its parts as text where feedback was read before it (the evaluation file, search)

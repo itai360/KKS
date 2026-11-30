@@ -73,15 +73,15 @@ describe('the feedback as a Word file', () => {
 
   it('reads right to left, in the format order, with the feedback words', () => {
     const xml = readZip(feedbackDocx(doc)).get('word/document.xml')!;
-    // the tables' first column on the right, paragraphs and runs right to left, and Hebrew bold and sizes
-    expect(xml.match(/<w:bidiVisual\/>/g)).toHaveLength(2);
+    // the tables (the title's frame, the details, the legend) first column on the right, paragraphs and runs right to left, and Hebrew bold and sizes
+    expect(xml.match(/<w:bidiVisual\/>/g)).toHaveLength(3);
     expect(xml).toContain('<w:rtl/>');
     expect(xml).toContain('<w:b/><w:bCs/>');
     expect(xml).toContain('<w:sz w:val="28"/><w:szCs w:val="28"/>');
     // A4, 2 cm margins
     expect(xml).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
     // the words, escaped, in the order of the format
-    const order = ['משוב לאחר התנסות', 'שם הצוער', 'נועם לוי', 'מ&quot;מ בתרגיל', '28.09-30.09.2026', 'התייחסות כללית מילולית', 'הוביל בביטחון &amp; בשקט &lt;ללא&gt; היסוס', '(ציר: המקצוע הצבאי - הובלה) ', 'פקודות ברורות', 'נקודה לשיפור', 'שורה ראשונה</w:t><w:br/><w:t xml:space="preserve">שורה שנייה', 'מקרא הערכה להתנסות', 'נכשל', 'יוצא דופן לחיוב', 'ציון להתנסות', '>88<', '(מצוין)'];
+    const order = ['משוב לאחר התנסות', 'שם הצוער', 'נועם לוי', 'מ&quot;מ בתרגיל', '28.09-30.09.2026', 'התייחסות כללית מילולית', 'הוביל בביטחון &amp; בשקט &lt;ללא&gt; היסוס', 'פקודות ברורות', ' (ציר: המקצוע הצבאי - הובלה)', 'נקודה לשיפור', 'שורה ראשונה</w:t><w:br/><w:t xml:space="preserve">שורה שנייה', 'מקרא הערכה להתנסות', 'נכשל', 'יוצא דופן לחיוב', 'ציון להתנסות', '>88<', '(מצוין)'];
     let from = 0;
     for (const word of order) {
       const at = xml.indexOf(word, from);
@@ -98,9 +98,9 @@ describe('the feedback as a Word file', () => {
     expect(xml).toContain('נועם לוי');
     expect(xml.match(/נקודה לשימור: /g)).toHaveLength(1);
     expect(xml.match(/נקודה לשיפור: /g)).toHaveLength(1);
-    expect(xml).toContain('(ציר:                    ) ');
-    // the axis first, then how it shows
-    expect(xml.indexOf('(ציר:')).toBeLessThan(xml.indexOf('אופן המימוש: '));
+    // the point, then its axis - as the course's format writes them
+    expect(xml).toContain('(ציר:                    )');
+    expect(xml.indexOf('נקודה לשימור: ')).toBeLessThan(xml.indexOf('(ציר:'));
     expect(xml).not.toContain('C9D6EC');
     expect(xml).not.toContain('פקודות ברורות');
   });

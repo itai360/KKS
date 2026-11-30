@@ -204,7 +204,7 @@ function SetupChecklist() {
   );
 }
 
-const COURSE_FIELDS = ['courseName', 'courseSymbol', 'startDate', 'endDate', 'timezone', 'staleDays', 'defaultDeadlineTime', 'overloadThreshold', 'readinessWarnThreshold'] as const;
+const COURSE_FIELDS = ['courseName', 'courseSymbol', 'startDate', 'endDate', 'timezone', 'staleDays', 'defaultDeadlineTime', 'overloadThreshold', 'readinessWarnThreshold', 'docClassification', 'docHeader'] as const;
 const same = (a: unknown, b: unknown) => String(a ?? '') === String(b ?? '');
 
 function CourseSettingsCard() {
@@ -253,6 +253,8 @@ function CourseSettingsCard() {
         defaultDeadlineTime: s.defaultDeadlineTime,
         overloadThreshold: Number(s.overloadThreshold),
         readinessWarnThreshold: Number(s.readinessWarnThreshold),
+        docClassification: s.docClassification ?? '',
+        docHeader: s.docHeader ?? '',
       });
       toast({ title: 'ההגדרות נשמרו', tone: 'green' });
       emitLocalChange('settings');
@@ -314,6 +316,12 @@ function CourseSettingsCard() {
           </Field>
           <Field label="סף מוכנות נמוכה (%)" hint="שבוע שמתחיל בשבועיים הקרובים מתחת לסף יוצף">
             <input className="input" type="number" min={0} max={100} value={s.readinessWarnThreshold} onChange={(e) => setS({ ...s, readinessWarnThreshold: Number(e.target.value) })} />
+          </Field>
+          <Field label="סיווג במסמכים לצוער" hint='בראש כל משוב שיוצא מהמערכת - לדוגמה: בלמ"ס'>
+            <input className="input" value={s.docClassification ?? ''} maxLength={40} onChange={(e) => setS({ ...s, docClassification: e.target.value })} />
+          </Field>
+          <Field label="כותרת המסמכים לצוער" hint="שורה לכל שורה בכותרת: מערך ההדרכה, הענף, הקורס. ריק - שם הקורס" className="span-2">
+            <textarea className="textarea" rows={3} value={s.docHeader ?? ''} maxLength={400} onChange={(e) => setS({ ...s, docHeader: e.target.value })} placeholder={s.courseName} />
           </Field>
         </div>
         <div className="mt-12">

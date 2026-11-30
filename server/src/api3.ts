@@ -97,6 +97,7 @@ import { bulkSchema, runBulk } from './bulk';
 import { addAbsence, deleteAbsence, listAbsences, reasonSeenBy, staffLoad } from './absences';
 import { deleteAnnouncement, listAnnouncements, markAnnouncement, postAnnouncement, remindAnnouncement } from './announcements';
 import { listSnapshots, restoreSnapshot, snapshotBefore, takeSnapshot } from './snapshots';
+import { asKind, deleteCadetFeedback, saveCadetFeedback } from './cadetFeedback';
 import { addRemark, deleteRemark, editRemark, remarksOf, subjectSchema } from './remarks';
 import { copyPreviousCycleTasks, coursesOverview, previousCycleDebrief, previousCycleTrackDebrief, previousCycleWeek, previousTrackDebriefs, previousWeekDebriefs, promoteParallelCourse, startNewCourse, viewCourse, viewingCourse } from './courses';
 import {
@@ -520,6 +521,9 @@ export function v3Router(): Router {
     addTopic(me(req), id(req.params.id), req.body);
     res.json(debriefDetail(me(req), id(req.params.id)));
   });
+  // the mid and end feedback to a cadet (cadetFeedback.ts): the team commander and the company commander
+  r.put('/cadets/:id/feedbacks/:kind', (req, res) => res.json(saveCadetFeedback(me(req), id(req.params.id), asKind(req.params.kind), req.body)));
+  r.delete('/cadets/:id/feedbacks/:kind', (req, res) => res.json(deleteCadetFeedback(me(req), id(req.params.id), asKind(req.params.kind))));
   // remarks on a week or a track (remarks.ts): anyone on the staff writes; each changes their own
   r.get('/remarks', (req, res) => res.json(remarksOf(me(req), subjectSchema.parse(req.query.subject), id(String(req.query.id ?? '')))));
   r.post('/remarks', (req, res) => res.json(addRemark(me(req), req.body)));

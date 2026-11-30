@@ -32,12 +32,13 @@ import {
   tidyFeedback,
 } from '@shared/experienceFeedback';
 import { experienceName } from '@shared/experiences';
-import { DOCX_TYPE, feedbackDocName, feedbackDocx } from '@shared/feedbackDocx';
+import { docHeading, DOCX_TYPE, feedbackDocName, feedbackDocx } from '@shared/feedbackDocx';
 import type { Experience } from '@shared/types';
 import { api } from '../lib/api';
 import { shareOrSave } from '../lib/download';
 import { useDraft } from '../lib/draft';
 import { emitLocalChange } from '../lib/realtime';
+import { useSession } from '../lib/session';
 import { ask } from './Confirm';
 import { Icon } from './Icon';
 import { Select } from './pickers';
@@ -59,7 +60,7 @@ interface Draft {
   score: string;
 }
 
-function readDraft(stored: string): Draft {
+function readDraft(stored: string, initial?: { form: ExperienceFeedbackForm; score: number } | null): Draft {
   try {
     const d = JSON.parse(stored) as { form?: unknown; score?: unknown } | null;
     const form = asFeedbackForm(d?.form);
@@ -67,10 +68,31 @@ function readDraft(stored: string): Draft {
   } catch {
     /* nothing kept */
   }
-  return { form: emptyFeedback(), score: '' };
+  // written before: opened to change it
+  return initial ? { form: initial.form, score: String(initial.score) } : { form: emptyFeedback(), score: '' };
 }
 
-const anyTyped = (d: Draft) => !!(d.score || d.form.general.trim() || [...d.form.keep, ...d.form.improve].some((p) => p.title.trim() || p.axis.trim() || p.text.trim()));
+const anyTyped = (d: Draft) => !!(d.score || d.form.general.trim() || d.form.scoreReason?.trim() || [...d.form.keep, ...d.form.improve].some((p) => p.title.trim() || p.axis.trim() || p.text.trim()));
+
+/** what a feedback dialog is about: the feedback after an experience, or a cadet's mid or end feedback */
+export interface FeedbackSpec {
+  /** "משוב לאחר התנסות", "משוב אמצע" */
+  title: string;
+  /** the details at its head, as the format has them */
+  head: { label: string; value: ReactNode; mono?: boolean }[];
+  goals?: string;
+  /** where what is typed is kept until it is saved */
+  draftKey: string;
+  /** written before - opened to change it */
+  initial?: { form: ExperienceFeedbackForm; score: number } | null;
+  /** "ציון להתנסות", "ציון" */
+  scoreLabel: string;
+  /** an experience's feedback: its points can be recommended from what was written */
+  recommendFor?: number;
+  save: (body: ExperienceFeedbackForm & { score: number | null }) => Promise<void>;
+  /** said once it is saved */
+  saved: string;
+}
 
 /** the score's band, as a badge: "85 · טוב מאוד"; feedback given before the format, out of 5 */
 export function ScoreBadge({ x }: { x: Pick<Experience, 'score' | 'feedbackForm'> }) {
@@ -85,10 +107,32 @@ export function ScoreBadge({ x }: { x: Pick<Experience, 'score' | 'feedbackForm'
 }
 
 export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => void }) {
+  const spec: FeedbackSpec = {
+    title: 'משוב לאחר התנסות',
+    head: [
+      { label: 'שם הצוער', value: <>{x.cadetName}{x.teamName && <span className="muted"> · {x.teamName}</span>}</> },
+      { label: 'נושא ההתנסות', value: experienceName(x.kind, x.role, x.span) },
+      { label: 'תאריך ההתנסות', value: experienceDates(x), mono: true },
+    ],
+    goals: x.goals,
+    draftKey: `experience-feedback:${x.id}`,
+    scoreLabel: 'ציון להתנסות',
+    recommendFor: x.id,
+    save: async (body) => {
+      await api.post(`/api/experiences/${x.id}/feedback`, body);
+      emitLocalChange('cadets', 'tasks');
+    },
+    saved: 'המשוב נשמר ונכנס לתיק הצוער',
+  };
+  return <FeedbackFormDialog spec={spec} onClose={onClose} />;
+}
+
+/** the feedback in the course's format, written in a dialog - after an experience, or a cadet's mid or end feedback */
+export function FeedbackFormDialog({ spec, onClose }: { spec: FeedbackSpec; onClose: () => void }) {
   const toast = useToast();
   // what was typed is kept until it is saved, in this tab only - a long feedback is not lost to a closed window
-  const [stored, setStored] = useDraft(`experience-feedback:${x.id}`);
-  const [draft, setDraftState] = useState<Draft>(() => readDraft(stored));
+  const [stored, setStored] = useDraft(spec.draftKey);
+  const [draft, setDraftState] = useState<Draft>(() => readDraft(stored, spec.initial));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -134,10 +178,9 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
     setBusy(true);
     setError(null);
     try {
-      await api.post(`/api/experiences/${x.id}/feedback`, { ...tidyFeedback(draft.form), score });
+      await spec.save({ ...tidyFeedback(draft.form), score });
       setStored('');
-      toast({ title: 'המשוב נשמר ונכנס לתיק הצוער', tone: 'green' });
-      emitLocalChange('cadets', 'tasks');
+      toast({ title: spec.saved, tone: 'green' });
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -148,7 +191,7 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
   return (
     <Modal
       wide
-      title="משוב לאחר התנסות"
+      title={spec.title}
       onClose={onClose}
       footer={
         <>
@@ -166,25 +209,16 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
     >
       <div className="col gap-16 fb-form">
         <dl className="fb-head">
-          <div>
-            <dt>שם הצוער</dt>
-            <dd>
-              {x.cadetName}
-              {x.teamName && <span className="muted"> · {x.teamName}</span>}
-            </dd>
-          </div>
-          <div>
-            <dt>נושא ההתנסות</dt>
-            <dd>{experienceName(x.kind, x.role, x.span)}</dd>
-          </div>
-          <div>
-            <dt>תאריך ההתנסות</dt>
-            <dd className="mono">{experienceDates(x)}</dd>
-          </div>
+          {spec.head.map((h) => (
+            <div key={h.label}>
+              <dt>{h.label}</dt>
+              <dd className={h.mono ? 'mono' : undefined}>{h.value}</dd>
+            </div>
+          ))}
         </dl>
-        {x.goals && (
+        {spec.goals && (
           <div className="info-box" style={{ whiteSpace: 'pre-wrap' }}>
-            <b>מטרות ההתנסות:</b> {x.goals}
+            <b>מטרות ההתנסות:</b> {spec.goals}
           </div>
         )}
 
@@ -195,7 +229,7 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
             value={draft.form.general}
             maxLength={4000}
             onChange={(e) => update({ ...draft, form: { ...draft.form, general: e.target.value } })}
-            placeholder="איך עברה ההתנסות, במשפטים ספורים"
+            placeholder={spec.recommendFor ? 'איך עברה ההתנסות, במשפטים ספורים' : 'איך הצוער עד עכשיו, במשפטים ספורים'}
             data-autofocus
           />
         </Field>
@@ -224,11 +258,17 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
                       <HowSelect point={p} onChange={(t) => setPoint(kind, i, { trait: t?.id, title: t?.name ?? '' })} label={`אופן המימוש של ${name}`} />
                     </Field>
                   </div>
-                  <Recommend experienceId={x.id} kind={kind} point={p} onPick={(s) => pick(kind, i, s)}>
+                  {spec.recommendFor ? (
+                    <Recommend experienceId={spec.recommendFor} kind={kind} point={p} onPick={(s) => pick(kind, i, s)}>
+                      <Field label="פירוט">
+                        <textarea className="textarea" rows={2} value={p.text} maxLength={2000} onChange={(e) => setPoint(kind, i, { text: e.target.value })} placeholder="מה ראית, ומתי - ותתקבל המלצה על הציר ואופן המימוש" aria-label={`פירוט ${name}`} />
+                      </Field>
+                    </Recommend>
+                  ) : (
                     <Field label="פירוט">
-                      <textarea className="textarea" rows={2} value={p.text} maxLength={2000} onChange={(e) => setPoint(kind, i, { text: e.target.value })} placeholder="מה ראית, ומתי - ותתקבל המלצה על הציר ואופן המימוש" aria-label={`פירוט ${name}`} />
+                      <textarea className="textarea" rows={2} value={p.text} maxLength={2000} onChange={(e) => setPoint(kind, i, { text: e.target.value })} placeholder="מה ראית, ומתי" aria-label={`פירוט ${name}`} />
                     </Field>
-                  </Recommend>
+                  )}
                 </fieldset>
               );
             })}
@@ -242,7 +282,8 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
 
         <div className="field fb-score" role="group" aria-labelledby="fb-score-l">
           <span id="fb-score-l">
-            ציון להתנסות<span className="req"> *</span>
+            {spec.scoreLabel}
+            <span className="req"> *</span>
           </span>
           <div className="row gap-12 wrap fb-score-row">
             <input
@@ -253,7 +294,7 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
               value={draft.score}
               onChange={(e) => update({ ...draft, score: e.target.value.replace(/\D/g, '') })}
               placeholder="0-100"
-              aria-label="ציון להתנסות, מ-0 עד 100"
+              aria-label={`${spec.scoreLabel}, מ-0 עד 100`}
               aria-invalid={badScore || undefined}
               aria-describedby="fb-band"
             />
@@ -263,8 +304,8 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
               {badScore && <span className="small text-red">ציון בין 0 ל-100</span>}
             </span>
           </div>
-          <span className="tiny muted fb-legend-title">מקרא הערכה להתנסות</span>
-          <ol className="fb-legend" aria-label="מקרא הערכה להתנסות">
+          <span className="tiny muted fb-legend-title">{spec.recommendFor ? 'מקרא הערכה להתנסות' : 'מקרא הערכה'}</span>
+          <ol className="fb-legend" aria-label={spec.recommendFor ? 'מקרא הערכה להתנסות' : 'מקרא הערכה'}>
             {SCORE_BANDS.map((b) => (
               <li key={b.label} className={`t-${b.tone}${band === b ? ' on' : ''}`} aria-current={band === b || undefined}>
                 <b>{b.label}</b>
@@ -273,6 +314,16 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
             ))}
           </ol>
         </div>
+        <Field label="מה הציון אומר" hint="משפט או שניים מתחת לציון במסמך - לא חובה">
+          <textarea
+            className="textarea"
+            rows={2}
+            value={draft.form.scoreReason ?? ''}
+            maxLength={2000}
+            onChange={(e) => update({ ...draft, form: { ...draft.form, scoreReason: e.target.value } })}
+            placeholder="לדוגמה: הציון משקף קפיצת מדרגה פיקודית, לצד נקודות חידוד ברורות"
+          />
+        </Field>
         <ErrorBox error={error} />
       </div>
     </Modal>
@@ -428,12 +479,13 @@ function AxesGuide() {
  * given, or (before it is given) the form with the cadet, the experience and its date filled in.
  */
 export function FeedbackWordButton({ x, small }: { x: Experience; small?: boolean }) {
+  const { settings } = useSession();
   const given = x.status === 'done';
   if (given && !x.feedbackForm) return null;
   const form = given ? x.feedbackForm : null;
   const download = () => {
     const topic = experienceName(x.kind, x.role, x.span);
-    const file = feedbackDocx({ cadetName: x.cadetName, topic, date: experienceDates(x), form, score: given ? x.score : null });
+    const file = feedbackDocx({ kind: 'experience', heading: docHeading(settings), cadetName: x.cadetName, topic, date: experienceDates(x), form, score: given ? x.score : null });
     void shareOrSave(feedbackDocName(x.cadetName, topic), new Blob([file as BlobPart], { type: DOCX_TYPE }));
   };
   return (

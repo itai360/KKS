@@ -603,6 +603,8 @@ export function apiRouter(): Router {
       defaultDeadlineTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
       overloadThreshold: z.number().int().min(1).max(200),
       readinessWarnThreshold: z.number().int().min(0).max(100),
+      docClassification: z.string().trim().max(40),
+      docHeader: z.string().trim().max(400),
       domains: z.array(z.string().trim().min(1).max(60)).min(1).max(40),
       staffGroups: z
         .array(

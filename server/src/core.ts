@@ -65,6 +65,8 @@ const DEFAULT_SETTINGS: CourseSettings = {
   defaultDeadlineTime: '18:00',
   overloadThreshold: 12,
   readinessWarnThreshold: 70,
+  docClassification: 'בלמ"ס',
+  docHeader: '',
   domains: DEFAULT_DOMAINS,
   staffGroups: DEFAULT_STAFF_GROUPS,
   staffPermissions: {},
