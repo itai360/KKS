@@ -1,5 +1,6 @@
-// A week's activity file (תיק פעילות): filled in by the one looking after the activity files with the week's lead,
-// and moved on - built, waiting for the company commander, sent on to headquarters, approved.
+// A week's activity file (תיק פעילות): opened by anyone on the staff, filled in by whoever opened it, the one looking
+// after the activity files and the week's lead, and moved on - built, waiting for the company commander, sent on to
+// headquarters, approved.
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ActivityFile, ActivityFilesWeek, Notification } from '../../shared/types';
@@ -24,8 +25,14 @@ describe('activity files', () => {
     expect((await c.s1.patch('/api/settings', { activityFileOwners: [c.ids.s1] })).status).toBe(403);
     expect((await c.cmd.patch('/api/settings', { activityFileOwners: [c.ids.s1] })).status).toBe(200);
 
-    // the week's lead opens it; someone else on the staff may not
-    expect((await c.s3.post('/api/activity-files', { weekId: field })).status).toBe(403);
+    // anyone on the staff opens one - and works on the one they opened, as its people do
+    const mine = await c.s3.post('/api/activity-files', { weekId: field, title: 'תיק מסע' });
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+    expect(mine.body).toMatchObject({ canEdit: true });
+    expect((mine.body as ActivityFile).owners.map((o) => o.id)).toEqual([c.ids.s1, c.ids.s2, c.ids.s3]);
+    expect((await c.s3.patch(`/api/activity-files/${mine.body.id}`, { status: 'awaiting' })).status).toBe(200);
+    expect((await c.cmd.patch(`/api/activity-files/${mine.body.id}`, { status: 'approved' })).status).toBe(200);
+    expect(notificationsOf(c.ids.s3).at(-1)).toMatchObject({ title: 'תיק מסע של שבוע שטח אושר' });
     const made = await c.s2.post('/api/activity-files', { weekId: field, link: 'https://drive.example/file/1' });
     expect(made.status, JSON.stringify(made.body)).toBe(200);
     const file = made.body as ActivityFile;
@@ -40,19 +47,21 @@ describe('activity files', () => {
     expect((await c.s2.post('/api/activity-files', { weekId: field, link: 'x'.repeat(1001) })).status).toBe(400);
     expect((await c.s2.del(`/api/activity-files/${second.body.id}`)).status).toBe(200);
 
-    // every week, with its files - the files' person may open one for any week
+    // every week, with its files - and anyone may open one, for any week
     const all = (await c.s3.get('/api/activity-files')).body as ActivityFilesWeek[];
     expect(all.map((w) => [w.name, w.files.length, w.canAdd])).toEqual([
-      ['שבוע שטח', 1, false],
+      ['שבוע שטח', 2, true],
       ['שבוע מטווחים', 0, true],
     ]);
+    // the one s3 opened is theirs to work on; the week's own is not
+    expect(all[0].files.map((f) => [f.title, f.canEdit])).toEqual([['תיק מסע', true], ['תיק פעילות', false]]);
     expect(((await c.s1.get('/api/activity-files')).body as ActivityFilesWeek[]).every((w) => w.canAdd)).toBe(true);
     expect((await c.s1.get(`/api/activity-files?week=${other}`)).body).toHaveLength(1);
 
     // waiting for approval: the commander hears, and it leaves the bell once it moves on
     expect((await c.s1.patch(`/api/activity-files/${file.id}`, { status: 'awaiting', note: 'חסר נספח בטיחות' })).status).toBe(200);
     expect(notificationsOf(c.ids.cmd).at(-1)).toMatchObject({ type: 'activity_file', category: 'action', title: 'תיק פעילות של שבוע שטח ממתין לאישורך', link: `/weeks/${field}` });
-    const bell = async () => ((await c.cmd.get('/api/notifications')).body as Notification[]).filter((n) => n.type === 'activity_file').length;
+    const bell = async () => ((await c.cmd.get('/api/notifications')).body as Notification[]).filter((n) => n.type === 'activity_file' && !n.finished).length;
     expect(await bell()).toBe(1);
     // sent back: its people hear, with what is missing
     expect((await c.cmd.patch(`/api/activity-files/${file.id}`, { status: 'building' })).status).toBe(200);
@@ -67,6 +76,7 @@ describe('activity files', () => {
     expect((await c.s3.patch(`/api/activity-files/${file.id}`, { status: 'building' })).status).toBe(403);
     expect((await c.s3.del(`/api/activity-files/${file.id}`)).status).toBe(403);
     expect((await c.s2.del(`/api/activity-files/${file.id}`)).status).toBe(200);
+    expect((await c.s3.del(`/api/activity-files/${mine.body.id}`)).status).toBe(200);
     expect(((await c.s2.get(`/api/activity-files?week=${field}`)).body as ActivityFilesWeek[])[0].files).toEqual([]);
   });
 });

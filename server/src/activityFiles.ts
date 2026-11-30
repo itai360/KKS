@@ -1,8 +1,9 @@
 import { weekWithinCourse } from '../../shared/sort';
 // A week's activity file (תיק פעילות, shared/activityFiles.ts): its path and where it stands - built, waiting for the
-// company commander's approval, sent on to headquarters, approved. It is filled in by the people who look after
-// the activity files (chosen in the course, settings.activityFileOwners) with the week's lead; they and the
-// commander move it on. Waiting for approval tells the commander; approved, or sent back to be built, tells them.
+// company commander's approval, sent on to headquarters, approved. Anyone on the staff may open one for a week; it is
+// filled in by whoever opened it, the people who look after the activity files (chosen in the course,
+// settings.activityFileOwners) and the week's lead; they and the commander move it on. Waiting for approval tells the
+// commander; approved, or sent back to be built, tells them.
 
 import { z } from 'zod';
 import { ACTIVITY_FILE_STATUS_LABELS, ACTIVITY_FILE_STATUSES, type ActivityFileStatus } from '../../shared/activityFiles';
@@ -21,6 +22,8 @@ interface FileRow {
   note: string;
   status_at: string | null;
   status_by_name: string | null;
+  created_by: number | null;
+  created_by_name: string | null;
 }
 
 interface WeekRow {
@@ -41,15 +44,17 @@ function keepers(): { id: number; name: string }[] {
   return ids.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id)! }));
 }
 
-/** who fills a week's activity file in: the activity files' people and the week's lead */
-function ownersOf(week: Pick<WeekRow, 'lead_id' | 'lead_name'>, keep = keepers()): { id: number; name: string }[] {
+/** who fills a week's activity file in: the activity files' people, the week's lead - and whoever opened the file */
+function ownersOf(week: Pick<WeekRow, 'lead_id' | 'lead_name'>, keep = keepers(), file?: Pick<FileRow, 'created_by' | 'created_by_name'>): { id: number; name: string }[] {
   const out = [...keep];
   if (week.lead_id && week.lead_name && !out.some((o) => o.id === week.lead_id)) out.push({ id: week.lead_id, name: week.lead_name });
+  if (file?.created_by && file.created_by_name && !out.some((o) => o.id === file.created_by)) out.push({ id: file.created_by, name: file.created_by_name });
   return out;
 }
 
-/** may open and move on a week's activity file: its people and the commander */
-const mayEdit = (actor: UserRow, week: Pick<WeekRow, 'lead_id'>) => actor.role === 'commander' || (getSettings().activityFileOwners ?? []).includes(actor.id) || week.lead_id === actor.id;
+/** may move a week's activity file on: whoever opened it, its people and the commander (anyone on the staff opens one) */
+const mayEdit = (actor: UserRow, week: Pick<WeekRow, 'lead_id'>, file?: Pick<FileRow, 'created_by'>) =>
+  actor.role === 'commander' || (getSettings().activityFileOwners ?? []).includes(actor.id) || week.lead_id === actor.id || (!!file && file.created_by === actor.id);
 
 const WEEKS = 'SELECT w.id, w.number, w.name, w.start_date, w.end_date, w.lead_id, u.display_name AS lead_name FROM weeks w LEFT JOIN users u ON u.id = w.lead_id';
 
@@ -60,7 +65,7 @@ function weekRow(id: number): WeekRow {
 }
 
 const FILES =
-  'SELECT f.id, f.week_id, f.title, f.status, f.link, f.note, f.status_at, u.display_name AS status_by_name FROM activity_files f LEFT JOIN users u ON u.id = f.status_by';
+  'SELECT f.id, f.week_id, f.title, f.status, f.link, f.note, f.status_at, u.display_name AS status_by_name, f.created_by, c.display_name AS created_by_name FROM activity_files f LEFT JOIN users u ON u.id = f.status_by LEFT JOIN users c ON c.id = f.created_by';
 
 function toFile(f: FileRow, week: WeekRow, actor: UserRow, keep: { id: number; name: string }[]): ActivityFile {
   return {
@@ -72,8 +77,8 @@ function toFile(f: FileRow, week: WeekRow, actor: UserRow, keep: { id: number; n
     note: f.note,
     statusAt: f.status_at,
     statusByName: f.status_by_name,
-    owners: ownersOf(week, keep),
-    canEdit: mayEdit(actor, week),
+    owners: ownersOf(week, keep, f),
+    canEdit: mayEdit(actor, week, f),
   };
 }
 
@@ -90,7 +95,8 @@ export function activityFiles(actor: UserRow, weekId?: number): ActivityFilesWee
     endDate: w.end_date,
     leadId: w.lead_id,
     leadName: w.lead_name,
-    canAdd: mayEdit(actor, w),
+    // anyone on the staff opens one
+    canAdd: true,
     files: files.filter((f) => f.week_id === w.id).map((f) => toFile(f, w, actor, keep)),
   }));
 }
@@ -107,7 +113,6 @@ export const newFileSchema = z.object({
 export function createActivityFile(actor: UserRow, raw: unknown): ActivityFile {
   const p = newFileSchema.parse(raw);
   const w = weekRow(p.weekId);
-  if (!mayEdit(actor, w)) throw forbidden('תיק פעילות פותחים מי שאחראים על תיקי הפעילות, אחראי השבוע ומפקד הקורס');
   const now = nowIso();
   const id = db().run(
     'INSERT INTO activity_files(week_id, title, link, created_by, created_at, updated_at, status_at, status_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -145,7 +150,7 @@ export function updateActivityFile(actor: UserRow, id: number, raw: unknown): Ac
   const f = db().get<FileRow>(`${FILES} WHERE f.id = ?`, id);
   if (!f) throw notFound('תיק הפעילות לא נמצא');
   const w = weekRow(f.week_id);
-  if (!mayEdit(actor, w)) throw forbidden('את תיק הפעילות מעדכנים מי שאחראים עליו ומפקד הקורס');
+  if (!mayEdit(actor, w, f)) throw forbidden('את תיק הפעילות מעדכנים מי שפתח אותו, מי שאחראים עליו ומפקד הקורס');
   const now = nowIso();
   db().run(
     'UPDATE activity_files SET title = coalesce(?, title), link = coalesce(?, link), note = coalesce(?, note), updated_at = ? WHERE id = ?',
@@ -168,7 +173,7 @@ export function updateActivityFile(actor: UserRow, id: number, raw: unknown): Ac
 function tell(actor: UserRow, f: FileRow, was: ActivityFileStatus, w: WeekRow): void {
   const link = `/weeks/${w.id}`;
   const ref = `activity-file:${f.id}`;
-  const people = ownersOf(w).map((o) => o.id);
+  const people = ownersOf(w, keepers(), f).map((o) => o.id);
   if (f.status === 'awaiting') {
     notify(commanderIds(), { type: 'activity_file', category: 'action', title: `${f.title} של ${w.name} ממתין לאישורך`, link, ref }, actor.id);
   } else if (f.status === 'approved') {
@@ -181,7 +186,7 @@ function tell(actor: UserRow, f: FileRow, was: ActivityFileStatus, w: WeekRow): 
 export function deleteActivityFile(actor: UserRow, id: number): void {
   const f = db().get<FileRow>(`${FILES} WHERE f.id = ?`, id);
   if (!f) throw notFound('תיק הפעילות לא נמצא');
-  if (!mayEdit(actor, weekRow(f.week_id))) throw forbidden();
+  if (!mayEdit(actor, weekRow(f.week_id), f)) throw forbidden();
   db().run('DELETE FROM activity_files WHERE id = ?', id);
   changed('weeks');
 }
