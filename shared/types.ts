@@ -561,6 +561,15 @@ export interface GoogleCalendarStatus {
   /** waiting to be written; refused or waiting for an account */
   pending: number;
   failed: number;
+  /** one's personal calendar for the tasks others give one (server: taskSlots.ts) - none chosen: null */
+  tasks?: TaskSlotTarget | null;
+}
+
+/** where the tasks others give one get their time to work on them: one's Google calendar, and the block's length */
+export interface TaskSlotTarget {
+  calendarId: string;
+  name: string;
+  minutes: number;
 }
 
 export interface ExternalEvent {

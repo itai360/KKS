@@ -161,6 +161,12 @@ function GoogleSection() {
   const setCourse = (calendarId: string | null) =>
     run(() => api.put<GoogleCalendarStatus>('/api/google/calendar/course', { calendarId }), calendarId ? 'אירועי יומן הקורס ייכנסו ל-Google' : 'אירועי יומן הקורס לא ייכנסו עוד ל-Google');
   const syncNow = () => run(async () => (await api.post<{ status: GoogleCalendarStatus }>('/api/google/calendar/sync')).status);
+  // the tasks others give: each gets its time to work on it in this calendar
+  const setTasks = (calendarId: string | null, minutes = s.tasks?.minutes ?? 60) =>
+    run(
+      () => api.put<GoogleCalendarStatus>('/api/google/calendar/tasks', { calendarId, minutes }),
+      calendarId ? 'משימות שמקבלים מאחרים ייכנסו ללוז האישי, בזמן פנוי לפני התג"ב' : 'משימות לא ייכנסו עוד ללוז האישי',
+    );
 
   return (
     <section className="g-set" aria-labelledby="g-set-google">
@@ -218,6 +224,38 @@ function GoogleSection() {
             ))}
           </select>
         </label>
+      )}
+      {s.available && (
+        <div className="g-set-row g-set-tasks">
+          <span className="g-set-text">
+            <b>משימות שמקבלים מאחרים - ללוז האישי</b>
+            <small>
+              {s.tasks
+                ? `כשמישהו אחר נותן לך משימה, נמצא לה זמן פנוי לפני התג"ב - לפי הלו"ז שלך בקורס וביומן - והיא תיכנס ל"${s.tasks.name}" עם התג"ב שלה. תקבל/י התראה מתי.`
+                : 'בוחרים יומן Google אישי (לדוגמה "לוז אישי"), וכל משימה שמישהו אחר נותן לך תיכנס אליו בזמן פנוי לפני התג"ב - עם התראה מתי.'}
+            </small>
+          </span>
+          <span className="g-set-tasks-pick">
+            <select className="g-set-select" aria-label="היומן האישי למשימות" value={s.tasks?.calendarId ?? ''} disabled={busy || (!s.connected && !s.tasks)} onChange={(e) => void setTasks(e.target.value || null)}>
+              <option value="">{s.connected ? 'לא נכנסות ללוז' : 'קודם מתחברים'}</option>
+              {s.tasks && !s.calendars.some((c) => c.id === s.tasks!.calendarId) && <option value={s.tasks.calendarId}>{s.tasks.name}</option>}
+              {s.calendars.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.summary}
+                </option>
+              ))}
+            </select>
+            {s.tasks && (
+              <select className="g-set-select" aria-label="אורך הזמן לכל משימה" value={s.tasks.minutes} disabled={busy} onChange={(e) => void setTasks(s.tasks!.calendarId, Number(e.target.value))}>
+                {[30, 45, 60, 90, 120].map((m) => (
+                  <option key={m} value={m}>
+                    {m < 60 ? `${m} דק'` : m === 60 ? 'שעה' : m === 90 ? 'שעה וחצי' : 'שעתיים'}
+                  </option>
+                ))}
+              </select>
+            )}
+          </span>
+        </div>
       )}
       {s.available && (s.pending > 0 || s.failed > 0) && (
         <div className="g-set-row">

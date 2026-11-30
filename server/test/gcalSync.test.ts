@@ -5,7 +5,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/db';
-import { googleIdOf, setGcalFetch, writtenUids } from '../src/gcalSync';
+import { googleIdOf, setGcalFetch, taskSlotGoogleId, writtenUids } from '../src/gcalSync';
+import { findSlot } from '../src/taskSlots';
+import { zonedIso } from '../../shared/dates';
 import { login, setup, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -98,6 +100,17 @@ class FakeGoogle {
       if (this.cal(cal).has(newId)) return Response.json({ error: { code: 409 } }, { status: 409 });
       this.cal(cal).set(newId, { body: b, status: String(b.status ?? 'confirmed') });
       return Response.json({ ...b, id: newId, iCalUID: `${newId}@google.com` });
+    }
+    // a calendar's events between two moments (as Google: its timed ones by their start)
+    if (method === 'GET' && !id) {
+      const q = new URLSearchParams(m[4]);
+      const from = Date.parse(q.get('timeMin')!);
+      const to = Date.parse(q.get('timeMax')!);
+      const items = [...this.cal(cal).entries()]
+        .filter(([, e]) => e.status !== 'cancelled')
+        .map(([eid, e]) => ({ id: eid, status: e.status, ...e.body }) as { id: string; status: string; start?: { dateTime?: string }; end?: { dateTime?: string } })
+        .filter((e) => e.start?.dateTime && Date.parse(e.end!.dateTime!) > from && Date.parse(e.start.dateTime) < to);
+      return Response.json({ items });
     }
     const ev = this.cal(cal).get(id!);
     if (!ev) return Response.json({ error: { code: 404 } }, { status: 404 });
@@ -375,5 +388,70 @@ describe('when Google cannot', () => {
     // a change now waits for an account
     await c.cmd.patch(`/api/events/${id}`, { title: 'אחר' });
     expect((await c.cmd.get(`/api/events/${id}`)).body.google).toMatchObject({ state: 'off' });
+  });
+});
+
+describe("a task someone else gives, in one's own calendar", () => {
+  const at = (day: string, time: string) => Date.parse(zonedIso(day, time, 'Asia/Jerusalem'));
+
+  it('finds the first free time in working hours before the deadline', () => {
+    const zone = 'Asia/Jerusalem';
+    // Thursday 1.10, 10:15: busy until 12:00, then a half hour, then busy until 14:00 - an hour from 14:00
+    const busy = [{ start: at('2026-10-01', '10:00'), end: at('2026-10-01', '12:00') }, { start: at('2026-10-01', '12:30'), end: at('2026-10-01', '14:00') }];
+    expect(findSlot(busy, { from: at('2026-10-01', '10:10'), until: at('2026-10-04', '18:00'), minutes: 60, zone })).toEqual({ start: at('2026-10-01', '14:00'), end: at('2026-10-01', '15:00') });
+    // half an hour fits in the gap
+    expect(findSlot(busy, { from: at('2026-10-01', '10:10'), until: at('2026-10-04', '18:00'), minutes: 30, zone })).toEqual({ start: at('2026-10-01', '12:00'), end: at('2026-10-01', '12:30') });
+    // Thursday evening full: Friday (to 13:00), not Saturday, then Sunday
+    const evening = [{ start: at('2026-10-01', '20:00'), end: at('2026-10-02', '12:30') }];
+    expect(findSlot(evening, { from: at('2026-10-01', '20:30'), until: at('2026-10-05', '18:00'), minutes: 60, zone })).toEqual({ start: at('2026-10-04', '08:00'), end: at('2026-10-04', '09:00') });
+    // no room before the deadline
+    expect(findSlot(busy, { from: at('2026-10-01', '10:10'), until: at('2026-10-01', '12:20'), minutes: 60, zone })).toBeNull();
+  });
+
+  it("is put into the personal calendar one chose - at a time free of one's course events and calendar - and said; passed on, taken out", async () => {
+    turnOn();
+    await connect(c.s1, '/', 'staff-code');
+    let status = (await c.s1.put('/api/google/calendar/tasks', { calendarId: STAFF, minutes: 60 })).body;
+    expect(status.tasks).toEqual({ calendarId: STAFF, name: STAFF, minutes: 60 });
+    expect((await c.s1.put('/api/google/calendar/tasks', { calendarId: COURSE })).status).toBe(400);
+    // s1 is in charge of a lesson until 12:00, and their own calendar has something 12:30-14:00
+    await c.cmd.post('/api/events', { date: '2026-10-01', startTime: '10:00', endTime: '12:00', title: 'שיעור', ownerId: c.ids.s1 });
+    g.cal(STAFF).set('mine1', { body: { summary: 'רופא', start: { dateTime: zonedIso('2026-10-01', '12:30', 'Asia/Jerusalem') }, end: { dateTime: zonedIso('2026-10-01', '14:00', 'Asia/Jerusalem') } }, status: 'confirmed' });
+
+    // their own task: nothing put in
+    await c.s1.post('/api/tasks', { title: 'משימה שלי', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-04', '18:00', 'Asia/Jerusalem') });
+    expect(g.live(STAFF).map(([id]) => id)).toEqual(['mine1']);
+
+    // one the commander gives them: an hour from 14:00, with its deadline
+    const made = await c.cmd.post('/api/tasks', { title: 'הכנת תדריך בטיחות', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-04', '18:00', 'Asia/Jerusalem') });
+    const taskId = made.body.ids[0] as number;
+    const block = g.cal(STAFF).get(taskSlotGoogleId(taskId, c.ids.s1));
+    expect(block?.body).toMatchObject({ start: { dateTime: '2026-10-01T14:00:00', timeZone: 'Asia/Jerusalem' }, end: { dateTime: '2026-10-01T15:00:00' } });
+    expect(String(block?.body.summary)).toBe('משימה: הכנת תדריך בטיחות · תג"ב ראשון 4.10 18:00');
+    const said = db().get<{ title: string; body: string }>("SELECT title, body FROM notifications WHERE user_id = ? AND type = 'task_slot'", c.ids.s1);
+    expect(said).toEqual({ title: 'זמן לעבודה על "הכנת תדריך בטיחות": חמישי 1.10 14:00-15:00', body: `נכנס ל"${STAFF}" · תג"ב ראשון 4.10 18:00` });
+
+    // a second task: not on top of the first
+    const second = (await c.cmd.post('/api/tasks', { title: 'סיכום שבוע', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-04', '18:00', 'Asia/Jerusalem') })).body.ids[0] as number;
+    expect(g.cal(STAFF).get(taskSlotGoogleId(second, c.ids.s1))?.body).toMatchObject({ start: { dateTime: '2026-10-01T15:00:00' } });
+
+    // passed to someone else: out of the calendar
+    expect((await c.cmd.patch(`/api/tasks/${taskId}`, { ownerId: c.ids.s2 })).status).toBe(200);
+    expect(g.live(STAFF).map(([id]) => id)).not.toContain(taskSlotGoogleId(taskId, c.ids.s1));
+    // no calendar chosen any more: nothing put in
+    status = (await c.s1.put('/api/google/calendar/tasks', { calendarId: null })).body;
+    expect(status.tasks).toBeNull();
+    const third = (await c.cmd.post('/api/tasks', { title: 'עוד משימה', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-04', '18:00', 'Asia/Jerusalem') })).body.ids[0] as number;
+    expect(g.cal(STAFF).get(taskSlotGoogleId(third, c.ids.s1))).toBeUndefined();
+  });
+
+  it('says so when there is no free time before the deadline', async () => {
+    turnOn();
+    await connect(c.s1, '/', 'staff-code');
+    await c.s1.put('/api/google/calendar/tasks', { calendarId: STAFF, minutes: 120 });
+    // due in an hour: no two hours before it
+    const made = await c.cmd.post('/api/tasks', { title: 'דחוף', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-01', '11:00', 'Asia/Jerusalem') });
+    expect(made.status).toBe(200);
+    expect(db().get<{ title: string }>("SELECT title FROM notifications WHERE user_id = ? AND type = 'task_slot'", c.ids.s1)?.title).toBe('לא נמצא זמן פנוי לעבודה על "דחוף" לפני התג"ב');
   });
 });

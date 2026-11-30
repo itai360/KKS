@@ -3688,6 +3688,23 @@
   max-width: 48%;
   text-overflow: ellipsis;
 }
+/* the tasks' personal calendar and the block's length, side by side - the calendar's name gives way first */
+.g-set-tasks-pick {
+  display: flex;
+  gap: 6px;
+  flex: 0 1 50%;
+  min-width: 0;
+  justify-content: flex-end;
+}
+.g-set .g-set-tasks-pick .g-set-select {
+  max-width: none;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.g-set .g-set-tasks-pick .g-set-select:first-child {
+  flex: 1 1 auto;
+  min-width: 120px;
+}
 /* the event card: where it is in Google, and whether Google has it as it is here */
 .ic-google {
   display: inline-flex;

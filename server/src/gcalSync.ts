@@ -821,3 +821,42 @@ export async function calendarStatus(actor: UserRow): Promise<GoogleCalendarStat
     failed: counts?.failed ?? 0,
   };
 }
+
+// ---------------- a task's time to work on it, in one's own calendar (taskSlots.ts) ----------------
+
+/** this person's account can write to Google now */
+export const gcalReady = (userId: number): boolean => gcalAvailable() && linkOf(userId)?.state === 'ok';
+
+/** a task's work slot's id in Google: the database's key, "0" (no event's id starts so), the task and the person */
+export const taskSlotGoogleId = (taskId: number, userId: number) => `${eventKey()}0t${taskId.toString(32)}u${userId.toString(32)}`;
+
+/** what one is busy with in one of one's Google calendars between two moments: its timed events, not those marked free */
+export async function busyInCalendar(userId: number, calendarId: string, from: Date, to: Date): Promise<{ start: number; end: number }[]> {
+  const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', maxResults: '250', orderBy: 'startTime' });
+  const res = await ok(await call(userId, 'GET', `/calendars/${encodeURIComponent(calendarId)}/events?${q}`), 'events');
+  const items = ((await res.json()) as { items?: { status?: string; transparency?: string; start?: { dateTime?: string }; end?: { dateTime?: string } }[] }).items ?? [];
+  return items
+    .filter((e) => e.status !== 'cancelled' && e.transparency !== 'transparent' && e.start?.dateTime && e.end?.dateTime)
+    .map((e) => ({ start: Date.parse(e.start!.dateTime!), end: Date.parse(e.end!.dateTime!) }))
+    .filter((b) => Number.isFinite(b.start) && Number.isFinite(b.end) && b.end > b.start);
+}
+
+/** an event of one's own written into one's calendar by its fixed id: in place, or made */
+export async function writeOwnEvent(userId: number, calendarId: string, gid: string, body: Record<string, unknown>): Promise<void> {
+  const cal = encodeURIComponent(calendarId);
+  let res = await call(userId, 'PATCH', `/calendars/${cal}/events/${gid}`, { ...body, status: 'confirmed' });
+  if (res.status === 404 || res.status === 410) {
+    res = await call(userId, 'POST', `/calendars/${cal}/events`, { ...body, id: gid });
+    if (res.status === 409) res = await call(userId, 'PATCH', `/calendars/${cal}/events/${gid}`, { ...body, status: 'confirmed' });
+  }
+  await ok(res, 'write');
+}
+
+/** and taken out of it (gone there already is the same) */
+export async function removeOwnEvent(userId: number, calendarId: string, gid: string): Promise<void> {
+  const res = await call(userId, 'DELETE', `/calendars/${encodeURIComponent(calendarId)}/events/${gid}`);
+  if (!res.ok && res.status !== 404 && res.status !== 410) await ok(res, 'delete');
+}
+
+/** the words Google's refusal comes to, for the person reading it */
+export const googleFailure = (e: unknown): string => failureText(e);

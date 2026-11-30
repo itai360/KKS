@@ -21,6 +21,7 @@ import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, forbidden, notFound, nowIso, tz } from './core';
 import { db } from './db';
 import { changed, logActivity, notify } from './journal';
+import { queueTaskSlot } from './taskSlotQueue';
 import {
   approverIds,
   canApprove,
@@ -268,6 +269,8 @@ export function createTasks(actor: UserRow, raw: CreateTaskInput, opts: CreateOp
               },
           actor.id,
         );
+        // given by someone else: its time to work on it, in the owner's own calendar (taskSlots.ts)
+        queueTaskSlot(id, unit.owner, actor.id);
         // the attached follow it: told so, not handed it - a commander oversees it (בבקרה)
         for (const watching of [true, false]) {
           notify(
@@ -447,6 +450,7 @@ export function updateTask(actor: UserRow, id: number, raw: UpdateTaskInput, byp
         actor.id,
       );
       notify([t.owner_id], { type: 'owner_changed', category: 'info', title: `המשימה "${t.title}" הועברה ל${newOwner.display_name}`, taskId: id }, actor.id);
+      queueTaskSlot(id, newOwner.id, actor.id);
     }
     if (patch.participantIds !== undefined) {
       const ownerId = patch.ownerId ?? t.owner_id;

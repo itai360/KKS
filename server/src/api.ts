@@ -40,6 +40,7 @@ import { streamHandler } from './realtime';
 import { v3Router } from './api3';
 import { gcalRouter } from './gcalApi';
 import { driveCallback, takpatzRouter } from './takpatzRoutes';
+import { placeTaskSlots, setSlotTarget, slotTarget } from './taskSlots';
 import { calendarStatus, connectFailure, connectUrl, disconnect, eventGoogle, finishConnect, googleOfMany, setCourseTarget, signInWaiting, setEventTarget, syncAfterChange, syncGoogle, takeCalendarRequest } from './gcalSync';
 import { newPassword } from './netguard';
 import { completeSignIn, disable, enable, issueTicket, recoveryLeft, regenerateRecovery, startSetup, turnOff } from './twofactor';
@@ -179,6 +180,11 @@ function noteGoogleRequest(email: string, name: string): void {
   );
   db().run('DELETE FROM google_requests WHERE email NOT IN (SELECT email FROM google_requests ORDER BY last_at DESC LIMIT ?)', GOOGLE_REQUESTS_KEPT);
   changed('users');
+}
+
+/** the Google Calendar state for this person - with their personal calendar for the tasks others give */
+async function googleStatus(u: UserRow) {
+  return { ...(await calendarStatus(u)), tasks: slotTarget(u.id) };
 }
 
 export function apiRouter(): Router {
@@ -706,8 +712,10 @@ export function apiRouter(): Router {
     res.json(list);
   });
 
-  r.post('/tasks', (req, res) => {
+  r.post('/tasks', async (req, res) => {
     const ids = createTasks(me(req), req.body);
+    // given to someone else: its time to work on it, in their calendar (when they chose one)
+    await placeTaskSlots();
     res.json({ ids });
   });
 
@@ -716,10 +724,12 @@ export function apiRouter(): Router {
   r.get('/tasks/:id/subtasks', (req, res) => res.json(subtasksOf(me(req), id(req.params.id))));
 
   // allCopies: a task given to several people is edited for all of them (its creator or the commander)
-  r.patch('/tasks/:id', (req, res) => {
+  r.patch('/tasks/:id', async (req, res) => {
     const { allCopies, ...patch } = (req.body ?? {}) as { allCopies?: unknown } & Record<string, unknown>;
     if (allCopies === true) updateTaskEverywhere(me(req), id(req.params.id), patch);
     else updateTask(me(req), id(req.params.id), patch);
+    // passed to someone: its block in their calendar; passed on or cancelled: out of the one it was in
+    await placeTaskSlots();
     res.json(taskDetail(me(req), id(req.params.id)));
   });
 
@@ -1141,7 +1151,7 @@ export function apiRouter(): Router {
     res.json(gradeSheetStatus(me(req)));
   });
 
-  r.get('/google/calendar', async (req, res) => res.json(await calendarStatus(me(req))));
+  r.get('/google/calendar', async (req, res) => res.json(await googleStatus(me(req))));
   r.post('/google/calendar/connect', (req, res) => {
     const { back } = z.object({ back: z.string().max(300).optional() }).parse(req.body ?? {});
     res.json({ url: connectUrl(me(req), origin(req), back) });
@@ -1149,7 +1159,12 @@ export function apiRouter(): Router {
   r.delete('/google/calendar', async (req, res) => {
     disconnect(me(req).id);
     changed('events');
-    res.json(await calendarStatus(me(req)));
+    res.json(await googleStatus(me(req)));
+  });
+  // one's personal calendar for the tasks others give: each gets its time to work on it there (taskSlots.ts)
+  r.put('/google/calendar/tasks', async (req, res) => {
+    await setSlotTarget(me(req), req.body ?? {});
+    res.json(await googleStatus(me(req)));
   });
   // the Google calendar every event of the course's calendar goes to (from today on): the commander's choice
   r.put('/google/calendar/course', async (req, res) => {
@@ -1157,13 +1172,14 @@ export function apiRouter(): Router {
     await setCourseTarget(me(req), calendarId);
     await syncGoogle(4000, 10);
     changed('events');
-    res.json(await calendarStatus(me(req)));
+    res.json(await googleStatus(me(req)));
   });
   // what still waits goes out (the calendar asks while some wait)
   r.post('/google/calendar/sync', async (req, res) => {
+    await placeTaskSlots(3000);
     const out = await syncGoogle(8000, 25);
     if (out.done) changed('events');
-    res.json({ ...out, status: await calendarStatus(me(req)) });
+    res.json({ ...out, status: await googleStatus(me(req)) });
   });
 
   // ---------------- Google Calendar ----------------
