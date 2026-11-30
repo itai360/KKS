@@ -10,6 +10,7 @@ import { KindBadge, PriorLessons } from '../components/DebriefBits';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { CalendarWeeksModal } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
+import { Remarks } from '../components/Remarks';
 import { DateTimeInputs, UserPicker, useNewTask } from '../components/NewTask';
 import { BulkCheck, bulkClick, BulkScope, BulkToggle, SwipeRow, useBulk } from '../components/Bulk';
 import { byOpenStatus, GroupedTaskList, TaskBulkScope, TaskRowsAround } from '../components/TaskRow';
@@ -796,6 +797,7 @@ export function WeekPage() {
         </div>
         <div className="col gap-16 sticky-side">
           <LeadWorkflow week={w} />
+          <Remarks subject="week" id={w.id} />
           <PreviousWeekDebrief week={w} />
           {!w.staffPrep && <PriorLessons title="לקחים מהמחזור הקודם לשבוע הזה" context={{ weekId: w.id, canDecide: isCommander || w.leadId === user.id, owner: w.leadId, due: addDays(w.startDate, -2) }} />}
           <PreviousCycle week={w} canCopy={canManage} />

@@ -8,6 +8,7 @@ import { STATUS_LABELS } from '@shared/constants';
 import { DEBRIEF_KIND_LABELS, type DebriefKind } from '@shared/debriefForms';
 import type { PreviousTrackDebriefs, Task, Track, TrackDetail, TrackLeadHistory, TrackLesson } from '@shared/types';
 import { BulkToggle } from '../components/Bulk';
+import { Remarks } from '../components/Remarks';
 import { PreviousDebriefLinks, TrackPreviousDebriefs, usePreviousTrackDebriefs } from '../components/PreviousDebriefs';
 import { ask } from '../components/Confirm';
 import { Icon } from '../components/Icon';
@@ -529,6 +530,7 @@ export function TrackPage() {
                 <p className="small muted mt-8">{data.canManage ? 'עוד לא נכתבו מטרות - "עריכה" כדי להוסיף.' : 'עוד לא נכתבו מטרות.'}</p>
               )}
             </div>
+            <Remarks subject="track" id={t.id} />
             {data.byDomain.length > 0 && (
               <div className="card card-pad">
                 <div className="label-caps mb-12">לפי תחום</div>

@@ -17000,6 +17000,41 @@ html:has(.subtask-fold) {
   text-decoration: none;
   max-width: 100%;
 }
+/* ---------- remarks on a week or a track (components/Remarks.tsx) ---------- */
+.remark-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.remark {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+}
+.remark-meta {
+  align-items: center;
+  min-height: 24px;
+}
+.remark-who {
+  color: var(--ink-2);
+}
+.remark-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.remark-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.remark-new .textarea {
+  min-height: 72px;
+}
+
 /* several of them side by side (components/PreviousDebriefs.tsx) */
 .prev-debrief-links {
   display: flex;

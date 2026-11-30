@@ -97,6 +97,7 @@ import { bulkSchema, runBulk } from './bulk';
 import { addAbsence, deleteAbsence, listAbsences, reasonSeenBy, staffLoad } from './absences';
 import { deleteAnnouncement, listAnnouncements, markAnnouncement, postAnnouncement, remindAnnouncement } from './announcements';
 import { listSnapshots, restoreSnapshot, snapshotBefore, takeSnapshot } from './snapshots';
+import { addRemark, deleteRemark, editRemark, remarksOf, subjectSchema } from './remarks';
 import { copyPreviousCycleTasks, coursesOverview, previousCycleDebrief, previousCycleTrackDebrief, previousCycleWeek, previousTrackDebriefs, previousWeekDebriefs, promoteParallelCourse, startNewCourse, viewCourse, viewingCourse } from './courses';
 import {
   addAction,
@@ -519,6 +520,11 @@ export function v3Router(): Router {
     addTopic(me(req), id(req.params.id), req.body);
     res.json(debriefDetail(me(req), id(req.params.id)));
   });
+  // remarks on a week or a track (remarks.ts): anyone on the staff writes; each changes their own
+  r.get('/remarks', (req, res) => res.json(remarksOf(me(req), subjectSchema.parse(req.query.subject), id(String(req.query.id ?? '')))));
+  r.post('/remarks', (req, res) => res.json(addRemark(me(req), req.body)));
+  r.patch('/remarks/:id', (req, res) => res.json(editRemark(me(req), id(req.params.id), req.body)));
+  r.delete('/remarks/:id', (req, res) => res.json(deleteRemark(me(req), id(req.params.id))));
   r.patch('/debrief-topics/:id', (req, res) => res.json(debriefDetail(me(req), updateTopic(me(req), id(req.params.id), req.body))));
   r.delete('/debrief-topics/:id', (req, res) => res.json(debriefDetail(me(req), deleteTopic(me(req), id(req.params.id)))));
 

@@ -377,6 +377,24 @@ export interface TrackDetail {
   previous: { courseName: string; lessons: TrackLesson[]; debriefs: PreviousDebriefLink[] } | null;
 }
 
+/** what a remark is written on */
+export type RemarkSubject = 'week' | 'track';
+
+/** a remark (התייחסות) on a week or a track: free text by someone on the staff */
+export interface Remark {
+  id: number;
+  body: string;
+  createdById: number | null;
+  createdByName: string | null;
+  createdAt: string;
+  /** changed after it was written */
+  edited: boolean;
+  /** the writer's own */
+  canEdit: boolean;
+  /** the writer, or the commander */
+  canDelete: boolean;
+}
+
 /** a debrief of the previous course, to open from this course's week or track */
 export interface PreviousDebriefLink {
   id: number;
