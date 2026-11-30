@@ -6,8 +6,9 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { addDays, shortDate } from '@shared/dates';
 import { STATUS_LABELS } from '@shared/constants';
 import { DEBRIEF_KIND_LABELS, type DebriefKind } from '@shared/debriefForms';
-import type { Task, Track, TrackDetail, TrackLeadHistory, TrackLesson } from '@shared/types';
+import type { PreviousTrackDebriefs, Task, Track, TrackDetail, TrackLeadHistory, TrackLesson } from '@shared/types';
 import { BulkToggle } from '../components/Bulk';
+import { PreviousDebriefLinks, TrackPreviousDebriefs, usePreviousTrackDebriefs } from '../components/PreviousDebriefs';
 import { ask } from '../components/Confirm';
 import { Icon } from '../components/Icon';
 import { UserPicker, useNewTask } from '../components/NewTask';
@@ -25,6 +26,8 @@ export function TracksPage() {
   const { tracks, can, parallel } = useSession();
   const isCommander = can('tracks');
   const { data, loading } = useApi<Track[]>('/api/tracks', ['weeks', 'tasks', 'users']);
+  // each track's debriefs in the previous cycle - fetched once for the list
+  const previous = usePreviousTrackDebriefs();
   const list = data ?? tracks;
   const [creating, setCreating] = useState(false);
   const [leads, setLeads] = useState(false);
@@ -71,7 +74,7 @@ export function TracksPage() {
       ) : (
         <div className="weeks-track fade-in">
           {list.map((t) => (
-            <TrackCard key={t.id} t={t} />
+            <TrackCard key={t.id} t={t} previous={previous} />
           ))}
         </div>
       )}
@@ -83,7 +86,7 @@ export function TracksPage() {
 }
 
 /** one track: opened with a tap; held or right-clicked, a task for it or its tasks without opening it first */
-function TrackCard({ t }: { t: Track }) {
+function TrackCard({ t, previous }: { t: Track; previous: PreviousTrackDebriefs | null }) {
   const navigate = useNavigate();
   const newTask = useNewTask();
   const { viewing } = useSession();
@@ -108,6 +111,7 @@ function TrackCard({ t }: { t: Track }) {
                   {/* nothing in it yet: said in the same line - no empty ring of 0% */}
                   {t.totalTasks === 0 && <span className="muted"> · אין עדיין משימות</span>}
                 </div>
+                <TrackPreviousDebriefs trackId={t.id} all={previous} />
               </div>
               {t.totalTasks > 0 && (
                 <div className="row">
@@ -440,6 +444,11 @@ export function TrackPage() {
           }
         />
 
+        {!!data.previous?.debriefs.length && (
+          <div className="prev-debrief-row">
+            <PreviousDebriefLinks items={data.previous.debriefs} to={(d) => `/tracks/${t.id}/previous-debrief/${d}`} archiveName={data.previous.courseName} />
+          </div>
+        )}
         <div className="grid-3 fade-in">
           <div className="card card-pad row">
             <Ring value={t.readiness} size={104} tone={t.totalTasks === 0 ? 'gray' : undefined} />

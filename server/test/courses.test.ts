@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CourseArchive, CoursesOverview, PreviousCycleDebrief, PreviousCycleWeek, PreviousWeekDebriefs, SnapshotInfo } from '../../shared/types';
+import type { CourseArchive, CoursesOverview, PreviousCycleDebrief, PreviousCycleWeek, PreviousTrackDebriefs, PreviousWeekDebriefs, SnapshotInfo, TrackDetail } from '../../shared/types';
 import { config } from '../src/core';
 import { db } from '../src/db';
 import { setSnapshotProvider, toPrune } from '../src/snapshots';
@@ -249,6 +249,40 @@ describe('the same week in the previous course', () => {
     // the one made by mistake is not offered, but still opens from its week
     expect(twice.status).toBe(200);
     expect((await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/${twice.body.debrief.id}`)).status).toBe(200);
+  });
+
+  it("links each track to its debriefs then - by its name, the long form too - to read, not to change", async () => {
+    await fillCourse();
+    const then = (await c.cmd.get('/api/tracks')).body as { id: number; name: string }[];
+    const fieldThen = then.find((t) => t.name === 'שטח')!.id;
+    const ptThen = then.find((t) => t.name === 'א"ג')!.id;
+    const made = await c.s1.post('/api/debriefs', { kind: 'track', trackId: fieldThen, title: 'תחקיר ציר שטח', occurredOn: '2026-10-01' });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const fieldDebrief = made.body.debrief.id as number;
+    // the PT track was "אימון גופני" then
+    db().run('UPDATE tracks SET name = ? WHERE id = ?', 'אימון גופני', ptThen);
+    const ptDebrief = (await c.s1.post('/api/debriefs', { kind: 'track', trackId: ptThen, title: 'תחקיר אימון גופני', occurredOn: '2026-10-02' })).body.debrief.id as number;
+    await startNew();
+
+    // the new course took the tracks over - and this one calls it א"ג
+    db().run('UPDATE tracks SET name = ? WHERE name = ?', 'א"ג', 'אימון גופני');
+    const now = (await c.cmd.get('/api/tracks')).body as { id: number; name: string }[];
+    const field = now.find((t) => t.name === 'שטח')!.id;
+    const pt = now.find((t) => t.name === 'א"ג')!.id;
+    const list = (await c.s3.get('/api/tracks-previous-debriefs')).body as PreviousTrackDebriefs;
+    expect(list.archiveName).toBe('מחזור 52');
+    expect(list.tracks[field]).toMatchObject([{ id: fieldDebrief, kind: 'track', title: 'תחקיר ציר שטח', status: 'draft', lessons: 0 }]);
+    expect(list.tracks[pt]).toMatchObject([{ id: ptDebrief, title: 'תחקיר אימון גופני' }]);
+    expect(Object.keys(list.tracks)).toHaveLength(2);
+    // the track's page has them too
+    expect(((await c.s3.get(`/api/tracks/${field}`)).body as TrackDetail).previous?.debriefs.map((d) => d.id)).toEqual([fieldDebrief]);
+
+    // read by anyone on the staff, from the track of the same name only - nothing in it to change
+    const read = await c.s3.get(`/api/tracks/${field}/previous-cycle/debriefs/${fieldDebrief}`);
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ courseName: 'מחזור 52', canAddTopic: false, tasks: [], debrief: { title: 'תחקיר ציר שטח', canEdit: false, canSumUp: false } });
+    expect((await c.s3.get(`/api/tracks/${pt}/previous-cycle/debriefs/${fieldDebrief}`)).status).toBe(404);
+    expect((await c.s3.get(`/api/tracks/999/previous-cycle/debriefs/${fieldDebrief}`)).status).toBe(404);
   });
 
   it('finds the week by its number when the name changed', async () => {

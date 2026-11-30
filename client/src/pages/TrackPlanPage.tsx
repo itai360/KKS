@@ -12,6 +12,7 @@ import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { ApproveDialog, EditButton, EditDialog, KIND_LABELS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
+import { TrackPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useToast } from '../components/Toasts';
 import { Loading, PageError } from '../components/ui';
 import { api } from '../lib/api';
@@ -165,6 +166,9 @@ export function TrackPlanPage() {
         </button>
       </div>
 
+      <div className="prev-debrief-row">
+        <TrackPreviousDebriefs trackId={t.id} />
+      </div>
       <SectionRail label="חלקי המסמך" items={parts} onGo={folds.open} />
       <article className="doc plan-doc" aria-label={title}>
         <header className="doc-head">

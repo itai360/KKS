@@ -8,11 +8,12 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type MouseEv
 import { Link, useParams } from 'react-router';
 import { ABSENCE_REASON_LABELS } from '@shared/constants';
 import { addDays, diffDays, shortDate, weekdayName } from '@shared/dates';
-import type { PlanEvent, ThreeWeekPlan, ThreeWeekWeek, Week } from '@shared/types';
+import type { PlanEvent, PreviousWeekDebriefs, ThreeWeekPlan, ThreeWeekWeek, Week } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { PlanCalendars, useReloadWhileLoading } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
+import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { ApproveDialog, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording } from '../components/PlanParts';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
@@ -66,7 +67,7 @@ function Readiness({ w }: { w: Week }) {
 }
 
 /** a week at a glance: where its own plan stands, its lead, how ready it is, its key activities */
-function WeekCard({ part, today }: { part: ThreeWeekWeek; today: string }) {
+function WeekCard({ part, today, previous }: { part: ThreeWeekWeek; today: string; previous: PreviousWeekDebriefs | null }) {
   const { week: w, plan, key } = part;
   const now = w.startDate <= today && w.endDate >= today;
   return (
@@ -83,6 +84,7 @@ function WeekCard({ part, today }: { part: ThreeWeekWeek; today: string }) {
       </Link>
       {w.topic && <div className="small muted">{w.topic}</div>}
       <div className="tiny muted mono">{dateRange(w.startDate, w.endDate)}</div>
+      <WeekPreviousDebriefs weekId={w.id} all={previous} />
       <div className="tiny tw-week-facts">
         <span>
           <span className="muted">אחראי השבוע: </span>
@@ -366,6 +368,8 @@ export function ThreeWeekPage() {
   const { weekId } = useParams();
   const toast = useToast();
   const { settings, weeks, viewing, isCommander } = useSession();
+  // each week's debriefs in the previous cycle - fetched once for the four weeks
+  const previous = usePreviousWeekDebriefs();
   const { data: doc, error, status, loading, setData, reload } = useApi<ThreeWeekPlan>(weeks.length ? (weekId ? `/api/three-week/${weekId}` : '/api/three-week') : null, TOPICS);
   // a big Google calendar still on its way: the document asks again until its blocks are in
   useReloadWhileLoading(!!doc?.calendars.some((c) => c.loading), reload, doc);
@@ -615,7 +619,7 @@ export function ThreeWeekPage() {
           </FoldTitle>
           <div className="plan-horizon">
             {doc.weeks.map((p) => (
-              <WeekCard key={p.week.id} part={p} today={today} />
+              <WeekCard key={p.week.id} part={p} today={today} previous={previous} />
             ))}
             {span < 4 && (
               <div className="plan-week end">

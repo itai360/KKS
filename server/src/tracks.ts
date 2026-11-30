@@ -7,13 +7,13 @@ import { z } from 'zod';
 import { readinessPct } from '../../shared/taskLogic';
 import { byHe } from '../../shared/sort';
 import { ownerNames, ownersOf } from '../../shared/debriefForms';
-import { nameKey, searchKey } from '../../shared/search';
+import { searchKey } from '../../shared/search';
 import type { TaskStatus } from '../../shared/constants';
 import type { Track, TrackDetail, TrackLesson } from '../../shared/types';
 import { getUserRow, type UserRow } from './auth';
 import { badRequest, forbidden, notFound, nowIso, patchSchema } from './core';
 import { currentSlot, db, homeDb, type Db } from './db';
-import { previousCourse } from './courses';
+import { matchingTrack, previousCourse, previousTrackDebriefsOf } from './courses';
 import { changed, logActivity, notify } from './journal';
 import { visibleTasks } from './taskRepo';
 import { domainReadiness } from './weeks';
@@ -225,9 +225,8 @@ export async function trackWithPrevious(actor: UserRow, id: number): Promise<Tra
   }
   if (!prev) return detail;
   // by its name - the previous cycle's "אימון גופני" is this one's א"ג
-  const key = nameKey(detail.track.name);
-  const there = prev.d.all<{ id: number; name: string }>('SELECT id, name FROM tracks').find((t) => nameKey(t.name) === key);
+  const there = matchingTrack(prev.d, detail.track.name);
   const mine = new Set(detail.lessons.map((l) => searchKey(l.body)));
-  const lessons = there ? lessonsOf(prev.d, there.id, false).filter((l) => !mine.has(searchKey(l.body))) : [];
-  return { ...detail, previous: { courseName: prev.name, lessons } };
+  const lessons = there ? lessonsOf(prev.d, there, false).filter((l) => !mine.has(searchKey(l.body))) : [];
+  return { ...detail, previous: { courseName: prev.name, lessons, debriefs: previousTrackDebriefsOf(prev.d, detail.track.name) } };
 }

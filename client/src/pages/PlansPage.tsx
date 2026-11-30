@@ -12,6 +12,7 @@ import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { ApproveDialog, dateRange as range, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
+import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useToast } from '../components/Toasts';
 import { Empty, Loading, openable, PageError, PageHead, Seg } from '../components/ui';
 import { api } from '../lib/api';
@@ -421,6 +422,9 @@ export function PlanPage() {
         </button>
       </div>
 
+      <div className="prev-debrief-row">
+        <WeekPreviousDebriefs weekId={w.id} />
+      </div>
       <SectionRail label="חלקי המסמך" items={parts} onGo={folds.open} />
       <article className="doc plan-doc" aria-label={`אישור תוכנית - ${w.name}`}>
         <header className="doc-head">

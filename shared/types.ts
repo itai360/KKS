@@ -373,8 +373,25 @@ export interface TrackDetail {
   tasks: Task[];
   /** the lessons of the course's debriefs given this track */
   lessons: TrackLesson[];
-  /** the lessons the previous cycle gave the track of the same name (none: no previous course, or not looked at) */
-  previous: { courseName: string; lessons: TrackLesson[] } | null;
+  /** the lessons the previous cycle gave the track of the same name (none: no previous course, or not looked at) - and its debriefs there, to read */
+  previous: { courseName: string; lessons: TrackLesson[]; debriefs: PreviousDebriefLink[] } | null;
+}
+
+/** a debrief of the previous course, to open from this course's week or track */
+export interface PreviousDebriefLink {
+  id: number;
+  kind: DebriefKind;
+  title: string;
+  occurredOn: string;
+  status: 'draft' | 'final';
+  /** the lessons it kept for the next cycle */
+  lessons: number;
+}
+
+/** for the tracks list: each track's debriefs in the previous course, by this course's track id */
+export interface PreviousTrackDebriefs {
+  archiveName: string;
+  tracks: Record<number, PreviousDebriefLink[]>;
 }
 
 /** a lesson of a debrief, in its training track */

@@ -14,6 +14,7 @@ import { ask } from '../components/Confirm';
 import { useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
+import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useNewTask } from '../components/NewTask';
 import { usePhonePicker } from '../components/pickers';
 import { SectionRail } from '../components/SectionRail';
@@ -205,6 +206,9 @@ export function WeeklyPage() {
           </>
         }
       />
+      <div className="prev-debrief-row">
+        <WeekPreviousDebriefs weekId={w.id} />
+      </div>
 
       {held && (
         <div className={`weekly-held card card-pad row wrap${justHeld ? ' just-cleared' : ''}`} role="status">

@@ -17000,6 +17000,19 @@ html:has(.subtask-fold) {
   text-decoration: none;
   max-width: 100%;
 }
+/* several of them side by side (components/PreviousDebriefs.tsx) */
+.prev-debrief-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+/* above a page's content: the previous cycle's debriefs of what it plans */
+.prev-debrief-row:empty {
+  display: none;
+}
+.prev-debrief-row {
+  margin-bottom: 10px;
+}
 .week-prev-debrief span {
   overflow: hidden;
   text-overflow: ellipsis;

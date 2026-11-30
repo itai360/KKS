@@ -15,10 +15,10 @@ import { join } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { addDays, diffDays, isDateKey, localDateKey, localTime, zonedIso } from '../../shared/dates';
-import { searchKey } from '../../shared/search';
+import { nameKey, searchKey } from '../../shared/search';
 import type { Priority, TaskStatus } from '../../shared/constants';
 import { planRows, type DebriefKind } from '../../shared/debriefForms';
-import type { CourseArchive, CoursesOverview, CourseStats, PreviousCycleDebrief, PreviousCycleWeek, PreviousWeekDebrief, PreviousWeekDebriefs } from '../../shared/types';
+import type { CourseArchive, CoursesOverview, CourseStats, DebriefDetail, PreviousCycleDebrief, PreviousCycleWeek, PreviousDebriefLink, PreviousTrackDebriefs, PreviousWeekDebrief, PreviousWeekDebriefs } from '../../shared/types';
 import { parseCookies, type UserRow } from './auth';
 import { clock, config, forbidden, getSettings, HttpError, notFound, nowIso, resetSettingsCache, tz, updateSettings } from './core';
 import { currentSlot, db, Db, homeDb, migrate, withDb } from './db';
@@ -553,16 +553,65 @@ export async function previousCycleDebrief(weekId: number, debriefId: number, ac
   if (!a) throw notFound('אין קורס קודם');
   const match = matchingWeek(a.d, w);
   if (!match || !weekDebriefRows(a.d, match.id, true).some((r) => r.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
-  const detail = withDb(a.d, () => debriefDetail(actor, debriefId));
+  return readOnly(withDb(a.d, () => debriefDetail(actor, debriefId)), a.name);
+}
+
+/** a debrief of another course as it was - and nothing in it to change: no edit, no tasks of that course, no points to raise */
+function readOnly(detail: DebriefDetail, courseName: string): PreviousCycleDebrief {
   return {
     ...detail,
-    courseName: a.name,
+    courseName,
     debrief: { ...detail.debrief, originCourse: null, canEdit: false, canSumUp: false, canContribute: false },
     items: detail.items.map((i) => ({ ...i, taskId: null, taskTitle: null, taskStatus: null, recurringRuleId: null, recurringTitle: null })),
     topics: detail.topics.map((t) => ({ ...t, taskId: null, taskTitle: null, canEdit: false, canSettle: false })),
     canAddTopic: false,
     tasks: [],
   };
+}
+
+// ---------------- the same track's debriefs in the previous course ----------------
+
+/** the previous course's track of the same name - its "אימון גופני" is this one's א"ג */
+export function matchingTrack(prev: Db, name: string): number | undefined {
+  const key = nameKey(name);
+  return prev.all<{ id: number; name: string }>('SELECT id, name FROM tracks').find((t) => nameKey(t.name) === key)?.id;
+}
+
+/** a track's debriefs in a course - those given the track: its own debriefs first, the summed-up before drafts, the latest first */
+function trackDebriefRows(d: Db, trackId: number): PrevDebriefRow[] {
+  return d.all<PrevDebriefRow>(
+    "SELECT id, kind, title, occurred_on, status, answers FROM debriefs WHERE track_id = ? ORDER BY kind = 'track' DESC, status = 'final' DESC, occurred_on DESC, id DESC LIMIT 10",
+    trackId,
+  );
+}
+
+export function previousTrackDebriefsOf(prev: Db, name: string): PreviousDebriefLink[] {
+  const there = matchingTrack(prev, name);
+  return there
+    ? trackDebriefRows(prev, there).map((r) => ({ id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons: nextLessons(prev, r.id).length }))
+    : [];
+}
+
+/** for the tracks list: every track's debriefs in the previous course - none when there is no previous course */
+export async function previousTrackDebriefs(): Promise<PreviousTrackDebriefs | null> {
+  const a = await previousCourse();
+  if (!a) return null;
+  const tracks: PreviousTrackDebriefs['tracks'] = {};
+  for (const t of db().all<{ id: number; name: string }>('SELECT id, name FROM tracks')) {
+    const list = previousTrackDebriefsOf(a.d, t.name);
+    if (list.length) tracks[t.id] = list;
+  }
+  return { archiveName: a.name, tracks };
+}
+
+/** a debrief of the previous course, read from the track of this course of the same name - only that track's own */
+export async function previousCycleTrackDebrief(trackId: number, debriefId: number, actor: UserRow): Promise<PreviousCycleDebrief> {
+  const t = db().get<{ name: string }>('SELECT name FROM tracks WHERE id = ?', trackId);
+  if (!t) throw notFound('הציר לא נמצא');
+  const a = await previousCourse();
+  if (!a) throw notFound('אין קורס קודם');
+  if (!previousTrackDebriefsOf(a.d, t.name).some((r) => r.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
+  return readOnly(withDb(a.d, () => debriefDetail(actor, debriefId)), a.name);
 }
 
 export const copyPreviousSchema = z.object({

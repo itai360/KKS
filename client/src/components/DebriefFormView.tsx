@@ -189,8 +189,10 @@ function useOwnerPools(data: DebriefDetail, editable: boolean): OwnerPools {
 /** a debrief of the previous course, read from the week that repeats its week: what it was, and nothing that acts on this course */
 export interface ArchivedDebrief {
   courseName: string;
-  /** this course's week it is read from */
-  weekId: number;
+  /** this course's week or track it is read from */
+  back: { to: string; label: string };
+  /** where its lessons for the next cycle are in this course: "בשבוע", "בציר" */
+  where: string;
 }
 
 export function DebriefFormView({ data, setData, onEdit, archived }: { data: DebriefDetail; setData: (d: DebriefDetail) => void; onEdit: () => void; archived?: ArchivedDebrief }) {
@@ -323,8 +325,8 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
       <PageHead
         eyebrow={
           archived ? (
-            <Link to={`/weeks/${archived.weekId}`} className="muted">
-              חזרה לשבוע
+            <Link to={archived.back.to} className="muted">
+              {archived.back.label}
             </Link>
           ) : (
             <Link to="/debriefs" className="muted">
@@ -406,7 +408,7 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
               <div className="dform-archived small" role="note">
                 <Icon name="history" size={15} />
                 <span>
-                  מתוך <b>{archived.courseName}</b> - לקריאה בלבד. הלקחים למחזור הבא שבו מופיעים בשבוע של המחזור הנוכחי.
+                  מתוך <b>{archived.courseName}</b> - לקריאה בלבד. הלקחים למחזור הבא שבו מופיעים {archived.where} של המחזור הנוכחי.
                 </span>
               </div>
             )}

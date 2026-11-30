@@ -9,6 +9,7 @@ import { shortDate } from '@shared/dates';
 import type { ActivityFilesWeek } from '@shared/types';
 import { ActivityFileItem, NewActivityFile } from '../components/ActivityFiles';
 import { Icon } from '../components/Icon';
+import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Loading, Modal, PageHead } from '../components/ui';
 import { api } from '../lib/api';
@@ -19,6 +20,8 @@ import { useApi } from '../lib/useApi';
 type Filter = 'all' | 'none' | ActivityFileStatus;
 
 export function ActivityFilesPage() {
+  // each week's debriefs in the previous cycle - fetched once for the list
+  const previous = usePreviousWeekDebriefs();
   const { data, error, loading } = useApi<ActivityFilesWeek[]>('/api/activity-files', ['weeks', 'settings', 'users']);
   const [filter, setFilter] = useState<Filter>('all');
   const weeks = data ?? [];
@@ -63,6 +66,7 @@ export function ActivityFilesPage() {
                     · {shortDate(w.startDate)}-{shortDate(w.endDate)}
                     {w.leadName && ` · אחראי שבוע: ${w.leadName}`}
                   </span>
+                  <WeekPreviousDebriefs weekId={w.id} all={previous} />
                 </h2>
                 {w.files.length > 0 && w.canAdd && <NewActivityFile weekId={w.id} more />}
               </div>
