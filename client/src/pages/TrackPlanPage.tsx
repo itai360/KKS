@@ -9,7 +9,7 @@ import { shortDate } from '@shared/dates';
 import type { PlanSectionKey, TrackPlanDocument } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { ApproveDialog, EditButton, EditDialog, KIND_LABELS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
+import { ApproveDialog, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { TrackPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -75,6 +75,8 @@ export function TrackPlanPage() {
 
   const t = doc.track;
   const canEdit = !viewing;
+  // an emphasis by its area - the course's areas, as a task's "תחום"
+  const areas = planAreas(settings.domains);
   const title = `אישור תוכנית - ציר ${t.name}`;
   const today = todayKey();
   const ahead = doc.events.filter((e) => e.endDate >= today).length;
@@ -310,7 +312,16 @@ export function TrackPlanPage() {
 
         {section('goals', 4)}
         {section('achievements', 5)}
-        {section('emphases', 6, false)}
+        <section id="plan-emphases" className={folds.cls('plan-emphases')}>
+          <div className="plan-h2">
+            <FoldTitle folds={folds} id="plan-emphases">
+              6. {SECTION_TITLES.emphases}
+            </FoldTitle>
+            <Wording edited={doc.sections.emphases.edited} />
+            {canEdit && <EditButton label={SECTION_TITLES.emphases} onClick={() => setEditing('emphases')} />}
+          </div>
+          {doc.sections.emphases.items.length ? <EmphasesTable items={doc.sections.emphases.items} areas={areas} /> : <p className="muted">אין דגשים.</p>}
+        </section>
 
         <section id="plan-risks" className={folds.cls('plan-risks')}>
           <FoldTitle folds={folds} id="plan-risks">7. סיכונים ומענה</FoldTitle>
@@ -429,7 +440,10 @@ export function TrackPlanPage() {
         </footer>
       </article>
 
-      {editing && (
+      {editing === 'emphases' && (
+        <EmphasesDialog items={doc.sections.emphases.items} edited={doc.sections.emphases.edited} areas={areas} onSave={(items) => save({ emphases: items })} onClose={() => setEditing(null)} />
+      )}
+      {editing && editing !== 'emphases' && (
         <EditDialog
           title={editing === 'bluf' ? 'השורה התחתונה' : SECTION_TITLES[editing]}
           initial={editing === 'bluf' ? doc.bluf.text : doc.sections[editing].items.join('\n')}

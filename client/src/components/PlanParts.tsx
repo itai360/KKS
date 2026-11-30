@@ -9,6 +9,7 @@ import { api } from '../lib/api';
 import { todayKey } from '../lib/format';
 import { Icon } from './Icon';
 import { DateInput, ErrorBox, Field, Modal } from './ui';
+import { Select } from './pickers';
 
 export const PLAN_STATUS: Record<PlanStatus, { label: string; tone: string }> = {
   draft: { label: 'טיוטה', tone: 't-gray' },
@@ -217,5 +218,135 @@ export function Prep({ e }: { e: PlanEvent }) {
         {e.prep.done}/{e.prep.total}
       </span>
     </span>
+  );
+}
+
+// ---------------- emphases, area by area ----------------
+// An emphasis is written "תחום: דגש" - the area from the course's list of areas (as a task's "תחום"), or none.
+
+/** the areas an emphasis is written in: the course's own, and those the automatic wording uses (server: plans.ts) */
+export const planAreas = (domains: string[]) => [...domains, ...['בטיחות', 'לוגיסטיקה', 'הדרכה', 'לו"ז', 'צוערים', 'משמעת'].filter((a) => !domains.includes(a))];
+
+/** "לוגיסטיקה: ביגוד חם" -> its area and its words; one whose first words are not an area is general */
+export function splitArea(item: string, areas: string[]): { area: string; text: string } {
+  const at = item.indexOf(':');
+  if (at > 0 && at <= 30) {
+    const area = item.slice(0, at).trim();
+    if (areas.includes(area)) return { area, text: item.slice(at + 1).trim() };
+  }
+  return { area: '', text: item };
+}
+
+const joinArea = (area: string, text: string) => (area ? `${area}: ${text.trim()}` : text.trim());
+
+/** the emphases in a table, area by area - in the order of the course's areas, the general ones last */
+export function EmphasesTable({ items, areas }: { items: string[]; areas: string[] }) {
+  const order = (a: string) => (a ? (areas.indexOf(a) + 1 || areas.length + 1) : areas.length + 2);
+  const rows = items.map((i) => splitArea(i, areas)).map((r, i) => ({ ...r, i })).sort((a, b) => order(a.area) - order(b.area) || a.i - b.i);
+  return (
+    <table className="doc-table plan-emphases">
+      <thead>
+        <tr>
+          <th style={{ width: '24%' }}>תחום</th>
+          <th>דגש</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, n) => {
+          const first = n === 0 || rows[n - 1].area !== r.area;
+          const span = first ? rows.slice(n).findIndex((x) => x.area !== r.area) : 0;
+          return (
+            <tr key={r.i}>
+              {first && (
+                <th scope="row" rowSpan={span < 0 ? rows.length - n : span} className="plan-area">
+                  {r.area || 'כללי'}
+                </th>
+              )}
+              <td>{r.text}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/** the emphases rewritten line by line, each with its area from the course's list */
+export function EmphasesDialog({
+  items,
+  edited,
+  areas,
+  onSave,
+  onClose,
+}: {
+  items: string[];
+  edited: boolean;
+  areas: string[];
+  onSave: (items: string[] | null) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [rows, setRows] = useState(() => (items.length ? items : ['']).map((i) => splitArea(i, areas)));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (n: number, patch: Partial<{ area: string; text: string }>) => setRows((all) => all.map((r, i) => (i === n ? { ...r, ...patch } : r)));
+  const filled = rows.filter((r) => r.text.trim());
+  const save = async (value: string[] | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(value);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="עריכה - דגשים"
+      onClose={onClose}
+      footer={
+        <>
+          {edited && (
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save(null)}>
+              חזרה לנוסח האוטומטי
+            </button>
+          )}
+          <span className="grow" />
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            ביטול
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy || !filled.length} onClick={() => void save(filled.map((r) => joinArea(r.area, r.text)))}>
+            שמירה
+          </button>
+        </>
+      }
+    >
+      <p className="small muted">דגש לכל תחום - לוגיסטי, הדרכתי, בטיחות... מהרשימה של התחומים בקורס, כמו בפתיחת משימה. הנוסח שלך נשאר כפי שכתבת.</p>
+      <div className="col gap-8 mt-12 emphasis-rows">
+        {rows.map((r, n) => (
+          <div key={n} className="emphasis-row">
+            <Select className="select" value={r.area} onChange={(e) => set(n, { area: e.target.value })} aria-label={`התחום של דגש ${n + 1}`}>
+              <option value="">כללי</option>
+              {(r.area && !areas.includes(r.area) ? [r.area, ...areas] : areas).map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </Select>
+            <input className="input" value={r.text} onChange={(e) => set(n, { text: e.target.value })} placeholder="הדגש" aria-label={`דגש ${n + 1}`} maxLength={400} data-autofocus={n === 0 || undefined} />
+            <button type="button" className="icon-btn" onClick={() => setRows((all) => (all.length > 1 ? all.filter((_, i) => i !== n) : [{ area: '', text: '' }]))} aria-label={`מחיקת דגש ${n + 1}`} title="מחיקה">
+              <Icon name="trash" size={15} />
+            </button>
+          </div>
+        ))}
+        <div>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setRows((all) => [...all, { area: '', text: '' }])}>
+            <Icon name="plus" /> דגש
+          </button>
+        </div>
+      </div>
+      <ErrorBox error={error} />
+    </Modal>
   );
 }

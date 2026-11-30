@@ -330,27 +330,27 @@ function draftEmphases(f: Facts): string[] {
   const effort = ofKind(f.all, 'field', 'range', 'navigation');
   if (effort.length) out.push(`בטיחות: תדריך ואישורים לפני ${titles(effort, 3)}; רפואה ופינוי זמינים לאורך כל הפעילות`);
   const night = f.key.filter((e) => e.night);
-  if (night.length) out.push(`פעילות לילה (${titles(night)}): עייפות, תאורה ונהיגה אחרי לילה ער`);
+  if (night.length) out.push(`בטיחות: פעילות לילה (${titles(night)}) - עייפות, תאורה ונהיגה אחרי לילה ער`);
   const month = Number(f.week.startDate.slice(5, 7));
   const outdoors = f.all.some((e) => ['field', 'range', 'navigation', 'physical'].includes(e.kind));
-  if (outdoors && month >= 5 && month <= 9) out.push('עונת חום: שתייה מבוקרת, צל והפסקות, והעברת מאמצים לשעות הקרירות לפי הצורך');
-  if (outdoors && (month >= 11 || month <= 2)) out.push('חורף: ביגוד חם וציוד גשם, וחלופה מוכנה לכל פעילות בשטח');
+  if (outdoors && month >= 5 && month <= 9) out.push('בטיחות: עונת חום - שתייה מבוקרת, צל והפסקות, והעברת מאמצים לשעות הקרירות לפי הצורך');
+  if (outdoors && (month >= 11 || month <= 2)) out.push('לוגיסטיקה: חורף - ביגוד חם וציוד גשם, וחלופה מוכנה לכל פעילות בשטח');
   // a long night and an early morning after it
   for (const n of night) {
     const next = f.all.find((e) => e.date === addDays(n.endDate, 1) && e.startTime && e.startTime < '08:00');
     if (next) {
-      out.push(`רצף מאמץ: ${n.title} ואחריו ${next.title} בבוקר - לתכנן זמן מנוחה ביניהם`);
+      out.push(`הדרכה: רצף מאמץ - ${n.title} ואחריו ${next.title} בבוקר; לתכנן זמן מנוחה ביניהם`);
       break;
     }
   }
   for (const l of f.lessons.slice(0, 2)) out.push(`לקח מהמחזור הקודם: ${l.body}`);
   // the bridge to the weeks ahead: what has to start now
   const big = f.ahead.slice(1).flatMap((w) => w.events.filter((e) => e.weight >= 5).map((e) => ({ e, w })));
-  for (const { e, w } of big.slice(0, 2)) out.push(`להתחיל כבר השבוע את ההכנות ל${e.title} (${w.name}, ${shortDate(e.date)})`);
-  if (f.phase === 'opening') out.push('קליטה ותיאום ציפיות: נהלים, סדר יום ובניית אמון בין הצוערים לסגל');
-  if (f.phase === 'closing') out.push('סגירת מעגלים: משובים אישיים, החלטות ועדות והכנה לסיום');
-  if (f.phase === 'middle' && f.index === Math.ceil(f.total / 2)) out.push('אמצע הקורס: שמירה על המוטיבציה ורענון היעדים מול הצוערים');
-  if (f.cadets.twoNotes) out.push(`${cadetsCount(f.cadets.twoNotes)} עם 2 הערות משמעת - שיחת הבהרה לפני שהערה נוספת מעבירה לוועדה`);
+  for (const { e, w } of big.slice(0, 2)) out.push(`לו"ז: להתחיל כבר השבוע את ההכנות ל${e.title} (${w.name}, ${shortDate(e.date)})`);
+  if (f.phase === 'opening') out.push('צוערים: קליטה ותיאום ציפיות - נהלים, סדר יום ובניית אמון בין הצוערים לסגל');
+  if (f.phase === 'closing') out.push('צוערים: סגירת מעגלים - משובים אישיים, החלטות ועדות והכנה לסיום');
+  if (f.phase === 'middle' && f.index === Math.ceil(f.total / 2)) out.push('צוערים: אמצע הקורס - שמירה על המוטיבציה ורענון היעדים מול הצוערים');
+  if (f.cadets.twoNotes) out.push(`משמעת: ${cadetsCount(f.cadets.twoNotes)} עם 2 הערות משמעת - שיחת הבהרה לפני שהערה נוספת מעבירה לוועדה`);
   return unique(out).slice(0, 8);
 }
 
@@ -740,13 +740,13 @@ function draftTrackEmphases(f: TrackFacts): string[] {
   const effort = ofKind(f.events, 'field', 'range', 'navigation', 'physical');
   if (effort.length) out.push(`בטיחות: תדריך ואישורים לפני כל פעילות בציר; רפואה ופינוי זמינים לאורך הפעילות`);
   const night = f.events.filter((e) => e.night);
-  if (night.length) out.push(`פעילות לילה (${titles(night)}): עייפות, תאורה ונהיגה אחרי לילה ער`);
+  if (night.length) out.push(`בטיחות: פעילות לילה (${titles(night)}) - עייפות, תאורה ונהיגה אחרי לילה ער`);
   const months = new Set(f.events.map((e) => Number(e.date.slice(5, 7))));
-  if ([...months].some((m) => m >= 5 && m <= 9) && effort.length) out.push('עונת חום: שתייה מבוקרת, צל והפסקות, והעברת מאמצים לשעות הקרירות לפי הצורך');
-  if ([...months].some((m) => m >= 11 || m <= 2) && effort.length) out.push('חורף: ביגוד חם וציוד גשם, וחלופה מוכנה לכל פעילות בשטח');
+  if ([...months].some((m) => m >= 5 && m <= 9) && effort.length) out.push('בטיחות: עונת חום - שתייה מבוקרת, צל והפסקות, והעברת מאמצים לשעות הקרירות לפי הצורך');
+  if ([...months].some((m) => m >= 11 || m <= 2) && effort.length) out.push('לוגיסטיקה: חורף - ביגוד חם וציוד גשם, וחלופה מוכנה לכל פעילות בשטח');
   for (const l of f.lessons.filter((x) => x.from === 'מהמחזור הקודם').slice(0, 3)) out.push(`לקח מהמחזור הקודם: ${l.body}`);
   const next = f.events.find((e) => e.endDate >= f.now);
-  if (next) out.push(`הפעילות הקרובה בציר: ${next.title} (${shortDate(next.date)}) - להשלים את ההכנות לפניה`);
+  if (next) out.push(`לו"ז: הפעילות הקרובה בציר - ${next.title} (${shortDate(next.date)}); להשלים את ההכנות לפניה`);
   return unique(out).slice(0, 8);
 }
 

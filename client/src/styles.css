@@ -6701,6 +6701,28 @@ button.fab-missing {
   margin: 0;
 }
 
+/* emphases area by area (components/PlanParts.tsx) */
+.plan-emphases th.plan-area {
+  font-weight: 700;
+  vertical-align: top;
+  background: var(--fill);
+}
+.emphasis-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 170px) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+@media (max-width: 560px) {
+  .emphasis-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .emphasis-row .input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 .plan-h2 .btn {
   margin-inline-start: auto;
 }
