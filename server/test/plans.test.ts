@@ -220,6 +220,28 @@ describe("a training track's plan", () => {
     expect(d).toMatchObject({ status: 'approved', changes: [] });
   });
 
+  it("a track's words bring its activities from the schedule - א\"ג by כש\"ג, קא\"ח, ריצה... - and its lead adds words", async () => {
+    const all = (await c.cmd.get('/api/tracks')).body as { id: number; name: string; keywords: string[] }[];
+    const pt = all.find((t) => t.name === 'א"ג')!;
+    expect(pt.keywords).toEqual(['אימון גופני', 'כש"ג', 'שכיבות סמיכה', 'ריצה', 'קא"ח', 'מדא"ג']);
+    expect(all.find((t) => t.name === 'ניווטים')!.keywords).toEqual(['ניווט']);
+    await event('כש"ג פלוגתי', '2026-10-12', '06:30', '07:30');
+    await event('קא״ח מתקדם', '2026-10-13', '16:00', '17:00');
+    await event('ריצה בעלייה', '2026-10-14', '06:00', '07:00');
+    await event('בוחן כושר', '2026-10-15', '08:00', '09:00');
+    let d = await trackDoc(pt.id);
+    expect(d.events.map((e) => e.title)).toEqual(['א"ג', 'כש"ג פלוגתי', 'קא״ח מתקדם', 'ריצה בעלייה']);
+    expect(d.events.slice(1).every((e) => e.kind === 'physical')).toBe(true);
+    // its lead adds "בוחן כושר" - once, and not its own name again
+    expect((await c.cmd.patch(`/api/tracks/${pt.id}`, { leadId: c.ids.s2 })).status).toBe(200);
+    expect((await c.s2.patch(`/api/tracks/${pt.id}`, { keywords: [...pt.keywords, 'בוחן כושר', 'ריצה', 'א״ג'] })).status).toBe(200);
+    expect(((await c.cmd.get(`/api/tracks/${pt.id}`)).body as { track: { keywords: string[] } }).track.keywords).toEqual([...pt.keywords, 'בוחן כושר']);
+    d = await trackDoc(pt.id);
+    expect(d.events.map((e) => e.title)).toContain('בוחן כושר');
+    // the navigation track finds "ניווט לילה" by its word
+    expect((await trackDoc(all.find((t) => t.name === 'ניווטים')!.id)).events.map((e) => e.title)).toEqual(['ניווט לילה']);
+  });
+
   it('a track without a lead or activities says so among its risks', async () => {
     const trackId = (await c.cmd.post('/api/tracks', { name: 'ציר בלי כלום' })).body.id as number;
     const d = await trackDoc(trackId);

@@ -252,7 +252,7 @@ export function TrackPlanPage() {
             </table>
           ) : (
             <p className="muted">
-              אין עדיין פעילויות בלו"ז ששמן כולל "{t.name}". <Link className="no-print" to="/schedule">ללו"ז</Link>
+              אין עדיין פעילויות בלו"ז ששמן כולל {[t.name, ...t.keywords].map((w) => `"${w}"`).join(' או ')}. <Link className="no-print" to="/schedule">ללו"ז</Link>
             </p>
           )}
         </section>

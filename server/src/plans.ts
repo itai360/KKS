@@ -44,7 +44,7 @@ const RULES: [Kind, RegExp][] = [
   ['visit', /ביקור|סיור|מפגש עם|אורח|יום חשיפה/],
   ['evaluation', /שיחות|שיחה אישית|משוב|הערכה|ועדה|ועדת|ראיון|ראיונות|סוציומטרי|חוות דעת/],
   ['values', /ערכים|מורשת|גיבוש|זהות|שיח|ערב צוות|ערב פלוגה/],
-  ['physical', /אימון גופני|א["״]ג|כושר|ספורט|ריצה|קרב מגע|שחייה/],
+  ['physical', /אימון גופני|א["״]ג|כש["״]ג|קא["״]ח|מדא["״]ג|שכיבות סמיכה|כושר|ספורט|ריצה|קרב מגע|שחייה/],
   ['staff', /סגל|ישיבת|ישיבה|תחקיר|פתיחת שבוע|סגירת שבוע|תדריך|הערכת מצב/],
   ['leave', /חופשה|יציאה|פסח|סוכות|ראש השנה|יום כיפור|חנוכה/],
   ['learning', /שיעור|הרצאה|סדנה|הדרכה|לימוד|סמינר|מצגת|למידה/],
@@ -680,18 +680,28 @@ function courseSpan(): { from: string; to: string } {
   return from <= to ? { from, to } : { from: to, to: from };
 }
 
-/**
- * a track's activities: those of the schedule that carry its name. A short name (א"ג, דת, רכב) as a word of
- * its own - with a letter before it (בשטח), not inside another word (מאגר, מולדת, רכבת); a longer one anywhere
- */
-const ofTrack = (events: PlanEvent[], name: string) => {
-  const key = nameKey(name);
-  if (!key) return [];
-  if (key.replace(/ /g, '').length > 3) return events.filter((e) => nameKey(e.title).includes(key));
+/** does a title say this word? A short one (א"ג, דת, כש"ג) as a word of its own - with a letter before it (בשטח),
+ * not inside another word (מאגר, מולדת, רכבת); a longer one anywhere */
+function says(word: string): (title: string) => boolean {
+  const key = nameKey(word);
+  if (!key) return () => false;
+  if (key.replace(/ /g, '').length > 3) return (title) => title.includes(key);
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const word = new RegExp(`(?:^| )[בהוכלמש]{0,2}${escaped}(?= |$)`);
-  return events.filter((e) => word.test(nameKey(e.title)));
+  const re = new RegExp(`(?:^| )[בהוכלמש]{0,2}${escaped}(?= |$)`);
+  return (title) => re.test(title);
+}
+
+/** a track's activities: those of the schedule whose title says its name or one of its words (כש"ג, ריצה...) */
+const ofTrack = (events: PlanEvent[], track: Pick<Track, 'name' | 'keywords'>) => {
+  const tests = [track.name, ...track.keywords].map(says);
+  return events.filter((e) => {
+    const title = nameKey(e.title);
+    return tests.some((t) => t(title));
+  });
 };
+
+/** "א"ג" - or "א"ג, כש"ג, ריצה": what a track's activities are found by */
+const wordsOf = (track: Pick<Track, 'name' | 'keywords'>) => [track.name, ...track.keywords].map((w) => `"${w}"`).join(', ');
 
 interface TrackFacts {
   track: Track;
@@ -754,7 +764,7 @@ function trackRisks(track: Track, events: PlanEvent[], lessons: TrackPlanLesson[
   const out: PlanRisk[] = [];
   const ahead = events.filter((e) => e.endDate >= now);
   if (!track.leadId) out.push({ level: 'high', text: 'לציר אין אחראי', answer: 'למנות אחראי לציר' });
-  if (!events.length) out.push({ level: 'medium', text: `אין עדיין פעילויות בלו"ז ששמן כולל "${track.name}"`, answer: 'להשלים את פעילויות הציר בלו"ז לפני הצגת התוכנית' });
+  if (!events.length) out.push({ level: 'medium', text: `אין עדיין פעילויות בלו"ז ששמן כולל ${track.keywords.length ? `אחת מהמילים ${wordsOf(track)}` : wordsOf(track)}`, answer: 'להשלים את פעילויות הציר בלו"ז לפני הצגת התוכנית, או להוסיף לציר את המילים שהלו"ז קורא לו בהן' });
   for (const e of ahead) {
     if (e.prep && e.prep.total && e.prep.done < e.prep.total) {
       out.push({ level: e.prep.done / e.prep.total < 0.5 ? 'high' : 'medium', text: `מוכנות ${e.title}: ${e.prep.done}/${e.prep.total} משימות הכנה`, answer: `לסגור את משימות ההכנה עד ${shortDate(addDays(e.date, -1))}` });
@@ -790,7 +800,7 @@ async function trackLessons(actor: UserRow, trackId: number): Promise<TrackPlanL
 export async function trackPlanDocument(actor: UserRow, trackId: number): Promise<TrackPlanDocument> {
   const track = getTrack(trackId);
   const span = courseSpan();
-  const events = ofTrack(await eventsBetween(span.from, span.to, true, true), track.name);
+  const events = ofTrack(await eventsBetween(span.from, span.to, true, true), track);
   const lessons = await trackLessons(actor, trackId);
   const now = today();
   const cadets = cadetFacts();
@@ -841,7 +851,7 @@ async function trackPlansOverview(): Promise<TrackPlanListItem[]> {
   const all = await eventsBetween(span.from, span.to, true, true);
   return tracks.map((track) => {
     const row = rows.get(track.id);
-    const events = ofTrack(all, track.name);
+    const events = ofTrack(all, track);
     return {
       track,
       status: row?.status ?? 'draft',
@@ -885,7 +895,7 @@ export async function approveTrackPlan(actor: UserRow, trackId: number, raw: unk
   const p = approveSchema.parse(raw);
   if (p.on > addDays(today(), 1)) throw badRequest('תאריך האישור עוד לא הגיע');
   const span = courseSpan();
-  const approved: Approved[] = ofTrack(await eventsBetween(span.from, span.to, true, true), track.name).map((e) => ({ key: e.key, title: e.title, date: e.date, startTime: e.startTime }));
+  const approved: Approved[] = ofTrack(await eventsBetween(span.from, span.to, true, true), track).map((e) => ({ key: e.key, title: e.title, date: e.date, startTime: e.startTime }));
   db().tx(() => {
     ensureTrackRow(trackId, actor);
     db().run(

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { ADDED_DOMAINS, ADDED_TRACKS, COURSE_TRACKS } from '../../shared/constants';
+import { ADDED_DOMAINS, ADDED_TRACKS, COURSE_TRACKS, PT_KEYWORDS } from '../../shared/constants';
 import { courseIsoWeekNumber } from '../../shared/dates';
 import { byHe } from '../../shared/sort';
 import { DEFAULT_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
@@ -1930,7 +1930,16 @@ function V76_PT_SHORTHAND(db: Db): void {
   }
 }
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND];
+// a track's own words in the schedule (plans.ts): its activities are those whose title says its name or one of them.
+// א"ג starts with what PT is called in a schedule; ניווטים with the word its activities say
+function V77_TRACK_KEYWORDS(db: Db): void {
+  // run again (a course brought back to an earlier version): the column is there already
+  if (!db.all<{ name: string }>('PRAGMA table_info(tracks)').some((c) => c.name === 'keywords')) db.exec("ALTER TABLE tracks ADD COLUMN keywords TEXT NOT NULL DEFAULT ''");
+  db.run("UPDATE tracks SET keywords = ? WHERE name = ? AND keywords = ''", PT_KEYWORDS.join('\n'), 'א"ג');
+  db.run("UPDATE tracks SET keywords = ? WHERE name = ? AND keywords = ''", 'ניווט', 'ניווטים');
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {

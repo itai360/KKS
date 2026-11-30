@@ -25,6 +25,7 @@ interface TrackRow {
   lead_id: number | null;
   lead_name: string | null;
   goals: string;
+  keywords: string;
   total_tasks: number;
   done_tasks: number;
   overdue_tasks: number;
@@ -51,6 +52,7 @@ function toTrack(r: TrackRow): Track {
     leadId: r.lead_id,
     leadName: r.lead_name,
     goals: r.goals,
+    keywords: (r.keywords ?? '').split('\n').filter(Boolean),
     totalTasks: r.total_tasks,
     doneTasks: r.done_tasks,
     overdueTasks: r.overdue_tasks,
@@ -82,7 +84,19 @@ export const trackSchema = z.object({
   name: z.string().trim().min(1, 'חובה לתת שם לציר').max(60),
   leadId: z.number().int().positive().nullable().optional().default(null),
   goals: z.string().max(4000).optional().default(''),
+  keywords: z.array(z.string().trim().min(1).max(40)).max(30).optional().default([]),
 });
+
+/** its words, once each - and not its own name, which is always one (its long form, "אימון גופני", may be written) */
+function cleanKeywords(name: string, words: string[]): string {
+  const seen = new Set([searchKey(name)]);
+  return words.filter((w) => {
+    const k = searchKey(w);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).join('\n');
+}
 
 function checkLead(id: number | null | undefined): void {
   if (!id) return;
@@ -103,7 +117,7 @@ export function createTrack(actor: UserRow, raw: z.input<typeof trackSchema>): n
   const t = trackSchema.parse(raw);
   checkName(t.name);
   checkLead(t.leadId);
-  const id = db().run('INSERT INTO tracks(name, lead_id, goals, created_at) VALUES (?, ?, ?, ?)', t.name, t.leadId, t.goals, nowIso()).id;
+  const id = db().run('INSERT INTO tracks(name, lead_id, goals, keywords, created_at) VALUES (?, ?, ?, ?, ?)', t.name, t.leadId, t.goals, cleanKeywords(t.name, t.keywords), nowIso()).id;
   logActivity({ userId: actor.id, action: 'track_created', text: `${actor.display_name} הוסיף את הציר "${t.name}"` });
   if (t.leadId) notifyLead(actor, id, t.leadId, t.name);
   changed('weeks');
@@ -114,12 +128,13 @@ export function updateTrack(actor: UserRow, id: number, raw: Partial<z.input<typ
   const cur = getTrack(id);
   if (!canManage(actor, cur)) throw forbidden();
   const patch = patchSchema(trackSchema).parse(raw);
-  // the lead writes the goals; the name and the lead belong to the commander
+  // the lead writes the goals and the words; the name and the lead belong to the commander
   if (!may(actor, 'tracks') && (patch.name !== undefined || patch.leadId !== undefined)) throw forbidden('רק מפקד הקורס יכול לשנות את שם הציר ואת האחראי');
   if (patch.name !== undefined) checkName(patch.name, id);
   checkLead(patch.leadId);
   const next = { name: patch.name ?? cur.name, leadId: patch.leadId !== undefined ? patch.leadId : cur.leadId, goals: patch.goals ?? cur.goals };
-  db().run('UPDATE tracks SET name = ?, lead_id = ?, goals = ? WHERE id = ?', next.name, next.leadId, next.goals, id);
+  const keywords = cleanKeywords(next.name, patch.keywords ?? cur.keywords);
+  db().run('UPDATE tracks SET name = ?, lead_id = ?, goals = ?, keywords = ? WHERE id = ?', next.name, next.leadId, next.goals, keywords, id);
   logActivity({ userId: actor.id, action: 'track_updated', text: `${actor.display_name} עדכן את הציר "${next.name}"` });
   if (next.leadId && next.leadId !== cur.leadId) notifyLead(actor, id, next.leadId, next.name);
   changed('weeks', 'tasks', 'debriefs');

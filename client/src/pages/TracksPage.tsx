@@ -290,11 +290,13 @@ function TrackForm({ track, onClose }: { track?: Track; onClose: () => void }) {
   const [name, setName] = useState(track?.name ?? '');
   const [lead, setLead] = useState<number[]>(track?.leadId ? [track.leadId] : []);
   const [goals, setGoals] = useState(track?.goals ?? '');
+  const [words, setWords] = useState((track?.keywords ?? []).join(', '));
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setError(null);
     try {
-      const body = isCommander ? { name: name.trim(), leadId: lead[0] ?? null, goals } : { goals };
+      const keywords = words.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+      const body = isCommander ? { name: name.trim(), leadId: lead[0] ?? null, goals, keywords } : { goals, keywords };
       if (track) {
         const patch = changedFields<Record<string, unknown>>({ ...track }, body);
         if (Object.keys(patch).length) await api.patch(`/api/tracks/${track.id}`, patch);
@@ -334,6 +336,9 @@ function TrackForm({ track, onClose }: { track?: Track; onClose: () => void }) {
         )}
         <Field label="מטרות הציר" className="span-2">
           <textarea className="textarea" value={goals} onChange={(e) => setGoals(e.target.value)} placeholder="מה הציר צריך להשיג בקורס, ואבני הדרך שלו" />
+        </Field>
+        <Field label='מילות מפתח בלו"ז' className="span-2" hint='פעילות בלו"ז ששמה כולל את שם הציר או אחת מהמילים האלה שייכת לציר, ונכנסת לאישור התוכנית שלו. מפרידים בפסיק.'>
+          <input className="input" value={words} onChange={(e) => setWords(e.target.value)} placeholder='לדוגמה: כש"ג, ריצה, קא"ח' maxLength={600} />
         </Field>
       </div>
       <div className="mt-12">
@@ -494,6 +499,17 @@ export function TrackPage() {
             </TaskRowsAround>
           </div>
           <div className="col gap-16 sticky-side">
+            <div className="card card-pad">
+              <div className="label-caps">מהלו"ז לפי</div>
+              <div className="row wrap gap-6 mt-8">
+                {[t.name, ...t.keywords].map((w) => (
+                  <span key={w} className="badge">
+                    {w}
+                  </span>
+                ))}
+              </div>
+              <p className="tiny muted mt-8">פעילויות בלו"ז ששמן כולל אחת מהמילים - הן הפעילויות של הציר באישור התוכנית{data.canManage ? '. להוספת מילים: "עריכה".' : '.'}</p>
+            </div>
             <div className="card card-pad">
               <div className="label-caps">מטרות הציר</div>
               {t.goals ? (

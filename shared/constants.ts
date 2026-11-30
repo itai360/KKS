@@ -51,6 +51,8 @@ export const DEFAULT_DOMAINS = [...sortHe(['בטיחות', 'הדרכה', 'הער
 
 /** the course's tracks (צירים בקורס) - each with a lead and its tasks, alongside the weeks; a course can add its own */
 export const COURSE_TRACKS = sortHe(['חינוך', 'אקדמיה', 'א"ג', 'שטח', 'ניווטים', 'דת', 'רכב', 'מסע פתיחה', 'מארס טורקי', 'תרגיל מסכם']);
+/** the words of the PT track (א"ג) in the schedule, beside its name - its activities are those that say one of them */
+export const PT_KEYWORDS = ['אימון גופני', 'כש"ג', 'שכיבות סמיכה', 'ריצה', 'קא"ח', 'מדא"ג'];
 /** tracks added later (server/src/db.ts): both are areas too, so a task in the area goes in its track */
 export const ADDED_TRACKS = ['הדרכה', 'הערכה'];
 

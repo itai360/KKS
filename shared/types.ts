@@ -353,6 +353,8 @@ export interface Track {
   leadId: number | null;
   leadName: string | null;
   goals: string;
+  /** its words in the schedule beside its name (כש"ג, ריצה...): its activities are those whose title says one */
+  keywords: string[];
   totalTasks: number;
   doneTasks: number;
   overdueTasks: number;
