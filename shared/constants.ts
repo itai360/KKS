@@ -37,7 +37,7 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 export const PRIORITY_RANK: Record<Priority, number> = { low: 0, normal: 1, high: 2, critical: 3 };
 
 /** areas added later - a course that already keeps its own list gets them too (migrations 19, and 38 for כוח אדם) */
-export const ADDED_DOMAINS = ['חינוך', 'אקדמיה', 'אימון גופני', 'שטח', 'ניווטים', 'דת', 'רכב', 'כוח אדם'];
+export const ADDED_DOMAINS = ['חינוך', 'אקדמיה', 'א"ג', 'שטח', 'ניווטים', 'דת', 'רכב', 'כוח אדם'];
 
 /** the area chosen when none fits - with a few words saying what it is */
 export const OTHER_DOMAIN = 'אחר';
@@ -50,7 +50,7 @@ export function domainLabel(domain: string, note?: string | null): string {
 export const DEFAULT_DOMAINS = [...sortHe(['בטיחות', 'הדרכה', 'הערכה', 'לו"ז', 'לוגיסטיקה', 'משמעת', 'פרט', 'צוערים', 'תיאומים', ...ADDED_DOMAINS]), 'אחר'];
 
 /** the course's tracks (צירים בקורס) - each with a lead and its tasks, alongside the weeks; a course can add its own */
-export const COURSE_TRACKS = sortHe(['חינוך', 'אקדמיה', 'אימון גופני', 'שטח', 'ניווטים', 'דת', 'רכב', 'מסע פתיחה', 'מארס טורקי', 'תרגיל מסכם']);
+export const COURSE_TRACKS = sortHe(['חינוך', 'אקדמיה', 'א"ג', 'שטח', 'ניווטים', 'דת', 'רכב', 'מסע פתיחה', 'מארס טורקי', 'תרגיל מסכם']);
 /** tracks added later (server/src/db.ts): both are areas too, so a task in the area goes in its track */
 export const ADDED_TRACKS = ['הדרכה', 'הערכה'];
 

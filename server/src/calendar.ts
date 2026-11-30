@@ -11,6 +11,7 @@ import ICAL from 'ical.js';
 import type { CalendarFeed, CalendarSource, CalendarWeek, CalendarWeeksPreview, ExternalEvent, PlanCalendars, ScheduleEvent, Week } from '../../shared/types';
 import { addDays, diffDays, localDateKey, localTime, zonedToUtc } from '../../shared/dates';
 import { isGoogleColor, type GoogleColor } from '../../shared/calendarLayers';
+import { shorthand } from '../../shared/search';
 import type { UserRow } from './auth';
 import { badRequest, clock, getSettings, notFound, nowIso, tz, updateSettings } from './core';
 import { readLimited, safeFetch } from './netguard';
@@ -630,7 +631,8 @@ function expand(source: SourceRow, root: ICAL.Component, from: string, to: strin
 
   const emit = (ev: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null) => {
     if (String(ev.component.getFirstPropertyValue('status') ?? '').toUpperCase() === 'CANCELLED') return;
-    const base = { sourceId: source.id, sourceName: source.name, uid: String(ev.uid ?? ''), title: ev.summary?.trim() || '(ללא כותרת)', location: ev.location?.trim() ?? '' };
+    // in the course's words, as its own events: a linked calendar's "אימון גופני" shows as א"ג
+    const base = { sourceId: source.id, sourceName: source.name, uid: String(ev.uid ?? ''), title: shorthand(ev.summary?.trim()) || '(ללא כותרת)', location: ev.location?.trim() ?? '' };
     if (start.isDate) {
       const first = keyOf(start);
       const last = end && end.isDate ? addDays(keyOf(end), -1) : first; // the end date of an all-day event is not included

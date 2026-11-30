@@ -86,7 +86,8 @@ describe('plan approval', () => {
     expect(d.position).toMatchObject({ index: 1, total: 5, phase: 'opening' });
     const titles = d.horizon[0].events.map((e) => e.title);
     expect(titles).toEqual(['ניווט לילה', 'מטווח הפעלת כוח', 'תרגיל התקפה', 'מבחן עקרונות']);
-    expect(titles).not.toContain('אימון גופני');
+    // the daily א"ג (the schedule says "אימון גופני"): the routine, not a key activity of the week
+    expect(titles).not.toContain('א"ג');
     expect(d.horizon.map((w) => w.name)).toEqual(['שבוע התקפה', 'שבוע הגנה', 'שבוע שטח', 'שבוע מבחנים']);
     expect(d.horizon[2].events.map((e) => e.title)).toEqual(['טקס אמצע קורס']);
     expect(d.horizon[0].events.find((e) => e.title === 'מטווח הפעלת כוח')?.prep).toEqual({ done: 0, total: 1 });
@@ -186,13 +187,37 @@ describe("a training track's plan", () => {
     expect(d.changes).toEqual(['הוזז: מופע עצים - פתיחה - משני 12.10 08:00 לרביעי 14.10 08:00']);
     const list = (await c.cmd.get('/api/plans')).body as PlansOverview;
     expect(list.tracks.find((t) => t.track.id === trackId)).toMatchObject({ status: 'approved', changed: true, events: 2, approval: { by: 'אל"ם ישראלי, מפקד בה"ד' } });
-    expect(list.tracks.find((t) => t.track.name === 'אימון גופני')).toMatchObject({ status: 'draft', changed: false });
+    // the PT track: its mornings in the schedule are its activity
+    expect(list.tracks.find((t) => t.track.name === 'א"ג')).toMatchObject({ status: 'draft', changed: false, events: 1 });
 
     // where the commander does not let the staff prepare plans: not theirs to read
     await staffMay(c, { plans: false });
     expect((await c.s1.get(`/api/plans/tracks/${trackId}`)).status).toBe(403);
     expect((await c.s1.patch(`/api/plans/tracks/${trackId}`, { bluf: 'x' })).status).toBe(403);
     expect((await c.cmd.get('/api/plans/tracks/999999')).status).toBe(404);
+  });
+
+  it('the PT track (א"ג) has its mornings - by the shorthand or the long name - and a short name is a word, not part of one', async () => {
+    const all = (await c.cmd.get('/api/tracks')).body as { id: number; name: string }[];
+    const idOf = (name: string) => all.find((t) => t.name === name)!.id;
+    await event('שיחת מולדת', '2026-10-12', '10:00', '11:00');
+    await event('ישיבת מאגר ציוד', '2026-10-13', '10:00', '11:00');
+    await event('שיעור דת', '2026-10-14', '10:00', '11:00');
+    await event('תרגיל כיתה בשטח', '2026-10-19', '08:00', '16:00');
+    // the five mornings of "אימון גופני" in the schedule: one activity of the track, said א"ג
+    let d = await trackDoc(idOf('א"ג'));
+    expect(d.events.map((e) => [e.title, e.date, e.endDate, e.kind])).toEqual([['א"ג', '2026-10-04', '2026-10-08', 'physical']]);
+    // דת: the lesson, not "מולדת"; and nothing of "מאגר" for א"ג
+    expect((await trackDoc(idOf('דת'))).events.map((e) => e.title)).toEqual(['שיעור דת']);
+    // שטח: a word with a letter before it is still the word
+    expect((await trackDoc(idOf('שטח'))).events.map((e) => e.title)).toContain('תרגיל כיתה בשטח');
+
+    // approved while it was "אימון גופני": the same activity now, nothing changed
+    expect((await c.cmd.post(`/api/plans/tracks/${idOf('א"ג')}/approve`, { by: 'מח"ט', on: '2026-10-01' })).status).toBe(200);
+    db().run('UPDATE track_plan_docs SET approved_events = REPLACE(approved_events, ?, ?)', 'א\\"ג', 'אימון גופני');
+    expect(db().get<{ v: string }>('SELECT approved_events AS v FROM track_plan_docs')!.v).toContain('אימון גופני');
+    d = await trackDoc(idOf('א"ג'));
+    expect(d).toMatchObject({ status: 'approved', changes: [] });
   });
 
   it('a track without a lead or activities says so among its risks', async () => {

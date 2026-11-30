@@ -467,7 +467,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
           </Field>
         )}
         <Field label="נושא התחקיר" required className="span-2">
-          <input className="input" value={effectiveTitle} onChange={(e) => setTitle(e.target.value)} placeholder={isTrack ? 'לדוגמה: תחקיר ציר אימון גופני' : kind === 'event' ? 'לדוגמה: תחקיר מארס טורקי' : 'לדוגמה: תחקיר מטווח הפעלת כוח'} data-autofocus={(!weekly && !isTrack) || undefined} />
+          <input className="input" value={effectiveTitle} onChange={(e) => setTitle(e.target.value)} placeholder={isTrack ? 'לדוגמה: תחקיר ציר א"ג' : kind === 'event' ? 'לדוגמה: תחקיר מארס טורקי' : 'לדוגמה: תחקיר מטווח הפעלת כוח'} data-autofocus={(!weekly && !isTrack) || undefined} />
         </Field>
         <Field label={weekly || isTrack ? 'תאריך התחקיר' : 'תאריך האירוע'}>
           <DateInput

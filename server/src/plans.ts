@@ -20,7 +20,7 @@ import { changed } from './journal';
 import { listEvents } from './schedule';
 import { getCourseWeek, listCourseWeeks } from './weeks';
 import { getTrack, listTracks, trackDetail, trackWithPrevious } from './tracks';
-import { searchKey } from '../../shared/search';
+import { nameKey, shorthand } from '../../shared/search';
 import { isCommander } from './taskRepo';
 
 const SECTIONS: PlanSectionKey[] = ['goals', 'achievements', 'emphases', 'requests'];
@@ -44,7 +44,7 @@ const RULES: [Kind, RegExp][] = [
   ['visit', /ביקור|סיור|מפגש עם|אורח|יום חשיפה/],
   ['evaluation', /שיחות|שיחה אישית|משוב|הערכה|ועדה|ועדת|ראיון|ראיונות|סוציומטרי|חוות דעת/],
   ['values', /ערכים|מורשת|גיבוש|זהות|שיח|ערב צוות|ערב פלוגה/],
-  ['physical', /אימון גופני|כושר|ספורט|ריצה|קרב מגע|שחייה/],
+  ['physical', /אימון גופני|א["״]ג|כושר|ספורט|ריצה|קרב מגע|שחייה/],
   ['staff', /סגל|ישיבת|ישיבה|תחקיר|פתיחת שבוע|סגירת שבוע|תדריך|הערכת מצב/],
   ['leave', /חופשה|יציאה|פסח|סוכות|ראש השנה|יום כיפור|חנוכה/],
   ['learning', /שיעור|הרצאה|סדנה|הדרכה|לימוד|סמינר|מצגת|למידה/],
@@ -84,7 +84,8 @@ interface RawEvent {
   source: 'course' | 'calendar';
 }
 
-const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+// in the course's words: a calendar's "אימון גופני" is א"ג like the rest of the app
+const norm = (s: string) => shorthand(s.replace(/\s+/g, ' ').trim());
 /** a one-day calendar marker that names a course week ("שבוע 3 - התקפה"), not an activity */
 const WEEK_MARKER = /^\s*שבוע(?![֐-׿])/;
 
@@ -101,9 +102,10 @@ const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)
 
 /**
  * The activities of some days: the same title on consecutive days is one activity (a field
- * week), and what comes back every day with little weight is the routine, left out.
+ * week), and what comes back every day with little weight is the routine, left out - unless `keepRuns`:
+ * a track's own document keeps them (א"ג every morning is what the track is), as one activity a run.
  */
-export function readEvents(raw: RawEvent[]): PlanEvent[] {
+export function readEvents(raw: RawEvent[], { keepRuns = false }: { keepRuns?: boolean } = {}): PlanEvent[] {
   // a connected calendar may hold the course's own schedule too
   const seen = new Set(raw.filter((e) => e.source === 'course').map((e) => `${e.date}|${e.title}`));
   const list = raw.filter((e) => e.source === 'course' || !seen.has(`${e.date}|${e.title}`));
@@ -128,7 +130,7 @@ export function readEvents(raw: RawEvent[]): PlanEvent[] {
       const days = diffDays(last.date, first.date) + 1;
       // at the same hour every day of the week: routine, unless it carries weight. A block of whole days
       // (a calendar's all-day event over several days) is one of the main blocks, not the routine
-      if (days >= 3 && BASE_WEIGHT[kind] <= 2 && first.startTime) continue;
+      if (!keepRuns && days >= 3 && BASE_WEIGHT[kind] <= 2 && first.startTime) continue;
       const crosses = !!(first.startTime && first.endTime && first.endTime < first.startTime);
       // hours a day: a long day carries weight; the same short slot two days running does not
       const daily = first.startTime && first.endTime ? (minutes(first.endTime) - minutes(first.startTime) + (crosses ? 1440 : 0)) / 60 : first.startTime ? 0 : 24;
@@ -154,7 +156,7 @@ export function readEvents(raw: RawEvent[]): PlanEvent[] {
 }
 
 /** the activities of some days - the course's schedule and the Google calendars - and how each calendar was read */
-async function readBetween(from: string, to: string, withCalendars = true): Promise<{ events: PlanEvent[]; reads: CalendarRead[]; from: 'plan' | 'schedule' }> {
+async function readBetween(from: string, to: string, withCalendars = true, keepRuns = false): Promise<{ events: PlanEvent[]; reads: CalendarRead[]; from: 'plan' | 'schedule' }> {
   const course = listEvents(from, to, false).map(fromCourse);
   let read: Awaited<ReturnType<typeof readPlanCalendars>> = { reads: [], from: 'schedule' };
   if (withCalendars) {
@@ -165,11 +167,11 @@ async function readBetween(from: string, to: string, withCalendars = true): Prom
     }
   }
   const calendar = read.reads.flatMap((r) => r.events.map(fromCalendar).filter((e): e is RawEvent => !!e));
-  return { events: withMarks(readEvents([...course, ...calendar])), reads: read.reads, from: read.from };
+  return { events: withMarks(readEvents([...course, ...calendar], { keepRuns })), reads: read.reads, from: read.from };
 }
 
-async function eventsBetween(from: string, to: string, withCalendars = true): Promise<PlanEvent[]> {
-  return (await readBetween(from, to, withCalendars)).events;
+async function eventsBetween(from: string, to: string, withCalendars = true, keepRuns = false): Promise<PlanEvent[]> {
+  return (await readBetween(from, to, withCalendars, keepRuns)).events;
 }
 
 // ---------------- the key schedule by hand ----------------
@@ -187,7 +189,8 @@ function keyList(name: string): string[] {
   const raw = db().get<{ value: string }>('SELECT value FROM meta WHERE key = ?', name)?.value;
   try {
     const v = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    // a key kept before the shorthand ("...|אימון גופני") is the same activity's key now
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map(shorthand) : [];
   } catch {
     return [];
   }
@@ -455,7 +458,9 @@ interface Approved {
 }
 
 /** the key activities at approval against now: added, moved, dropped */
-export function changesSince(approved: Approved[], now: PlanEvent[]): string[] {
+export function changesSince(kept: Approved[], now: PlanEvent[]): string[] {
+  // approved before the shorthand: "אימון גופני" then is the same activity as א"ג now, not one dropped and one added
+  const approved = kept.map((e) => ({ ...e, key: shorthand(e.key), title: shorthand(e.title) }));
   const label = (e: { date: string; startTime: string | null }) => `${weekdayName(e.date)} ${shortDate(e.date)}${e.startTime ? ` ${e.startTime}` : ''}`;
   const nowKeys = new Set(now.map((e) => e.key));
   const wasKeys = new Set(approved.map((e) => e.key));
@@ -653,7 +658,7 @@ export async function approvePlan(actor: UserRow, weekId: number, raw: unknown):
 }
 
 // ---------------- a training track's plan (אישור תוכנית לציר) ----------------
-// As a week's document, for a track that runs through the course (מופע עצים, אימון גופני...): its activities are
+// As a week's document, for a track that runs through the course (מופע עצים, א"ג...): its activities are
 // the schedule's that carry its name, its preparation is its tasks across the weeks, its lessons are its own
 // debriefs' and the previous cycle's in the same track. The commander rewrites any part and records the approval;
 // when its activities change after that, the document says what changed.
@@ -675,10 +680,17 @@ function courseSpan(): { from: string; to: string } {
   return from <= to ? { from, to } : { from: to, to: from };
 }
 
-/** a track's activities: those of the schedule that carry its name */
+/**
+ * a track's activities: those of the schedule that carry its name. A short name (א"ג, דת, רכב) as a word of
+ * its own - with a letter before it (בשטח), not inside another word (מאגר, מולדת, רכבת); a longer one anywhere
+ */
 const ofTrack = (events: PlanEvent[], name: string) => {
-  const key = searchKey(name);
-  return key ? events.filter((e) => searchKey(e.title).includes(key)) : [];
+  const key = nameKey(name);
+  if (!key) return [];
+  if (key.replace(/ /g, '').length > 3) return events.filter((e) => nameKey(e.title).includes(key));
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const word = new RegExp(`(?:^| )[בהוכלמש]{0,2}${escaped}(?= |$)`);
+  return events.filter((e) => word.test(nameKey(e.title)));
 };
 
 interface TrackFacts {
@@ -778,7 +790,7 @@ async function trackLessons(actor: UserRow, trackId: number): Promise<TrackPlanL
 export async function trackPlanDocument(actor: UserRow, trackId: number): Promise<TrackPlanDocument> {
   const track = getTrack(trackId);
   const span = courseSpan();
-  const events = ofTrack(await eventsBetween(span.from, span.to), track.name);
+  const events = ofTrack(await eventsBetween(span.from, span.to, true, true), track.name);
   const lessons = await trackLessons(actor, trackId);
   const now = today();
   const cadets = cadetFacts();
@@ -826,7 +838,7 @@ async function trackPlansOverview(): Promise<TrackPlanListItem[]> {
   if (!tracks.length) return [];
   const rows = new Map(db().all<TrackDocRow>('SELECT d.*, NULL AS updated_by_name FROM track_plan_docs d').map((r) => [r.track_id, r]));
   const span = courseSpan();
-  const all = await eventsBetween(span.from, span.to);
+  const all = await eventsBetween(span.from, span.to, true, true);
   return tracks.map((track) => {
     const row = rows.get(track.id);
     const events = ofTrack(all, track.name);
@@ -873,7 +885,7 @@ export async function approveTrackPlan(actor: UserRow, trackId: number, raw: unk
   const p = approveSchema.parse(raw);
   if (p.on > addDays(today(), 1)) throw badRequest('תאריך האישור עוד לא הגיע');
   const span = courseSpan();
-  const approved: Approved[] = ofTrack(await eventsBetween(span.from, span.to), track.name).map((e) => ({ key: e.key, title: e.title, date: e.date, startTime: e.startTime }));
+  const approved: Approved[] = ofTrack(await eventsBetween(span.from, span.to, true, true), track.name).map((e) => ({ key: e.key, title: e.title, date: e.date, startTime: e.startTime }));
   db().tx(() => {
     ensureTrackRow(trackId, actor);
     db().run(

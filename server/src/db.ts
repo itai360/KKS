@@ -1895,7 +1895,42 @@ function V72_REMOVE_WEEK_48(db: Db): void {
   db.run("DELETE FROM weeks WHERE number = 48 AND start_date BETWEEN '2026-11-22' AND '2026-11-28'");
 }
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75];
+// The course's shorthand (shared/search.ts): physical training is א"ג. The track and the area are named so, and
+// the titles of the schedule, the tasks, the recurring tasks and the templates say so. What was written in a
+// debrief, a discussion or a document stays as it was written. (An event copied to Google follows on its next pass.)
+function V76_PT_SHORTHAND(db: Db): void {
+  const LONG = 'אימון גופני';
+  const SHORT = 'א"ג';
+  if (!db.get('SELECT 1 FROM tracks WHERE name = ?', SHORT)) db.run('UPDATE tracks SET name = ? WHERE name = ?', SHORT, LONG);
+  for (const t of ['tasks', 'recurring_rules']) db.run(`UPDATE ${t} SET domain = ? WHERE domain = ?`, SHORT, LONG);
+  for (const t of ['events', 'tasks', 'recurring_rules']) db.run(`UPDATE ${t} SET title = REPLACE(title, ?, ?) WHERE title LIKE ?`, LONG, SHORT, `%${LONG}%`);
+  const row = db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'domains'");
+  try {
+    const list = row ? (JSON.parse(row.value) as unknown) : null;
+    if (Array.isArray(list) && list.includes(LONG))
+      db.run("UPDATE settings SET value = ? WHERE key = 'domains'", JSON.stringify([...new Set(list.map((d) => (d === LONG ? SHORT : d)))]));
+  } catch {
+    /* a list that does not read is left as it is */
+  }
+  for (const t of db.all<{ id: number; items: string }>('SELECT id, items FROM templates WHERE items LIKE ?', `%${LONG}%`)) {
+    try {
+      const items = JSON.parse(t.items) as unknown;
+      if (!Array.isArray(items)) continue;
+      const next = items.map((i: unknown) => {
+        if (!i || typeof i !== 'object') return i;
+        const item = { ...(i as Record<string, unknown>) };
+        if (typeof item.title === 'string') item.title = item.title.split(LONG).join(SHORT);
+        if (item.domain === LONG) item.domain = SHORT;
+        return item;
+      });
+      db.run('UPDATE templates SET items = ? WHERE id = ?', JSON.stringify(next), t.id);
+    } catch {
+      /* items that do not read are left as they are */
+    }
+  }
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {

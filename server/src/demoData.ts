@@ -275,7 +275,7 @@ export function seedDemoData(PASSWORD = 'kks12345'): { tasks: number; weeks: num
 
   // ---------------- schedule for today and tomorrow (section 22) ----------------
   const day: [string, string, string, string, number?][] = [
-    ['06:30', '07:30', 'אימון גופני', 'מגרש המסדרים', ids.s1],
+    ['06:30', '07:30', 'א"ג', 'מגרש המסדרים', ids.s1],
     ['08:00', '08:45', 'מסדר בוקר ופתיחת יום', 'רחבת הפלוגה', ids.s3],
     ['09:00', '10:45', 'שיעור: עקרונות התקפה', 'כיתה 2', ids.s1],
     ['11:00', '12:45', 'תרגיל כיתה בשטח', 'שטח אימונים צפוני', ids.s3],

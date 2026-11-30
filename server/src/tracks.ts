@@ -1,4 +1,4 @@
-// Course tracks (צירים בקורס): the course's lines of work alongside its weeks - אימון גופני, שטח,
+// Course tracks (צירים בקורס): the course's lines of work alongside its weeks - א"ג, שטח,
 // מסע פתיחה... Each has a lead and goals, and its tasks: a task belongs to a track by its "ציר" field
 // (a task in an area of the same name goes there unless told otherwise, taskService). Readiness, what
 // is overdue and what comes next are counted from those tasks, as for a week.
@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { readinessPct } from '../../shared/taskLogic';
 import { byHe } from '../../shared/sort';
 import { ownerNames, ownersOf } from '../../shared/debriefForms';
-import { searchKey } from '../../shared/search';
+import { nameKey, searchKey } from '../../shared/search';
 import type { TaskStatus } from '../../shared/constants';
 import type { Track, TrackDetail, TrackLesson } from '../../shared/types';
 import { getUserRow, type UserRow } from './auth';
@@ -209,8 +209,9 @@ export async function trackWithPrevious(actor: UserRow, id: number): Promise<Tra
     return detail;
   }
   if (!prev) return detail;
-  const key = searchKey(detail.track.name);
-  const there = prev.d.all<{ id: number; name: string }>('SELECT id, name FROM tracks').find((t) => searchKey(t.name) === key);
+  // by its name - the previous cycle's "אימון גופני" is this one's א"ג
+  const key = nameKey(detail.track.name);
+  const there = prev.d.all<{ id: number; name: string }>('SELECT id, name FROM tracks').find((t) => nameKey(t.name) === key);
   const mine = new Set(detail.lessons.map((l) => searchKey(l.body)));
   const lessons = there ? lessonsOf(prev.d, there.id, false).filter((l) => !mine.has(searchKey(l.body))) : [];
   return { ...detail, previous: { courseName: prev.name, lessons } };

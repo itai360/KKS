@@ -194,7 +194,7 @@ function TrackPlans({ tracks }: { tracks: TrackPlanListItem[] }) {
         title="אין עדיין צירים בקורס"
         text={
           <>
-            לכל ציר (כמו מופע, אימון גופני או ניווטים) יש מסמך אישור משלו. <Link to="/tracks">להגדרת הצירים</Link>
+            לכל ציר (כמו מופע, א"ג או ניווטים) יש מסמך אישור משלו. <Link to="/tracks">להגדרת הצירים</Link>
           </>
         }
       />

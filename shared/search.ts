@@ -17,13 +17,25 @@ export function searchKey(s: string | null | undefined): string {
     .toLowerCase();
 }
 
+/** The course's own shorthand: physical training (אימון גופני) is written and said א"ג. */
+export const PT = 'א"ג';
+const PT_LONG = /אימון\s+גופני/g;
+
+/** a text in the course's words: the long form as its shorthand ("אימון גופני" -> א"ג) */
+export function shorthand<T extends string | null | undefined>(s: T): T {
+  return (typeof s === 'string' ? s.replace(PT_LONG, PT) : s) as T;
+}
+
+/** a name as names are compared: the long form and its shorthand are one name (a previous cycle's track, a calendar's event) */
+export const nameKey = (s: string | null | undefined): string => searchKey(shorthand(s));
+
 /**
  * Does the item match what was typed? Every word must appear, in any of the
- * fields - so "מפק"צ 2 מטווח" finds the range task that מפק"צ 2 owns.
+ * fields - so "מפק"צ 2 מטווח" finds the range task that מפק"צ 2 owns. "אימון גופני" finds what says א"ג.
  */
 export function matchesSearch(query: string | null | undefined, ...fields: (string | null | undefined)[]): boolean {
-  const words = searchKey(query).split(' ').filter(Boolean);
+  const words = nameKey(query).split(' ').filter(Boolean);
   if (!words.length) return true;
-  const hay = fields.map(searchKey).join(' \u0000 ');
+  const hay = fields.map(nameKey).join(' \u0000 ');
   return words.every((w) => hay.includes(w));
 }

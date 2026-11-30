@@ -19,7 +19,7 @@ const task = async (id: number) => (await c.cmd.get(`/api/tasks/${id}`)).body.ta
 
 describe('course tracks', () => {
   it('start with the course\'s twelve tracks - training and evaluation among them - in alphabetical order', async () => {
-    expect((await tracks()).map((t) => t.name)).toEqual(['אימון גופני', 'אקדמיה', 'דת', 'הדרכה', 'הערכה', 'חינוך', 'מארס טורקי', 'מסע פתיחה', 'ניווטים', 'רכב', 'שטח', 'תרגיל מסכם']);
+    expect((await tracks()).map((t) => t.name)).toEqual(['א"ג', 'אקדמיה', 'דת', 'הדרכה', 'הערכה', 'חינוך', 'מארס טורקי', 'מסע פתיחה', 'ניווטים', 'רכב', 'שטח', 'תרגיל מסכם']);
     expect(COURSE_TRACKS.length + ADDED_TRACKS.length).toBe(12);
   });
 
