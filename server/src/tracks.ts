@@ -228,5 +228,5 @@ export async function trackWithPrevious(actor: UserRow, id: number): Promise<Tra
   const there = matchingTrack(prev.d, detail.track.name);
   const mine = new Set(detail.lessons.map((l) => searchKey(l.body)));
   const lessons = there ? lessonsOf(prev.d, there, false).filter((l) => !mine.has(searchKey(l.body))) : [];
-  return { ...detail, previous: { courseName: prev.name, lessons, debriefs: previousTrackDebriefsOf(prev.d, detail.track.name) } };
+  return { ...detail, previous: { courseName: prev.name, lessons, debriefs: previousTrackDebriefsOf(prev.d, detail.track) } };
 }

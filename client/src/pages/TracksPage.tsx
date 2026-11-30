@@ -9,7 +9,7 @@ import { DEBRIEF_KIND_LABELS, type DebriefKind } from '@shared/debriefForms';
 import type { PreviousTrackDebriefs, Task, Track, TrackDetail, TrackLeadHistory, TrackLesson } from '@shared/types';
 import { BulkToggle } from '../components/Bulk';
 import { Remarks } from '../components/Remarks';
-import { PreviousDebriefLinks, TrackPreviousDebriefs, usePreviousTrackDebriefs } from '../components/PreviousDebriefs';
+import { PreviousDebriefLinks, TrackPreviousDebriefs, usePreviousTrackDebriefs, useScrollToPrevious } from '../components/PreviousDebriefs';
 import { ask } from '../components/Confirm';
 import { Icon } from '../components/Icon';
 import { UserPicker, useNewTask } from '../components/NewTask';
@@ -369,6 +369,7 @@ export function TrackPage() {
   const [groupBy, setGroupBy] = useState<GroupBy>('week');
   // a week picked from the readiness bars: its tasks, grouped by week, come into view and light up
   const [pointed, setPointed] = useState<{ key: string; at: number } | null>(null);
+  useScrollToPrevious(!!data?.previous?.debriefs.length);
   const showWeek = (name: string) => {
     setGroupBy('week');
     setPointed({ key: name, at: Date.now() });
@@ -446,7 +447,7 @@ export function TrackPage() {
         />
 
         {!!data.previous?.debriefs.length && (
-          <div className="prev-debrief-row">
+          <div className="prev-debrief-row" id="prev-debriefs">
             <PreviousDebriefLinks items={data.previous.debriefs} to={(d) => `/tracks/${t.id}/previous-debrief/${d}`} archiveName={data.previous.courseName} />
           </div>
         )}

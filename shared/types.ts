@@ -410,6 +410,12 @@ export interface PreviousDebriefLink {
   lessons: number;
 }
 
+/** every debrief of the previous course one may read, newest first - on the debriefs page, to open as it was */
+export interface PreviousCourseDebriefs {
+  archiveName: string;
+  debriefs: (PreviousDebriefLink & { weekName: string | null; trackName: string | null })[];
+}
+
 /** for the tracks list: each track's debriefs in the previous course, by this course's track id */
 export interface PreviousTrackDebriefs {
   archiveName: string;
@@ -1883,7 +1889,7 @@ export interface PreviousCycleWeek {
   archiveName: string;
   week: { name: string; number: number; startDate: string } | null;
   tasks: PreviousCycleTask[];
-  /** the same week's debriefs then (weekly, company), with what they kept for the next cycle - this one */
+  /** the same week's debriefs then (weekly, company, and the tracks', events' and activities' in its days), with what they kept for the next cycle - this one */
   debriefs: PreviousWeekDebrief[];
 }
 

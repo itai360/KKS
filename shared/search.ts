@@ -39,3 +39,17 @@ export function matchesSearch(query: string | null | undefined, ...fields: (stri
   const hay = fields.map(nameKey).join(' \u0000 ');
   return words.every((w) => hay.includes(w));
 }
+
+/**
+ * Does a title say this word (a track's name or one of its words)? Both as names are compared. A short one (א"ג,
+ * דת, כש"ג) as a word of its own - with a letter before it (בשטח), not inside another word (מאגר, מולדת, רכבת);
+ * a longer one anywhere.
+ */
+export function titleSays(word: string): (title: string) => boolean {
+  const key = nameKey(word);
+  if (!key) return () => false;
+  if (key.replace(/ /g, '').length > 3) return (title) => nameKey(title).includes(key);
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?:^| )[בהוכלמש]{0,2}${escaped}(?= |$)`);
+  return (title) => re.test(nameKey(title));
+}

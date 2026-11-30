@@ -99,7 +99,7 @@ import { deleteAnnouncement, listAnnouncements, markAnnouncement, postAnnounceme
 import { listSnapshots, restoreSnapshot, snapshotBefore, takeSnapshot } from './snapshots';
 import { asKind, deleteCadetFeedback, saveCadetFeedback } from './cadetFeedback';
 import { addRemark, deleteRemark, editRemark, remarksOf, subjectSchema } from './remarks';
-import { copyPreviousCycleTasks, coursesOverview, previousCycleDebrief, previousCycleTrackDebrief, previousCycleWeek, previousTrackDebriefs, previousWeekDebriefs, promoteParallelCourse, startNewCourse, viewCourse, viewingCourse } from './courses';
+import { archiveList, copyPreviousCycleTasks, coursesOverview, previousCourseDebrief, previousCourseDebriefs, previousCycleDebrief, previousCycleTrackDebrief, previousCycleWeek, previousTrackDebriefs, previousWeekDebriefs, promoteParallelCourse, startNewCourse, viewCourse, viewingCourse } from './courses';
 import {
   addAction,
   addPoint as addDiscussionPoint,
@@ -671,6 +671,9 @@ export function v3Router(): Router {
   // the same week's debrief in the previous course: for every week (the weeks list), and one of them to read
   r.get('/weeks-previous-debriefs', async (_req, res) => res.json(await previousWeekDebriefs()));
   r.get('/weeks/:id/previous-cycle/debriefs/:debriefId', async (req, res) => res.json(await previousCycleDebrief(id(req.params.id), id(req.params.debriefId), me(req))));
+  // every debrief of the previous course (the debriefs page), and one of them to read
+  r.get('/previous-debriefs', async (req, res) => res.json(await previousCourseDebriefs(me(req))));
+  r.get('/previous-debriefs/:id', async (req, res) => res.json(await previousCourseDebrief(id(req.params.id), me(req))));
   // the same track's debriefs in the previous course: for every track (the tracks list), and one of them to read
   r.get('/tracks-previous-debriefs', async (_req, res) => res.json(await previousTrackDebriefs()));
   r.get('/tracks/:id/previous-cycle/debriefs/:debriefId', async (req, res) => res.json(await previousCycleTrackDebrief(id(req.params.id), id(req.params.debriefId), me(req))));
@@ -680,7 +683,9 @@ export function v3Router(): Router {
     viewCourse(res, null);
     res.json(archive);
   });
-  r.post('/courses/view', requireCommander, (req, res) => {
+  // the previous courses: anyone on the staff opens one to read (nothing can be changed there) and comes back
+  r.get('/courses/archives', (_req, res) => res.json(archiveList()));
+  r.post('/courses/view', (req, res) => {
     const { id } = z.object({ id: z.number().int().positive().nullable() }).parse(req.body);
     viewCourse(res, id);
     res.json({ ok: true });

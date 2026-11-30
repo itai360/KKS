@@ -20,7 +20,7 @@ import { changed } from './journal';
 import { listEvents } from './schedule';
 import { getCourseWeek, listCourseWeeks } from './weeks';
 import { getTrack, listTracks, trackDetail, trackWithPrevious } from './tracks';
-import { nameKey, shorthand } from '../../shared/search';
+import { shorthand, titleSays } from '../../shared/search';
 import { isCommander } from './taskRepo';
 
 const SECTIONS: PlanSectionKey[] = ['goals', 'achievements', 'emphases', 'requests'];
@@ -680,24 +680,10 @@ function courseSpan(): { from: string; to: string } {
   return from <= to ? { from, to } : { from: to, to: from };
 }
 
-/** does a title say this word? A short one (א"ג, דת, כש"ג) as a word of its own - with a letter before it (בשטח),
- * not inside another word (מאגר, מולדת, רכבת); a longer one anywhere */
-function says(word: string): (title: string) => boolean {
-  const key = nameKey(word);
-  if (!key) return () => false;
-  if (key.replace(/ /g, '').length > 3) return (title) => title.includes(key);
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(?:^| )[בהוכלמש]{0,2}${escaped}(?= |$)`);
-  return (title) => re.test(title);
-}
-
 /** a track's activities: those of the schedule whose title says its name or one of its words (כש"ג, ריצה...) */
 const ofTrack = (events: PlanEvent[], track: Pick<Track, 'name' | 'keywords'>) => {
-  const tests = [track.name, ...track.keywords].map(says);
-  return events.filter((e) => {
-    const title = nameKey(e.title);
-    return tests.some((t) => t(title));
-  });
+  const tests = [track.name, ...track.keywords].map(titleSays);
+  return events.filter((e) => tests.some((t) => t(e.title)));
 };
 
 /** "א"ג" - or "א"ג, כש"ג, ריצה": what a track's activities are found by */

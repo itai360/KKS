@@ -9,7 +9,7 @@ import { sortHe } from '@shared/sort';
 import { addDays, daysWord, shortDate } from '@shared/dates';
 import { answered, DEBRIEF_KIND_HINTS, DEBRIEF_KIND_LABELS, DEBRIEF_KINDS, formFor, isWeekDebrief, proposalRows, type DebriefKind } from '@shared/debriefForms';
 import { matchesSearch } from '@shared/search';
-import type { BankLesson, Cadet, Debrief, DebriefDetail, DebriefItem, EventDetail, ExternalEvent, ScheduleEvent, Template, Week } from '@shared/types';
+import type { BankLesson, Cadet, Debrief, PreviousCourseDebriefs, DebriefDetail, DebriefItem, EventDetail, ExternalEvent, ScheduleEvent, Template, Week } from '@shared/types';
 import { BulkCheck, BulkRow, BulkScope, BulkToggle } from '../components/Bulk';
 import { KIND_TONES, KindBadge } from '../components/DebriefBits';
 import { DebriefFormView } from '../components/DebriefFormView';
@@ -73,7 +73,11 @@ export function DebriefsPage() {
   const asked = params.get('new');
   // ?new=weekly|event|general opens that form; ?new=1 or ?event= asks which kind first
   const [creating, setCreating] = useState<null | 'pick' | DebriefKind>(isKind(asked) ? asked : fromEvent || asked === '1' ? 'pick' : null);
-  const tab = params.get('tab') === 'bank' ? 'bank' : 'list';
+  const { viewing } = useSession();
+  // the previous cycle's debriefs, to read - not while reading a previous cycle itself
+  const previous = useApi<PreviousCourseDebriefs | null>(viewing ? null : '/api/previous-debriefs', ['debriefs', 'settings']).data ?? null;
+  const asTab = params.get('tab');
+  const tab = asTab === 'bank' ? 'bank' : asTab === 'previous' && previous ? 'previous' : 'list';
   const [kind, setKind] = useState<'all' | DebriefKind>('all');
   const shown = useMemo(() => (data ?? []).filter((d) => kind === 'all' || d.kind === kind), [data, kind]);
   // still open on top - a draft, or summed up with follow-up tasks still open; summed up and all closed, in a drawer
@@ -134,9 +138,16 @@ export function DebriefsPage() {
         <button className={`tab${tab === 'bank' ? ' on' : ''}`} {...tabProps(tab === 'bank')} onClick={() => setParams({ tab: 'bank' }, { replace: true })}>
           בנק לקחים
         </button>
+        {previous && (
+          <button className={`tab${tab === 'previous' ? ' on' : ''}`} {...tabProps(tab === 'previous')} onClick={() => setParams({ tab: 'previous' }, { replace: true })}>
+            המחזור הקודם<span className="n">{previous.debriefs.length}</span>
+          </button>
+        )}
       </div>
       {tab === 'bank' ? (
         <LessonsBank />
+      ) : tab === 'previous' && previous ? (
+        <PreviousCycleDebriefs previous={previous} />
       ) : (
         <>
           <ErrorBox error={error} />
@@ -181,6 +192,54 @@ export function DebriefsPage() {
   );
 }
 
+
+/** every debrief of the previous cycle, to read as it was - by kind, newest first */
+function PreviousCycleDebriefs({ previous }: { previous: PreviousCourseDebriefs }) {
+  const [kind, setKind] = useState<'all' | DebriefKind>('all');
+  const [q, setQ] = useState('');
+  const shown = previous.debriefs.filter((d) => (kind === 'all' || d.kind === kind) && (!q.trim() || matchesSearch(`${d.title} ${d.weekName ?? ''} ${d.trackName ?? ''}`, q)));
+  return (
+    <>
+      <p className="small muted mb-12">
+        כל התחקירים של <b>{previous.archiveName}</b> - לקריאה בלבד. תחקירי השבועות והצירים מופיעים גם בשבוע ובציר המקבילים במחזור הנוכחי.
+      </p>
+      <div className="row wrap gap-8 mb-12">
+        <Seg
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: 'all', label: 'הכל' },
+            ...(['weekly', 'track', 'company', 'event', 'general'] as const).filter((k) => previous.debriefs.some((d) => d.kind === k)).map((k) => ({ value: k, label: DEBRIEF_KIND_LABELS[k] })),
+          ]}
+        />
+        <SearchInput value={q} onValue={setQ} placeholder="חיפוש לפי שם, שבוע או ציר" aria-label="חיפוש בתחקירי המחזור הקודם" />
+      </div>
+      {!shown.length ? (
+        <Empty icon="history" title={previous.debriefs.length ? 'לא נמצאו תחקירים' : 'לא נכתבו תחקירים במחזור הקודם'} />
+      ) : (
+        <div className="list">
+          {shown.map((d) => (
+            <Link key={d.id} to={`/debriefs/previous/${d.id}`} className="task-row t-gray prev-debrief-row" style={{ gridTemplateColumns: '1fr auto' }}>
+              <div className="task-main">
+                <div className="task-title">{d.title}</div>
+                <div className="task-meta dotted">
+                  <span className="mono">{shortDate(d.occurredOn)}</span>
+                  {d.weekName && <span className="sep">{d.weekName}</span>}
+                  {d.trackName && <span className="sep">ציר {d.trackName}</span>}
+                  {d.lessons > 0 && <span className="sep">{d.lessons === 1 ? 'לקח אחד למחזור הבא' : `${d.lessons} לקחים למחזור הבא`}</span>}
+                </div>
+              </div>
+              <div className="task-side">
+                <KindBadge kind={d.kind} />
+                <span className={`badge ${d.status === 'final' ? 't-green' : 't-yellow'}`}>{d.status === 'final' ? 'סוכם' : 'טיוטה'}</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 /** a form's draft: how much of it is filled in (the questions answered, of all of them) - an invitation to finish it */
 function DraftFilled({ d }: { d: Debrief }) {

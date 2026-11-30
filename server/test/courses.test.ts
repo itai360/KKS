@@ -1,11 +1,11 @@
 // Previous courses: ending a course keeps it whole, the next one starts clean with what carries
-// over, and the commander reads an earlier course on every screen - read only.
+// over, and anyone on the staff reads an earlier course on every screen - read only.
 
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { CourseArchive, CoursesOverview, PreviousCycleDebrief, PreviousCycleWeek, PreviousTrackDebriefs, PreviousWeekDebriefs, SnapshotInfo, TrackDetail } from '../../shared/types';
+import type { CourseArchive, CoursesOverview, PreviousCourseDebriefs, PreviousCycleDebrief, PreviousCycleWeek, PreviousTrackDebriefs, PreviousWeekDebriefs, SnapshotInfo, TrackDetail } from '../../shared/types';
 import { config } from '../src/core';
 import { db } from '../src/db';
 import { setSnapshotProvider, toPrune } from '../src/snapshots';
@@ -45,10 +45,11 @@ async function fillCourse() {
 const startNew = (body: object = {}) => c.cmd.post('/api/courses/new', { archiveName: 'מחזור 52', name: 'קורס קק"ס - מחזור 53', startDate: '2027-03-07', endDate: '2027-08-26', ...body });
 
 describe('previous courses', () => {
-  it('only the commander sees them, ends a course or opens one', async () => {
+  it('only the commander manages them and ends a course - anyone opens one to read', async () => {
     expect((await c.s1.get('/api/courses')).status).toBe(403);
     expect((await c.s1.post('/api/courses/new', { archiveName: 'א', name: 'ב' })).status).toBe(403);
-    expect((await c.s1.post('/api/courses/view', { id: 1 })).status).toBe(403);
+    expect((await c.s1.post('/api/courses/view', { id: 1 })).status).toBe(404);
+    expect((await c.s1.get('/api/courses/archives')).body).toEqual([]);
     const o = (await c.cmd.get('/api/courses')).body as CoursesOverview;
     expect(o.archives).toEqual([]);
     expect(o.viewing).toBeNull();
@@ -206,7 +207,7 @@ describe('the same week in the previous course', () => {
 
   it('links the week to its debrief then, with the lessons it kept for this cycle - to read, not to change', async () => {
     const { weekId } = await fillCourse();
-    // a second weekly debrief of the week, by mistake and earlier: the week's own is the one shown
+    // a second weekly debrief of the week, earlier: shown too, after the week's latest
     const twice = await c.s1.post('/api/debriefs', { kind: 'weekly', weekId, title: 'תחקיר שבועי כפול', occurredOn: '2026-09-28' });
     // the week's own weekly debrief said which lesson plans to improve for the next cycle
     const own = db().get<{ id: number }>("SELECT id FROM debriefs WHERE title = 'תחקיר שבועי - שבוע שטח'")!.id;
@@ -221,7 +222,12 @@ describe('the same week in the previous course', () => {
 
     // the lesson came over in the lessons bank: it is decided on in the week, and only counted here
     let prev = (await c.s3.get(`/api/weeks/${nextId}/previous-cycle`)).body as PreviousCycleWeek;
-    expect(prev.debriefs).toMatchObject([{ kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', occurredOn: '2026-10-01', lessons: [], inBank: 1 }]);
+    // ...with every other debrief held in the week's days (the range's, given no week)
+    expect(prev.debriefs).toMatchObject([
+      { kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', occurredOn: '2026-10-01', lessons: [], inBank: 1 },
+      { kind: 'weekly', title: 'תחקיר שבועי כפול' },
+      { kind: 'general', title: 'תחקיר מטווח', occurredOn: '2026-09-30' },
+    ]);
     // a course that did not take the bank: the lesson itself (the one for "now" is not for this cycle)
     db().run("DELETE FROM debrief_items WHERE kind = 'lesson' AND horizon = 'next'");
     prev = (await c.s3.get(`/api/weeks/${nextId}/previous-cycle`)).body as PreviousCycleWeek;
@@ -233,7 +239,11 @@ describe('the same week in the previous course', () => {
     // the weeks list: each week with its debrief then - none for a week that was not there
     const list = (await c.s3.get('/api/weeks-previous-debriefs')).body as PreviousWeekDebriefs;
     expect(list.archiveName).toBe('מחזור 52');
-    expect(list.weeks[nextId]).toEqual([{ id: debriefId, kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', lessons: 1, plans: 1 }]);
+    expect(list.weeks[nextId]).toEqual([
+      { id: debriefId, kind: 'weekly', title: 'תחקיר שבועי - שבוע שטח', lessons: 1, plans: 1 },
+      { id: twice.body.debrief.id, kind: 'weekly', title: 'תחקיר שבועי כפול', lessons: 0, plans: 0 },
+      { id: prev.debriefs[2].id, kind: 'general', title: 'תחקיר מטווח', lessons: 0, plans: 0 },
+    ]);
     expect(list.weeks[otherId]).toBeUndefined();
 
     // read by anyone on the staff: all of it, and nothing in it to change or to follow into this course
@@ -243,12 +253,11 @@ describe('the same week in the previous course', () => {
     expect(d).toMatchObject({ courseName: 'מחזור 52', canAddTopic: false, tasks: [], debrief: { title: 'תחקיר שבועי - שבוע שטח', canEdit: false, canSumUp: false, canContribute: false } });
     expect(d.items.map((i) => i.body).sort()).toEqual(['להקדים את תרגיל ההגנה ליום שני', 'תדריך בטיחות יום לפני'].sort());
     expect(d.items.every((i) => i.taskId === null)).toBe(true);
-    // only that week's own debriefs, from the week that repeats it
-    expect((await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/${debriefId + 1}`)).status).toBe(404);
+    // only that week's debriefs, from the week that repeats it
+    expect((await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/999`)).status).toBe(404);
     expect((await c.s3.get(`/api/weeks/${otherId}/previous-cycle/debriefs/${debriefId}`)).status).toBe(404);
-    // the one made by mistake is not offered, but still opens from its week
-    expect(twice.status).toBe(200);
     expect((await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/${twice.body.debrief.id}`)).status).toBe(200);
+    expect((await c.s3.get(`/api/weeks/${nextId}/previous-cycle/debriefs/${prev.debriefs[2].id}`)).status).toBe(200);
   });
 
   it("links each track to its debriefs then - by its name, the long form too - to read, not to change", async () => {
@@ -292,6 +301,87 @@ describe('the same week in the previous course', () => {
     const nextId = next.week?.id ?? next.id;
     const prev = (await c.cmd.get(`/api/weeks/${nextId}/previous-cycle`)).body as PreviousCycleWeek;
     expect(prev.week?.name).toBe('שבוע שטח');
+  });
+});
+
+describe("the previous cycle, for the staff", () => {
+  it('anyone on the staff opens a previous course to read, and comes back', async () => {
+    await fillCourse();
+    const { id } = (await startNew()).body as CourseArchive;
+    await newTask(c.cmd, { title: 'משימה בקורס החדש', ownerIds: [c.ids.s1] });
+    expect((await c.s1.get('/api/courses/archives')).body).toMatchObject([{ id, name: 'מחזור 52' }]);
+
+    expect((await c.s1.post('/api/courses/view', { id })).status).toBe(200);
+    expect((await c.s1.get('/api/auth/me')).body.course).toEqual({ id, name: 'מחזור 52' });
+    expect(((await c.s1.get('/api/tasks')).body as { title: string }[]).map((t) => t.title)).toEqual(['הזמנת תחמושת']);
+    expect(((await c.s1.get('/api/debriefs')).body as { title: string }[]).map((d) => d.title).sort()).toEqual(['תחקיר מטווח', 'תחקיר שבועי - שבוע שטח'].sort());
+    // to read only: nothing changes, and the courses stay the commander's to manage
+    expect((await c.s1.post('/api/tasks', { title: 'לא אמור להיווצר', ownerIds: [c.ids.s1], deadline: '2026-10-05T15:00:00.000Z' })).status).toBe(403);
+    expect((await c.s1.get('/api/courses')).status).toBe(403);
+    expect((await c.s1.post('/api/courses/new', { archiveName: 'א', name: 'ב' })).status).toBe(403);
+    // the others keep working on the current course
+    expect(((await c.s2.get('/api/settings')).body as { courseName: string }).courseName).toBe('קורס קק"ס - מחזור 53');
+
+    expect((await c.s1.post('/api/courses/view', { id: null })).status).toBe(200);
+    expect(((await c.s1.get('/api/tasks')).body as { title: string }[]).map((t) => t.title)).toContain('משימה בקורס החדש');
+    expect((await c.s1.get('/api/auth/me')).body.course).toBeNull();
+  });
+
+  it('reads a previous course only as oneself there', async () => {
+    await fillCourse();
+    const { id } = (await startNew()).body as CourseArchive;
+    // the same id was someone else then (a person removed, the number given again)
+    db().run("UPDATE users SET created_at = '2027-03-08T09:00:00.000Z' WHERE id = ?", c.ids.s2);
+    expect((await c.s2.post('/api/courses/view', { id })).status).toBe(200);
+    const read = await c.s2.get('/api/tasks');
+    expect(read.status).toBe(403);
+    // and the course closes for them: back to the current one
+    expect(String(read.headers['set-cookie'])).toMatch(/kks_course=;/);
+  });
+
+  it('lists every debrief of the previous course, to read as it was', async () => {
+    expect((await c.s3.get('/api/previous-debriefs')).body).toBeNull(); // no previous course yet
+    const { weekId } = await fillCourse();
+    const kept = db().get<{ id: number }>("SELECT id FROM debriefs WHERE week_id = ?", weekId)!.id;
+    await startNew();
+
+    const list = (await c.s3.get('/api/previous-debriefs')).body as PreviousCourseDebriefs;
+    expect(list.archiveName).toBe('מחזור 52');
+    expect(list.debriefs.map((d) => d.title).sort()).toEqual(['תחקיר מטווח', 'תחקיר שבועי - שבוע שטח'].sort());
+    expect(list.debriefs.find((d) => d.id === kept)).toMatchObject({ kind: 'weekly', weekName: 'שבוע שטח', lessons: 1, status: 'draft' });
+
+    const read = await c.s3.get(`/api/previous-debriefs/${kept}`);
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ courseName: 'מחזור 52', canAddTopic: false, tasks: [], debrief: { title: 'תחקיר שבועי - שבוע שטח', canEdit: false, canSumUp: false } });
+    expect((read.body as PreviousCycleDebrief).items.every((i) => i.taskId === null)).toBe(true);
+    expect((await c.s3.get('/api/previous-debriefs/999')).status).toBe(404);
+  });
+
+  it("finds the week by its place in the course, and a track's activity debriefs by their names", async () => {
+    await c.cmd.patch('/api/settings', { courseName: 'קורס קק"ס - מחזור 52' });
+    const w1 = (await c.cmd.post('/api/weeks', { name: 'שבוע הכנה', startDate: '2026-09-20', endDate: '2026-09-24' })).body;
+    const w2 = (await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2026-09-27', endDate: '2026-10-01' })).body;
+    const secondThen = w2.week?.id ?? w2.id;
+    expect(w1.week?.id ?? w1.id).toBeTruthy();
+    await c.s1.post('/api/debriefs', { kind: 'weekly', weekId: secondThen, title: 'תחקיר שבועי', occurredOn: '2026-10-01' });
+    // an activity's debrief in that week's days, given no week or track - and a week's own that says the track's word
+    const run = (await c.s2.post('/api/debriefs', { title: 'תחקיר כש"ג', occurredOn: '2026-09-29' })).body.debrief.id as number;
+    await c.s2.post('/api/debriefs', { kind: 'company', weekId: secondThen, title: 'תחקש שבוע כש"ג', occurredOn: '2026-10-01' });
+    await startNew();
+
+    // the new course named its weeks otherwise: the second is the second
+    await c.cmd.post('/api/weeks', { name: 'פתיחה', startDate: '2027-03-07', endDate: '2027-03-11' });
+    const n2 = (await c.cmd.post('/api/weeks', { name: 'ניווטים', startDate: '2027-03-14', endDate: '2027-03-18' })).body;
+    const second = n2.week?.id ?? n2.id;
+    const prev = (await c.s3.get(`/api/weeks/${second}/previous-cycle`)).body as PreviousCycleWeek;
+    expect(prev.week?.name).toBe('שבוע שטח');
+    expect(prev.debriefs.map((d) => d.title)).toEqual(['תחקיר שבועי', 'תחקש שבוע כש"ג', 'תחקיר כש"ג']);
+
+    // the PT track says כש"ג among its words: the activity's debrief is its - not the week's own
+    const pt = ((await c.cmd.get('/api/tracks')).body as { id: number; name: string }[]).find((t) => t.name === 'א"ג')!.id;
+    const tracks = (await c.s3.get('/api/tracks-previous-debriefs')).body as PreviousTrackDebriefs;
+    expect(tracks.tracks[pt]?.map((d) => d.id)).toEqual([run]);
+    expect((await c.s3.get(`/api/tracks/${pt}/previous-cycle/debriefs/${run}`)).status).toBe(200);
   });
 });
 

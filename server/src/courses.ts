@@ -6,19 +6,21 @@ import { captureDatedCourse, carryDatedCourse, newCourseIdentity } from './cours
 // documents library, the calendars - and the lessons the course kept for the next cycle (the
 // lessons bank). Its tasks, weeks, schedule, cadets, debriefs and the rest stay in the archive.
 //
-// The commander can open a previous course and read everything in it, on every screen: those
-// requests run against that course's database (withDb), read only. A cookie says which course
-// is open; signing in, notifications and this screen always work on the current course.
+// Anyone on the staff can open a previous course and read everything in it they may see, on every
+// screen: those requests run against that course's database (withDb), read only, as themselves
+// there. A cookie says which course is open; signing in, notifications and this screen always
+// work on the current course. Managing the courses (ending one, the list with its numbers) is the
+// commander's.
 
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { addDays, diffDays, isDateKey, localDateKey, localTime, zonedIso } from '../../shared/dates';
-import { nameKey, searchKey } from '../../shared/search';
+import { nameKey, searchKey, titleSays } from '../../shared/search';
 import type { Priority, TaskStatus } from '../../shared/constants';
 import { planRows, type DebriefKind } from '../../shared/debriefForms';
-import type { CourseArchive, CoursesOverview, CourseStats, DebriefDetail, PreviousCycleDebrief, PreviousCycleWeek, PreviousDebriefLink, PreviousTrackDebriefs, PreviousWeekDebrief, PreviousWeekDebriefs } from '../../shared/types';
+import type { CourseArchive, CoursesOverview, CourseStats, DebriefDetail, PreviousCourseDebriefs, PreviousCycleDebrief, PreviousCycleWeek, PreviousDebriefLink, PreviousTrackDebriefs, PreviousWeekDebrief, PreviousWeekDebriefs } from '../../shared/types';
 import { parseCookies, type UserRow } from './auth';
 import { clock, config, forbidden, getSettings, HttpError, notFound, nowIso, resetSettingsCache, tz, updateSettings } from './core';
 import { currentSlot, db, Db, homeDb, migrate, withDb } from './db';
@@ -27,7 +29,7 @@ import { listSlots, takeSlotIn } from './parallel';
 import type { Topic } from './realtime';
 import { fetchSnapshot, takeSnapshot } from './snapshots';
 import { keepPrepForNextCourse, prepForNextCourse } from './staffPrep';
-import { debriefDetail, lessonBank } from './debriefs';
+import { debriefDetail, lessonBank, listDebriefs } from './debriefs';
 import { createTasks } from './taskService';
 import { may } from './abilities';
 
@@ -308,17 +310,14 @@ export function setCourseCookie(res: Response, id: number | null): void {
 }
 
 /**
- * While the commander has a previous course open, the request reads that course (GET only).
- * Anyone else, or a course that no longer exists, drops the cookie and works on the current one.
+ * While someone has a previous course open, the request reads that course (GET only) - as that person, with what
+ * they may see in it (the accounts go on from course to course, the same ids). One no longer in, or a course that
+ * no longer exists, drops the cookie and works on the current one.
  */
 export async function courseScope(req: Request, res: Response, next: NextFunction): Promise<void> {
   const id = viewingCourse(req);
   if (id === null) return next();
-  // the commander's alone: in an archive the users are that course's, so no other check holds there
-  if (req.user?.role !== 'commander') {
-    if (req.user) setCourseCookie(res, null);
-    return next();
-  }
+  if (!req.user) return next();
   if (LIVE.some((r) => r.test(req.path))) return next();
   const a = archiveRow(id);
   if (!a) {
@@ -333,7 +332,21 @@ export async function courseScope(req: Request, res: Response, next: NextFunctio
     console.error('[courses] could not open the archive', a.id, e);
     return next(new HttpError(503, 'לא הצלחנו לפתוח את הקורס הקודם. נסו שוב בעוד רגע.'));
   }
+  // read as oneself there: the same person under the same id (or someone not in it then) - never another's view of it
+  // (when one was made never changes - a name may)
+  const then = d.get<{ created_at: string }>('SELECT created_at FROM users WHERE id = ?', req.user.id);
+  if (then && then.created_at !== req.user.created_at) {
+    setCourseCookie(res, null);
+    return next(forbidden('הקורס הקודם הזה לא פתוח לך לקריאה'));
+  }
   withDb(d, () => next());
+}
+
+/** the previous courses, the latest first - for anyone on the staff to open for reading */
+export function archiveList(): { id: number; name: string; archivedAt: string }[] {
+  return homeDb()
+    .all<{ id: number; name: string; archived_at: string }>('SELECT id, name, archived_at FROM course_archives ORDER BY archived_at DESC, id DESC')
+    .map((a) => ({ id: a.id, name: a.name, archivedAt: a.archived_at }));
 }
 
 /** opens a previous course for reading; null goes back to the current course */
@@ -345,7 +358,7 @@ export function viewCourse(res: Response, id: number | null): void {
 /** the name of the course open for reading, for the app's banner */
 export function viewingName(req: Request): { id: number; name: string } | null {
   const id = viewingCourse(req);
-  if (id === null || req.user?.role !== 'commander') return null;
+  if (id === null || !req.user) return null;
   const a = archiveRow(id);
   return a ? { id: a.id, name: a.name } : null;
 }
@@ -380,11 +393,20 @@ function liveWeek(id: number): WeekRow {
   return w;
 }
 
-/** the week of the previous course that this one repeats: by name, else by number */
-function matchingWeek(d: Db, w: WeekRow): Omit<WeekRow, 'lead_id'> | undefined {
-  const weeks = d.all<Omit<WeekRow, 'lead_id'>>('SELECT id, number, name, start_date FROM weeks ORDER BY start_date');
+type PrevWeek = Omit<WeekRow, 'lead_id'> & { end_date: string };
+
+/**
+ * The week of the previous course that this one repeats: by name; else by its place in the course (the third week
+ * then is the third week now - the weeks' numbers follow the calendar, and two cycles fall in other weeks of the
+ * year); else by number.
+ */
+function matchingWeek(d: Db, w: WeekRow): PrevWeek | undefined {
+  const weeks = d.all<PrevWeek>('SELECT id, number, name, start_date, end_date FROM weeks ORDER BY start_date, id');
   const key = searchKey(w.name);
-  return weeks.find((x) => !!key && searchKey(x.name) === key) ?? weeks.find((x) => x.number === w.number);
+  const byName = weeks.find((x) => !!key && searchKey(x.name) === key);
+  if (byName) return byName;
+  const at = db().all<{ id: number }>('SELECT id FROM weeks ORDER BY start_date, id').findIndex((x) => x.id === w.id);
+  return (at >= 0 ? weeks[at] : undefined) ?? weeks.find((x) => x.number === w.number);
 }
 
 /** a task of that week - "a copy for each" as one, with everyone it went to */
@@ -457,7 +479,7 @@ export async function previousCycleWeek(weekId: number, actor: UserRow): Promise
   const match = matchingWeek(prev, w);
   const out: PreviousCycleWeek = { archiveId: a.id, archiveName: a.name, week: match ? { name: match.name, number: match.number, startDate: match.start_date } : null, tasks: [], debriefs: [] };
   if (!match) return out;
-  out.debriefs = previousWeekDebriefsOf(prev, match.id, w.id);
+  out.debriefs = previousWeekDebriefsOf(prev, match, w.id);
   const here = new Set(db().all<{ title: string }>('SELECT title FROM tasks WHERE week_id = ? AND parent_id IS NULL', w.id).map((t) => searchKey(t.title)));
   const names = new Map(db().all<{ id: number; display_name: string }>('SELECT id, display_name FROM users').map((u) => [u.id, u.display_name]));
   out.tasks = previousItems(prev, match.id).map(({ row: r, owners }) => {
@@ -503,14 +525,24 @@ function plansOf(r: Pick<PrevDebriefRow, 'kind' | 'answers'>): PreviousWeekDebri
     .map((p) => ({ plan: p.plan, improvement: p.improvement, ownerName: p.owner?.name || null }));
 }
 
-/** a week's own debriefs (weekly, company) in a course - all of them, or the one of each kind that counts: the
- *  summed-up one before a draft, the latest of them (a week has one of each; a second is a mistake) */
-function weekDebriefRows(d: Db, weekId: number, all = false): PrevDebriefRow[] {
-  const rows = d.all<PrevDebriefRow>(
+/**
+ * A week's debriefs in a course: its own (weekly, company) - the summed-up ones first, the latest first - and every
+ * other debrief of the week: given the week, or held in its days (an activity's, a track's, a general one).
+ */
+function weekDebriefRows(d: Db, week: Pick<PrevWeek, 'id' | 'start_date' | 'end_date'>): PrevDebriefRow[] {
+  const own = d.all<PrevDebriefRow>(
     "SELECT id, kind, title, occurred_on, status, answers FROM debriefs WHERE week_id = ? AND kind IN ('weekly', 'company') ORDER BY kind DESC, status = 'final' DESC, occurred_on DESC, id DESC",
-    weekId,
+    week.id,
   );
-  return all ? rows : rows.filter((r, i) => rows.findIndex((x) => x.kind === r.kind) === i);
+  const others = d.all<PrevDebriefRow>(
+    `SELECT id, kind, title, occurred_on, status, answers FROM debriefs
+     WHERE kind NOT IN ('weekly', 'company') AND (week_id = ? OR (week_id IS NULL AND occurred_on BETWEEN ? AND ?))
+     ORDER BY occurred_on, id`,
+    week.id,
+    week.start_date,
+    week.end_date,
+  );
+  return [...own, ...others];
 }
 
 const nextLessons = (d: Db, debriefId: number) =>
@@ -520,9 +552,9 @@ const nextLessons = (d: Db, debriefId: number) =>
  * The week's debriefs in the previous course, with the lessons they kept for this cycle. A lesson already among
  * this week's lessons from the previous cycle (the bank, decided on in the week) is counted there, not repeated.
  */
-function previousWeekDebriefsOf(prev: Db, prevWeekId: number, weekId: number): PreviousWeekDebrief[] {
+function previousWeekDebriefsOf(prev: Db, prevWeek: PrevWeek, weekId: number): PreviousWeekDebrief[] {
   const banked = new Set(lessonBank({ weekId }).map((l) => searchKey(l.body)));
-  return weekDebriefRows(prev, prevWeekId).map((r) => {
+  return weekDebriefRows(prev, prevWeek).map((r) => {
     const all = nextLessons(prev, r.id);
     const lessons = all.filter((l) => !banked.has(searchKey(l.body)));
     return { id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons, inBank: all.length - lessons.length, plans: plansOf(r) };
@@ -537,7 +569,7 @@ export async function previousWeekDebriefs(): Promise<PreviousWeekDebriefs | nul
   for (const w of db().all<WeekRow>('SELECT id, number, name, start_date, lead_id FROM weeks')) {
     const match = matchingWeek(a.d, w);
     if (!match) continue;
-    const list = weekDebriefRows(a.d, match.id).map((r) => ({ id: r.id, kind: r.kind, title: r.title, lessons: nextLessons(a.d, r.id).length, plans: plansOf(r).length }));
+    const list = weekDebriefRows(a.d, match).map((r) => ({ id: r.id, kind: r.kind, title: r.title, lessons: nextLessons(a.d, r.id).length, plans: plansOf(r).length }));
     if (list.length) weeks[w.id] = list;
   }
   return { archiveName: a.name, weeks };
@@ -552,7 +584,7 @@ export async function previousCycleDebrief(weekId: number, debriefId: number, ac
   const a = await previousCourse();
   if (!a) throw notFound('אין קורס קודם');
   const match = matchingWeek(a.d, w);
-  if (!match || !weekDebriefRows(a.d, match.id, true).some((r) => r.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
+  if (!match || !weekDebriefRows(a.d, match).some((r) => r.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
   return readOnly(withDb(a.d, () => debriefDetail(actor, debriefId)), a.name);
 }
 
@@ -577,19 +609,31 @@ export function matchingTrack(prev: Db, name: string): number | undefined {
   return prev.all<{ id: number; name: string }>('SELECT id, name FROM tracks').find((t) => nameKey(t.name) === key)?.id;
 }
 
-/** a track's debriefs in a course - those given the track: its own debriefs first, the summed-up before drafts, the latest first */
-function trackDebriefRows(d: Db, trackId: number): PrevDebriefRow[] {
-  return d.all<PrevDebriefRow>(
-    "SELECT id, kind, title, occurred_on, status, answers FROM debriefs WHERE track_id = ? ORDER BY kind = 'track' DESC, status = 'final' DESC, occurred_on DESC, id DESC LIMIT 10",
-    trackId,
-  );
+/**
+ * A track's debriefs in a course: those given the track there, and those of no track whose title says its name or
+ * one of its words (an activity's debrief - "תחקיר מופע עצים", "תחקיר כש\"ג"; not a week's own, which is the
+ * whole week's) - its own debriefs first, the summed-up before drafts, the latest first
+ */
+function trackDebriefRows(d: Db, trackId: number | undefined, track: { name: string; keywords: string[] }): PrevDebriefRow[] {
+  const says = [track.name, ...track.keywords].map(titleSays);
+  return d
+    .all<PrevDebriefRow & { track_id: number | null }>('SELECT id, kind, title, occurred_on, status, answers, track_id FROM debriefs')
+    .filter(
+      (r) =>
+        (trackId !== undefined && r.track_id === trackId) || (r.track_id === null && r.kind !== 'weekly' && r.kind !== 'company' && says.some((t) => t(r.title))),
+    )
+    .sort((a, b) => Number(b.kind === 'track') - Number(a.kind === 'track') || Number(b.status === 'final') - Number(a.status === 'final') || b.occurred_on.localeCompare(a.occurred_on) || b.id - a.id);
 }
 
-export function previousTrackDebriefsOf(prev: Db, name: string): PreviousDebriefLink[] {
-  const there = matchingTrack(prev, name);
-  return there
-    ? trackDebriefRows(prev, there).map((r) => ({ id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons: nextLessons(prev, r.id).length }))
-    : [];
+/** a track's debriefs in the previous course - this course's track, by its name and words */
+export function previousTrackDebriefsOf(prev: Db, track: { name: string; keywords: string[] }): PreviousDebriefLink[] {
+  return trackDebriefRows(prev, matchingTrack(prev, track.name), track).map((r) => ({ id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons: nextLessons(prev, r.id).length }));
+}
+
+/** this course's track, with its words */
+function liveTrack(id: number): { id: number; name: string; keywords: string[] } | undefined {
+  const t = db().get<{ id: number; name: string; keywords: string | null }>('SELECT id, name, keywords FROM tracks WHERE id = ?', id);
+  return t ? { id: t.id, name: t.name, keywords: (t.keywords ?? '').split('\n').filter(Boolean) } : undefined;
 }
 
 /** for the tracks list: every track's debriefs in the previous course - none when there is no previous course */
@@ -597,20 +641,41 @@ export async function previousTrackDebriefs(): Promise<PreviousTrackDebriefs | n
   const a = await previousCourse();
   if (!a) return null;
   const tracks: PreviousTrackDebriefs['tracks'] = {};
-  for (const t of db().all<{ id: number; name: string }>('SELECT id, name FROM tracks')) {
-    const list = previousTrackDebriefsOf(a.d, t.name);
-    if (list.length) tracks[t.id] = list;
+  for (const { id } of db().all<{ id: number }>('SELECT id FROM tracks')) {
+    const list = previousTrackDebriefsOf(a.d, liveTrack(id)!);
+    if (list.length) tracks[id] = list;
   }
   return { archiveName: a.name, tracks };
 }
 
+// ---------------- every debrief of the previous course ----------------
+
+/** every debrief of the previous course this person may see there, newest first */
+export async function previousCourseDebriefs(actor: UserRow): Promise<PreviousCourseDebriefs | null> {
+  const a = await previousCourse();
+  if (!a) return null;
+  const list = withDb(a.d, () => listDebriefs(actor));
+  return {
+    archiveName: a.name,
+    debriefs: list.map((d) => ({ id: d.id, kind: d.kind, title: d.title, occurredOn: d.occurredOn, status: d.status, lessons: nextLessons(a.d, d.id).length, weekName: d.weekName, trackName: d.trackName })),
+  };
+}
+
+/** any debrief of the previous course - one this person may see there - to read as it was */
+export async function previousCourseDebrief(debriefId: number, actor: UserRow): Promise<PreviousCycleDebrief> {
+  const a = await previousCourse();
+  if (!a) throw notFound('אין קורס קודם');
+  if (!withDb(a.d, () => listDebriefs(actor)).some((d) => d.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
+  return readOnly(withDb(a.d, () => debriefDetail(actor, debriefId)), a.name);
+}
+
 /** a debrief of the previous course, read from the track of this course of the same name - only that track's own */
 export async function previousCycleTrackDebrief(trackId: number, debriefId: number, actor: UserRow): Promise<PreviousCycleDebrief> {
-  const t = db().get<{ name: string }>('SELECT name FROM tracks WHERE id = ?', trackId);
+  const t = liveTrack(trackId);
   if (!t) throw notFound('הציר לא נמצא');
   const a = await previousCourse();
   if (!a) throw notFound('אין קורס קודם');
-  if (!previousTrackDebriefsOf(a.d, t.name).some((r) => r.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
+  if (!previousTrackDebriefsOf(a.d, t).some((r) => r.id === debriefId)) throw notFound('התחקיר לא נמצא במחזור הקודם');
   return readOnly(withDb(a.d, () => debriefDetail(actor, debriefId)), a.name);
 }
 

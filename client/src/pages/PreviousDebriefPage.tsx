@@ -1,5 +1,6 @@
-// A debrief of the previous course, read from this course's week or track that repeats it (server: courses.ts,
-// previousCycleDebrief, previousCycleTrackDebrief): the whole form as it was, for anyone on the staff - and nothing in it to change.
+// A debrief of the previous course, read from this course's week or track that repeats it, or from the debriefs
+// page (server: courses.ts, previousCycleDebrief, previousCycleTrackDebrief, previousCourseDebrief): the whole form
+// as it was, for anyone on the staff - and nothing in it to change.
 
 import { useParams } from 'react-router';
 import type { PreviousCycleDebrief } from '@shared/types';
@@ -10,13 +11,15 @@ import { useApi } from '../lib/useApi';
 const OF = {
   week: { api: 'weeks', page: 'weeks', back: 'חזרה לשבוע', where: 'בשבוע' },
   track: { api: 'tracks', page: 'tracks', back: 'חזרה לציר', where: 'בציר' },
+  course: { api: '', page: 'debriefs', back: 'חזרה לתחקירים', where: 'בשבועות ובצירים' },
 } as const;
 
 export function PreviousDebriefPage({ of = 'week' }: { of?: keyof typeof OF }) {
   const { id, debriefId } = useParams();
   const o = OF[of];
-  const { data, error, loading, status } = useApi<PreviousCycleDebrief>(`/api/${o.api}/${id}/previous-cycle/debriefs/${debriefId}`, ['weeks', 'debriefs']);
-  const back = { to: `/${o.page}/${id}`, label: o.back };
+  const url = of === 'course' ? `/api/previous-debriefs/${debriefId}` : `/api/${o.api}/${id}/previous-cycle/debriefs/${debriefId}`;
+  const { data, error, loading, status } = useApi<PreviousCycleDebrief>(url, ['weeks', 'debriefs']);
+  const back = of === 'course' ? { to: '/debriefs?tab=previous', label: o.back } : { to: `/${o.page}/${id}`, label: o.back };
   if (loading && !data)
     return (
       <div className="page">
@@ -35,4 +38,9 @@ export function PreviousDebriefPage({ of = 'week' }: { of?: keyof typeof OF }) {
 /** a track's debrief in the previous course, read from this course's track of the same name */
 export function PreviousTrackDebriefPage() {
   return <PreviousDebriefPage of="track" />;
+}
+
+/** any debrief of the previous course, from the debriefs page */
+export function PreviousCourseDebriefPage() {
+  return <PreviousDebriefPage of="course" />;
 }

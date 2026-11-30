@@ -63,6 +63,7 @@ const WeekPage = lazyPage(() => import('./pages/WeeksPage'), 'WeekPage');
 const WeeksPage = lazyPage(() => import('./pages/WeeksPage'), 'WeeksPage');
 const PreviousDebriefPage = lazyPage(() => import('./pages/PreviousDebriefPage'), 'PreviousDebriefPage');
 const PreviousTrackDebriefPage = lazyPage(() => import('./pages/PreviousDebriefPage'), 'PreviousTrackDebriefPage');
+const PreviousCourseDebriefPage = lazyPage(() => import('./pages/PreviousDebriefPage'), 'PreviousCourseDebriefPage');
 const TracksPage = lazyPage(() => import('./pages/TracksPage'), 'TracksPage');
 const TrackPage = lazyPage(() => import('./pages/TracksPage'), 'TrackPage');
 const WeekOrderPage = lazyPage(() => import('./pages/WeekOrderPage'), 'WeekOrderPage');
@@ -182,6 +183,7 @@ function AuthedRoutes() {
               <Route path="/evaluations/committee/:id" element={<CommitteePage />} />
               <Route path="/evaluations/:cadetId" element={<EvaluationFilePage />} />
               <Route path="/debriefs" element={<DebriefsPage />} />
+              <Route path="/debriefs/previous/:debriefId" element={<PreviousCourseDebriefPage />} />
               <Route path="/debriefs/:id" element={<DebriefPage />} />
               <Route path="/discussions" element={<DiscussionsPage />} />
               <Route path="/discussions/:id" element={<DiscussionPage />} />

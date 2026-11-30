@@ -20,7 +20,7 @@ interface MeResponse {
   unread: number;
   /** signed in with a password someone else chose */
   mustChangePassword?: boolean;
-  /** a previous course open for reading (the commander) */
+  /** a previous course open for reading (anyone on the staff) */
   course?: { id: number; name: string } | null;
   /** backup codes left, with two-step sign-in on */
   recoveryLeft?: number | null;

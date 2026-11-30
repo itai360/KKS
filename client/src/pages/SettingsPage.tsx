@@ -33,16 +33,18 @@ import { turnPushOff, turnPushOn, usePushState } from '../lib/push';
 import { ask } from '../components/Confirm';
 import { TwoFactorSettings } from '../components/TwoFactor';
 import { ParallelCoursesCard } from '../components/ParallelCourses';
-import { courseChoices, CourseSwitchCard } from '../components/CourseSwitch';
+import { courseChoices, CourseSwitchCard, usePreviousCycles } from '../components/CourseSwitch';
 import { STAFF_GROUP_RULE_LABELS, type StaffGroupDef } from '@shared/staffGroups';
 import { useStaffGroups } from '../lib/taskGroups';
 
 export function SettingsPage() {
   const { isCommander, user, parallel } = useSession();
+  // the previous cycles, to read - for the staff here (the commander has them in "קורסים" below)
+  const previousCycles = usePreviousCycles();
   // the page's parts, in order - each one a stop on the floating strip once the page is scrolled
   const parts: { key: string; label: string; node: ReactNode }[] = [
     // the staff: the next cycle the commander opened, to move into (the commander has it in "קורסים" below)
-    ...(!isCommander && courseChoices(parallel).length > 1 ? [{ key: 'courses', label: 'קורסים', node: <CourseSwitchCard /> }] : []),
+    ...(!isCommander && (courseChoices(parallel).length > 1 || previousCycles.length > 0) ? [{ key: 'courses', label: 'מחזורים', node: <CourseSwitchCard /> }] : []),
     ...(isCommander
       ? [
           { key: 'setup', label: 'הקמת הקורס', node: <SetupChecklist /> },

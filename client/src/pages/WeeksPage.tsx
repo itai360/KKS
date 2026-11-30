@@ -11,6 +11,7 @@ import { DoneDrawer } from '../components/DoneDrawer';
 import { CalendarWeeksModal } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
 import { Remarks } from '../components/Remarks';
+import { useScrollToPrevious, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { DateTimeInputs, UserPicker, useNewTask } from '../components/NewTask';
 import { BulkCheck, bulkClick, BulkScope, BulkToggle, SwipeRow, useBulk } from '../components/Bulk';
 import { byOpenStatus, GroupedTaskList, TaskBulkScope, TaskRowsAround } from '../components/TaskRow';
@@ -243,27 +244,7 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                     {w.name}
                   </div>
                   {w.topic && <div className="small muted">{w.topic}</div>}
-                  {previous?.weeks[w.id]?.map((p) => (
-                    <Link
-                      key={p.id}
-                      to={`/weeks/${w.id}/previous-debrief/${p.id}`}
-                      className="week-prev-debrief tiny"
-                      title={`${p.title} · ${previous.archiveName}`}
-                      onClick={(e) => e.stopPropagation()}
-                      onKeyDown={(e) => e.stopPropagation()}
-                    >
-                      <Icon name="history" size={13} />
-                      <span>
-                        {[
-                          `${p.kind === 'company' ? 'התחק״ש' : 'התחקיר השבועי'} במחזור הקודם`,
-                          p.lessons ? (p.lessons === 1 ? 'לקח אחד' : `${p.lessons} לקחים`) : '',
-                          p.plans ? (p.plans === 1 ? 'מערך לשיפור' : `${p.plans} מערכים לשיפור`) : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </Link>
-                  ))}
+                  <WeekPreviousDebriefs weekId={w.id} all={previous ?? null} />
                   <div className="tiny muted mt-8">
                     <span className="mono">
                       {shortDate(w.startDate)}-{shortDate(w.endDate)}
@@ -479,12 +460,13 @@ type Dialog = null | 'edit' | 'open' | 'close';
 function PreviousWeekDebrief({ week: w }: { week: Week }) {
   const { viewing } = useSession();
   const { data } = useApi<PreviousCycleWeek | null>(viewing ? null : `/api/weeks/${w.id}/previous-cycle`, ['tasks', 'weeks', 'debriefs']);
+  useScrollToPrevious(!!data?.debriefs.length);
   if (!data?.week || !data.debriefs.length) return null;
   return (
-    <div className="card prev-debrief-card">
+    <div className="card prev-debrief-card" id="prev-debriefs">
       <div className="card-head">
         <Icon name="history" />
-        <h3 className="grow">תחקיר השבוע במחזור הקודם</h3>
+        <h3 className="grow">{data.debriefs.length === 1 ? 'תחקיר השבוע במחזור הקודם' : 'התחקירים של השבוע במחזור הקודם'}</h3>
       </div>
       <div className="card-body col gap-12">
         {data.debriefs.map((d) => (
