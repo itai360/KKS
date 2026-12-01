@@ -5,6 +5,7 @@
 
 import type { CadetStatus } from './constants';
 import { byHe } from './sort';
+import type { DisciplineOffense, DisciplineStep } from './types';
 
 export const PROCEDURE_SUBJECT = 'אי עמידה בנהלים';
 
@@ -199,4 +200,63 @@ export function kindsLine(c: Pick<ProcedureCadet, 'byKind'>): string {
     .sort((a, b) => c.byKind[b] - c.byKind[a])
     .map((k) => `${PROCEDURE_LABELS[k]} ${c.byKind[k]}`)
     .join(' · ');
+}
+
+// ---------------- the course's enforcement ladder (מדרג אכיפה), for a report ----------------
+// The ladder is the course's own document, imported by the commander (server/src/discipline.ts): by category and
+// case, what is done the first time, the second... A report from the "+" picks its case there - the kinds above
+// are the ladder's cases that have a kind of their own (a weapon left, on the back, the phones, the dress); any
+// other case is kept as "אחר" in the case's words, so it is counted on its own.
+
+const flat = (s: string) => s.replace(/["'״׳]/g, '').replace(/\s+/g, ' ').trim();
+
+/** how a kind of the form finds its case: by the case's name, or as the first - the general - case of its category */
+const CASE_OF: Record<Exclude<ProcedureKind, 'other'>, { name?: RegExp; category?: RegExp }> = {
+  weapon_left: { name: /הפקרת נשק/ },
+  weapon_back: { name: /נשק מאחור/ },
+  // "טלפונים": the letter before the end is not a final one
+  phone: { category: /טלפו[ןנ]/ },
+  dress: { category: /דיגום/ },
+};
+
+/** the ladder's case for a kind of the form (null: the ladder has none) */
+export function ladderCaseOf(kind: ProcedureKind, offenses: readonly DisciplineOffense[]): DisciplineOffense | null {
+  if (kind === 'other') return null;
+  const h = CASE_OF[kind];
+  return offenses.find((o) => (h.name ? h.name.test(flat(o.name)) : !!h.category && h.category.test(flat(o.category)))) ?? null;
+}
+
+/** the kind a case of the ladder is reported as: its own kind, else "אחר" in its words */
+export function kindOfCase(o: DisciplineOffense, offenses: readonly DisciplineOffense[]): ProcedureKind {
+  return PROCEDURE_KINDS.find((k) => k !== 'other' && ladderCaseOf(k, offenses)?.key === o.key) ?? 'other';
+}
+
+/** a case's words as the report keeps them under "אחר" */
+export const caseWords = (o: Pick<DisciplineOffense, 'name'>) => o.name.replace(/\s+/g, ' ').trim().slice(0, PROCEDURE_LIMITS.other);
+
+/** what the ladder says for the n-th time - past its last step, the last step */
+export function ladderStep(o: Pick<DisciplineOffense, 'steps'>, n: number): { step: DisciplineStep | null; beyond: boolean } {
+  const beyond = n > o.steps.length;
+  return { step: (beyond ? [...o.steps].reverse().find(Boolean) : o.steps[n - 1]) ?? null, beyond };
+}
+
+const TIMES = ['ראשונה', 'שנייה', 'שלישית', 'רביעית', 'חמישית', 'שישית', 'שביעית', 'שמינית', 'תשיעית', 'עשירית'];
+/** "פעם שלישית" */
+export const timeWord = (n: number) => `פעם ${TIMES[n - 1] ?? n}`;
+
+/** a report saved: which time it is, what the ladder says for it, and the discipline notes after it */
+export interface ProcedureSaved {
+  recordId: number;
+  occurrence: number;
+  /** the ladder's case it was reported as (null: none) */
+  offense: string | null;
+  step: DisciplineStep | null;
+  /** past the ladder's last step: its last step */
+  beyond: boolean;
+  /** saved as a discipline note */
+  formal: boolean;
+  /** the cadet's discipline notes now (with this one) */
+  notes: number;
+  /** a discipline note that sent the cadet to an evaluation committee */
+  committee: boolean;
 }

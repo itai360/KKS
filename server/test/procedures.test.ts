@@ -4,7 +4,8 @@
 // its own, grouped in the discipline reports under its subject. Made-up names and words.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { byCadet, kindsLine, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview } from '../../shared/procedures';
+import { byCadet, caseWords, kindOfCase, kindsLine, ladderCaseOf, ladderStep, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
+import type { DisciplineGuide } from '../../shared/types';
 import { notificationsOf, setup, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -28,7 +29,7 @@ async function twoTeams(): Promise<{ a: number; b: number; x: number }> {
 }
 
 const records = async (agent: Ctx['cmd'], cadetId: number) =>
-  ((await agent.get(`/api/cadets/${cadetId}`)).body.records as { kind: string; title: string; body: string; offense: string; occurrence: number | null; formal: boolean }[]).filter((r) => r.kind === 'discipline');
+  ((await agent.get(`/api/cadets/${cadetId}`)).body.records as { id: number; kind: string; title: string; body: string; offense: string; occurrence: number | null; formal: boolean }[]).filter((r) => r.kind === 'discipline');
 
 describe('a report of not keeping to procedures', () => {
   it('reads each kind in words, and says what it still lacks', () => {
@@ -190,5 +191,70 @@ describe('every report, by cadet', () => {
     expect(other.entries.map((e) => e.cadetId)).toEqual([a, a]);
     // the second commands team 2: its two reports - the one on its cadet by the first included - and none of team 1
     expect((await view(c.s2)).entries.map((e) => e.cadetId)).toEqual([x, x]);
+  });
+});
+
+describe('by the course’s enforcement ladder', () => {
+  // a made-up ladder, pasted as a document: by category and case, what is done each time - and a note's wording
+  const ladder = `<table>
+    <tr><td>קטג'</td><td>מקרה</td><td>פעם ראשונה</td><td>פעם שניה</td><td>פעם שלישית</td></tr>
+    <tr><td rowspan="2">נשק</td><td>נשק מאחור</td><td>הערה במקום</td><td>הערה במקום</td><td>הערת משמעת</td></tr>
+    <tr><td>הפקרת נשק</td><td>כתיבת תחקיר<br>שיחת מפק"צ</td><td>הערת משמעת</td><td>עולה לועדת הערכה</td></tr>
+    <tr><td rowspan="2">טלפונים</td><td>כלל הנהלים</td><td>הערה במקום</td><td>הערת משמעת</td><td></td></tr>
+    <tr><td>טלפונים בשבוע שטח</td><td>הערת משמעת</td><td></td><td></td></tr>
+    <tr><td>זמנים</td><td>איחור לשיעור</td><td>הערה</td><td>הערה + שיחה</td><td></td></tr>
+  </table>
+  <h3>הפקרת נשק - פעם שנייה</h3><p>1. חומרת המעשה: נשק שהופקר מסכן חיים.</p><p>2. הציפייה להמשך: לשמור על הנשק.</p>`;
+  const paste = () => c.cmd.post('/api/discipline/guide/file').set('content-type', 'text/html').set('x-filename', 'ladder.html').send(ladder);
+
+  it('a kind of the form finds its case - by name, or the general case of its category; any other case is “אחר” in its words', async () => {
+    const g = (await paste()).body as DisciplineGuide;
+    const key = (k: Parameters<typeof ladderCaseOf>[0]) => ladderCaseOf(k, g.offenses)?.key ?? null;
+    expect([key('weapon_left'), key('weapon_back'), key('phone'), key('dress'), key('other')]).toEqual(['נשק · הפקרת נשק', 'נשק · נשק מאחור', 'טלפונים · כלל הנהלים', null, null]);
+    const field = g.offenses.find((o) => o.name === 'טלפונים בשבוע שטח')!;
+    expect(kindOfCase(field, g.offenses)).toBe('other');
+    expect(caseWords(field)).toBe('טלפונים בשבוע שטח');
+    expect(kindOfCase(g.offenses.find((o) => o.name === 'הפקרת נשק')!, g.offenses)).toBe('weapon_left');
+    // past the last step: the last one
+    const late = g.offenses.find((o) => o.name === 'איחור לשיעור')!;
+    expect(ladderStep(late, 2)).toMatchObject({ step: { text: 'הערה + שיחה' }, beyond: false });
+    expect(ladderStep(late, 5)).toMatchObject({ step: { text: 'הערה + שיחה' }, beyond: true });
+  });
+
+  it('saved: which time it is - with the case’s own records - what the ladder says, written with it, and the note it calls for', async () => {
+    await paste();
+    const cadet = await cadetOfTeam1();
+    const report = (extra: object) => c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', ...extra });
+    const first = (await report({ details: 'השאיר בחדר האוכל' })).body as ProcedureSaved;
+    expect(first).toMatchObject({ occurrence: 1, offense: 'נשק · הפקרת נשק', step: { note: false, committee: false }, beyond: false, formal: false, notes: 0, committee: false });
+    const body = (await records(c.cmd, cadet)).find((r) => r.id === first.recordId)!.body;
+    expect(body).toBe('השאיר בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): כתיבת תחקיר · שיחת מפק"צ');
+    // the second time the ladder calls for a discipline note, with the course's wording
+    const preview = (await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_left' }), ladder: 'נשק · הפקרת נשק' })).body;
+    expect(preview).toMatchObject({ occurrence: 2, notes: 0 });
+    const second = (await report({ formal: true })).body as ProcedureSaved;
+    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: true, notes: 1 });
+    expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('נתן הערת משמעת'))).toBe(true);
+    // the case written in the cadet's file by its name counts too
+    await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: 'נשק · הפקרת נשק', body: 'נרשם בתיק' });
+    expect(((await report({})).body as ProcedureSaved).occurrence).toBe(4);
+  });
+
+  it('a case with no kind of its own is kept as “אחר” in its words - counted on its own, past the ladder’s end its last step', async () => {
+    await paste();
+    const cadet = await cadetOfTeam1();
+    const late = () => c.s1.post('/api/procedures', { cadetId: cadet, kind: 'other', other: 'איחור לשיעור', ladder: 'זמנים · איחור לשיעור' });
+    await late();
+    await late();
+    const third = (await late()).body as ProcedureSaved;
+    expect(third).toMatchObject({ occurrence: 3, beyond: true, step: { text: 'הערה + שיחה' } });
+    const v = (await c.cmd.get('/api/procedures')).body as ProcedureOverview;
+    expect(v.entries.map((e) => [e.kind, e.other, e.occurrence])).toEqual([
+      ['other', 'איחור לשיעור', 3],
+      ['other', 'איחור לשיעור', 2],
+      ['other', 'איחור לשיעור', 1],
+    ]);
+    // a case the ladder does not have: as before, without a step
+    expect((await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'phone', ladder: 'אין · כזה' })).body).toMatchObject({ occurrence: 1, offense: null, step: null });
   });
 });

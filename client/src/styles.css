@@ -17975,3 +17975,232 @@ span.mclock-part {
     justify-self: start;
   }
 }
+
+/* ---------------- not keeping to procedures: the ladder's case, and what to do once saved (components/ProcedureReport.tsx) ---------------- */
+.proc-cases .proc-chip {
+  height: auto;
+  min-height: 34px;
+  padding-block: 6px;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.3;
+}
+.proc-def {
+  margin: -6px 0 0;
+}
+.proc-step {
+  margin-top: 2px;
+}
+.proc-formal {
+  align-items: flex-start;
+}
+.enf {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.enf-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.enf-time {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  background: var(--tone-bg);
+  color: var(--tone-ink);
+  box-shadow: inset 0 0 0 2px var(--tone);
+  animation: enf-in 0.45s var(--spring-bounce) both;
+}
+.enf-time-n {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+}
+.enf-time-w {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 700;
+}
+@keyframes enf-in {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+.enf-case {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.enf-flag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--tone-bg);
+  color: var(--tone-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.enf-flag a {
+  color: inherit;
+  text-decoration: underline;
+}
+.enf-part {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card-2);
+}
+.enf-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.enf-sub {
+  margin: -4px 0 8px;
+}
+/* the ladder for the case: a line through its times, this one lit */
+.enf-ladder {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.enf-step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+.enf-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 20px;
+  top: 32px;
+  bottom: -8px;
+  width: 2px;
+  background: var(--line);
+}
+.enf-step-n {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.enf-step-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.enf-step-when {
+  font-size: 12px;
+  color: var(--muted);
+}
+.enf-step-text {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.enf-step-tag {
+  flex: none;
+  align-self: center;
+}
+.enf-step.is-past {
+  opacity: 0.55;
+}
+.enf-step.is-past .enf-step-n {
+  border-color: var(--ink-2);
+  background: var(--ink-2);
+  color: var(--paper);
+}
+.enf-step.is-now {
+  background: var(--card);
+  box-shadow: 0 0 0 1.5px var(--ink), var(--shadow);
+}
+.enf-step.is-now .enf-step-n {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.enf-step.is-now .enf-step-when {
+  color: var(--ink);
+}
+.enf-step.is-now .enf-step-text {
+  font-weight: 700;
+}
+.enf-step.is-next .enf-step-when {
+  color: var(--orange-ink);
+  font-weight: 600;
+}
+.enf-step.is-later {
+  opacity: 0.7;
+}
+/* what to tell the cadet */
+.enf-letter {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--card);
+  border-inline-start: 3px solid var(--red);
+}
+.enf-letter-title {
+  margin-bottom: 6px;
+  font-weight: 800;
+}
+.enf-letter ol {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding-inline-start: 20px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.enf-letter li::marker {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--muted);
+}
+.enf-say {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px 12px 14px;
+  padding-inline-start: 30px;
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 14px;
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .enf-time {
+    animation: none;
+  }
+}

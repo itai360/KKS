@@ -20,10 +20,10 @@ import { byHe, byTeamAndName } from '../../shared/sort';
 import { axisTraits, FEEDBACK_POINTS, FEEDBACK_POINTS_MAX, feedbackMissing, feedbackText, pointProblem, pointName, pointsText, readFeedbackForm, SCORE_MAX, scoreText, tidyFeedback, type ExperienceFeedbackForm, type FeedbackPoint } from '../../shared/experienceFeedback';
 import { traitPlace } from '../../shared/evaluationTraits';
 import { phoneKey, resolveColumns, tidyPhone, type CadetColumn } from '../../shared/cadetColumns';
-import { DRESS_ITEMS, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview } from '../../shared/procedures';
+import { DRESS_ITEMS, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, ladderStep, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, timeWord, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
-import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team } from '../../shared/types';
+import type { Cadet, CadetDetail, CadetRecord, DisciplineOffense, DisciplinePreview, Exemption, Experience, Team } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
@@ -628,6 +628,10 @@ const procedureSchema = z
     situation: z.string().trim().max(PROCEDURE_LIMITS.situation, `הסיטואציה - עד ${PROCEDURE_LIMITS.situation} תווים`).optional().default(''),
     dress: z.array(z.enum(DRESS_ITEMS)).max(DRESS_ITEMS.length).optional().default([]),
     details: z.string().trim().max(PROCEDURE_LIMITS.details, `פירוט - עד ${PROCEDURE_LIMITS.details} תווים`).optional().default(''),
+    /** the case on the course's enforcement ladder it is reported as ("קטגוריה · מקרה") */
+    ladder: z.string().trim().max(300).optional().default(''),
+    /** saved as a discipline note (הערת משמעת) - as the ladder says, or as the one reporting chose */
+    formal: z.boolean().optional().default(false),
   })
   .superRefine((r, ctx) => {
     const missing = procedureMissing(r);
@@ -639,12 +643,32 @@ const procedureSchema = z
  * cadet's file - seen, as all discipline, by its writer, the team commander and the course commander - its
  * kind counted on its own. The answer says which time this is.
  */
-export function reportProcedure(actor: UserRow, raw: unknown): { recordId: number; occurrence: number } {
+/** the course's enforcement ladder, as the commander imported it (server/src/discipline.ts) */
+const ladderOffenses = (): DisciplineOffense[] => JSON.parse(db().get<{ offenses: string }>('SELECT offenses FROM discipline_guide WHERE id = 1')?.offenses ?? '[]');
+
+/**
+ * A report from the "+": kept in the cadet's file as discipline. Reported as a case of the ladder, it is counted
+ * with that case's own records too (written in the cadet's file by its name), the step the ladder gives for this
+ * time is written with it - and what to do now goes back to the one reporting.
+ */
+export function reportProcedure(actor: UserRow, raw: unknown): ProcedureSaved {
   const r = procedureSchema.parse(raw);
   const offense = procedureOffense(r);
-  const { occurrence } = disciplinePreview(r.cadetId, offense);
-  const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body: procedureBody(r) }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})` });
-  return { recordId, occurrence };
+  const ladder = r.ladder ? (ladderOffenses().find((o) => o.key === r.ladder) ?? null) : null;
+  const { occurrence } = disciplinePreview(r.cadetId, offense, ladder?.key);
+  const { step, beyond } = ladder ? ladderStep(ladder, occurrence) : { step: null, beyond: false };
+  const body = [procedureBody(r), step ? `לפי מדרג האכיפה (${timeWord(occurrence)}): ${step.text.replace(/\n/g, ' · ')}` : ''].filter(Boolean).join('\n');
+  const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body, formal: r.formal }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})` });
+  return {
+    recordId,
+    occurrence,
+    offense: ladder?.key ?? null,
+    step,
+    beyond,
+    formal: r.formal,
+    notes: formalNotes(r.cadetId),
+    committee: r.formal && !!db().get('SELECT 1 FROM committees WHERE cadet_id = ? AND decision IS NULL', r.cadetId),
+  };
 }
 
 /**
@@ -745,9 +769,10 @@ export function deleteRecord(actor: UserRow, id: number): void {
  * commander. Whoever records it without seeing the rest is told what the record shows once saved: which
  * time the offense is, and the discipline notes so far (and whether a note now goes to a committee).
  */
-export function disciplinePreview(cadetId: number, offense: string): DisciplinePreview {
+export function disciplinePreview(cadetId: number, offense: string, also?: string): DisciplinePreview {
   const c = cadetRow(cadetId);
-  const prior = offense ? db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND offense = ?", cadetId, offense)!.n : 0;
+  // a report from the "+" as a case of the ladder: counted with the case's own records too
+  const prior = offense ? db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND offense IN (?, ?)", cadetId, offense, also || offense)!.n : 0;
   const notes = formalNotes(cadetId);
   const open = !!db().get('SELECT 1 FROM committees WHERE cadet_id = ? AND decision IS NULL', cadetId);
   return { occurrence: prior + 1, notes, refers: c.status === 'active' && notes + 1 >= DISCIPLINE_NOTE_LIMIT && !open };

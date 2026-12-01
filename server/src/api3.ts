@@ -192,7 +192,7 @@ export function v3Router(): Router {
     addRecord(me(req), id(req.params.id), req.body);
     res.json(cadetDetail(me(req), id(req.params.id)));
   });
-  r.get('/cadets/:id/discipline-preview', (req, res) => res.json(disciplinePreview(id(req.params.id), str(req.query.offense)?.slice(0, 300) ?? '')));
+  r.get('/cadets/:id/discipline-preview', (req, res) => res.json(disciplinePreview(id(req.params.id), str(req.query.offense)?.slice(0, 300) ?? '', str(req.query.ladder)?.slice(0, 300))));
   // not keeping to procedures (the "+"): into the cadet's discipline record
   r.post('/procedures', (req, res) => res.json(reportProcedure(me(req), req.body)));
   // every report the user may see, for the overview by cadet
