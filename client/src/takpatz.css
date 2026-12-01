@@ -989,6 +989,15 @@
   background: var(--card);
   overscroll-behavior: contain;
 }
+/* a table that fits its height: a finger moves it sideways only, the page under it stays put
+   (PlanBoard.tsx, useHeldScroll) */
+.tk-main-scroll.fits-y {
+  touch-action: pan-x;
+}
+/* nothing on the takpatz's screen makes it wider than the screen, so the page never pans sideways */
+.tk-page {
+  overflow-x: clip;
+}
 .tk-main-scroll {
   max-height: min(72vh, 760px);
 }

@@ -115,9 +115,31 @@ function weekCells(mine: TakpatzPlacement[], weeks: number[]): WeekCell[] {
   return out;
 }
 
+/**
+ * A finger on the table moves the table, not the page around it: what scrolls inside never carries on into
+ * the page (CSS overscroll-behavior), and a table that fits its height is only moved sideways - the up and
+ * down of a sideways swipe no longer drags the page along with it.
+ */
+function useHeldScroll() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fitsY, setFitsY] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setFitsY(el.scrollHeight <= el.clientHeight + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, []);
+  return { ref, fitsY };
+}
+
 function MainTable({ mode, onOpenCadet, onAdd, onFocus, onSaveProfile }: { mode: PlanMode; onOpenCadet: (id: number) => void; onAdd: (d: PlacementDraft) => void; onFocus: (id: number) => void; onSaveProfile: (c: TakpatzCadet, patch: Record<string, unknown>) => Promise<unknown> }) {
   const b = useBoard();
   const { view, filters } = b;
+  const held = useHeldScroll();
   const narrow = useMedia('(max-width: 760px)');
   const [widths, setWidths] = useState<Record<string, number>>(readWidths);
   const onWidth = (key: ColKey, w: number | null) =>
@@ -181,7 +203,7 @@ function MainTable({ mode, onOpenCadet, onAdd, onFocus, onSaveProfile }: { mode:
   const pickedPlacement = b.picked?.kind === 'placement' ? b.picked : null;
 
   return (
-    <div className="tk-scroll tk-main-scroll" tabIndex={0} role="region" aria-label="תקפ״צ - הצוערים והשבועות">
+    <div ref={held.ref} className={`tk-scroll tk-main-scroll${held.fitsY ? ' fits-y' : ''}`} tabIndex={0} role="region" aria-label="תקפ״צ - הצוערים והשבועות">
       <table className="tk-main" style={{ width: total }}>
         <colgroup>
           {cols.map((c) => (
