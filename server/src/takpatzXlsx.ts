@@ -16,8 +16,9 @@ import {
   STATUS_LABELS,
   TAKPATZ_CATEGORIES,
   TAKPATZ_HALVES,
-  THIRD_LABELS,
   TRACK_STAGES,
+  placementWeeks,
+  weekClashes,
   weekRange,
   type TakpatzBoard,
   type TakpatzCategory,
@@ -140,7 +141,7 @@ const listRule = (sqref: string, values: string[]) =>
 
 // ---------------- what cannot be written ----------------
 
-/** experiences of one cadet in one plan that share a week - one cell cannot hold both */
+/** experiences of one cadet in one plan that share a week - written together in the week's cells (no longer refused) */
 export function exportProblems(view: TakpatzTeamView): string[] {
   const names = new Map(view.cadets.map((c) => [c.id, c.name]));
   const out: string[] = [];
@@ -170,20 +171,34 @@ function writePlacement(g: Grid, r: number, col: number, p: TakpatzPlacement, we
   else g.span(col, col + weeks - 1, r, st.start, p.label);
 }
 
-/** the cadets' rows: their own details, then the plan's experiences in the weeks and beside them */
+/** an option of the thirds by its words */
+const optionText = (view: TakpatzTeamView, key: string | null) => (key ? (view.thirdOptions.find((o) => o.key === key)?.label ?? null) : null);
+
+/**
+ * The cadets' rows: their own details, then the plan's experiences in the weeks and beside them - the plan, not
+ * the options still weighed. Experiences of a cadet that share a week are written in the week's cells together.
+ */
 function boardRows(g: Grid, view: TakpatzTeamView, board: TakpatzBoard, rowAttrs: string): void {
   const weeks = view.weeks.length;
   view.cadets.forEach((c, i) => {
     const r = 2 + i;
     g.rowAttrs(r, rowAttrs);
-    g.set(1, r, 5, c.firstThird ? THIRD_LABELS[c.firstThird] : null);
-    g.set(2, r, 5, c.third ? THIRD_LABELS[c.third] : null);
+    g.set(1, r, 5, optionText(view, c.firstThird));
+    g.set(2, r, 5, optionText(view, c.third));
     g.set(3, r, 4, c.name);
     c.goals.forEach((goal, k) => g.set(4 + k, r, 4, goal));
     g.set(7, r, c.ideas ? 31 : S.empty, c.ideas);
     for (let w = 0; w < weeks; w++) g.set(WEEK_COL + w, r, S.empty);
-    const mine = view.placements.filter((p) => p.cadetId === c.id && p.board === board);
-    for (const p of mine.filter((x) => x.weekFrom !== null)) writePlacement(g, r, WEEK_COL + (p.weekFrom! - FIRST_WEEK), p, p.weekTo! - p.weekFrom! + 1);
+    const mine = view.placements.filter((p) => p.cadetId === c.id && p.board === board && p.status !== 'option');
+    const dated = mine.filter((x) => x.weekFrom !== null);
+    const shared = weekClashes(dated);
+    for (const p of dated.filter((x) => !shared.has(x.id))) writePlacement(g, r, WEEK_COL + (p.weekFrom! - FIRST_WEEK), p, p.weekTo! - p.weekFrom! + 1);
+    // the weeks with more than one: each week's cell says all of them
+    const together = dated.filter((x) => shared.has(x.id));
+    for (const w of new Set(together.flatMap((p) => placementWeeks(p)))) {
+      const here = together.filter((p) => p.weekFrom! <= w && w <= p.weekTo!);
+      g.set(WEEK_COL + (w - FIRST_WEEK), r, PLACEMENT_STYLE[here[0].category].single, here.map((p) => p.label).join(' / '));
+    }
     let aside = ASIDE_COL;
     for (const p of mine.filter((x) => x.weekFrom === null)) {
       writePlacement(g, r, aside, p, p.span);
@@ -387,7 +402,7 @@ function thirdsSheet(view: TakpatzTeamView, strings: Strings): string {
   const sorted = [...view.cadets].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.name.localeCompare(b.name, 'he'));
   sorted.forEach((c, i) => {
     g.set(1, 2 + i, 70, c.name);
-    g.set(2, 2 + i, 70, c.third ? THIRD_LABELS[c.third] : null);
+    g.set(2, 2 + i, 70, optionText(view, c.third));
     g.set(3, 2 + i, 70, c.rank ?? null);
   });
   const last = Math.max(2, n + 1);
@@ -398,7 +413,7 @@ function thirdsSheet(view: TakpatzTeamView, strings: Strings): string {
     FORMAT,
     g.data(),
     `<autoFilter ref="$A$1:$C$${last}"><sortState ref="A1:C${last}"><sortCondition ref="C1:C${last}"/></sortState></autoFilter>`,
-    listRule(`B2:B${last}`, Object.values(THIRD_LABELS)),
+    listRule(`B2:B${last}`, view.thirdOptions.map((o) => o.label)),
   ]);
 }
 
@@ -408,8 +423,6 @@ const quoteSheet = (name: string) => `'${name.replace(/'/g, "''")}'`;
 
 /** the team's takpatz as the spreadsheet; the caller checked who may have it */
 export function takpatzXlsx(view: TakpatzTeamView): Uint8Array {
-  const problems = exportProblems(view);
-  if (problems.length) throw new Error(`overlap: ${problems.join('; ')}`);
   const strings = new Strings();
   const main = mainSheet(view, strings);
   const alt = altSheet(view, strings);

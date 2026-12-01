@@ -75,9 +75,49 @@ export type StageStatus = (typeof STAGE_STATUSES)[number];
 /** the spreadsheet's list: done, set (a time is fixed), not set */
 export const STATUS_LABELS: Record<StageStatus, string> = { done: 'בוצע', set: 'נקבע', unset: 'לא נקבע' };
 
+/** the three thirds the takpatz began with - their keys stay the keys of those options (THIRD_OPTIONS below) */
 export const THIRDS = ['upper', 'middle', 'lower'] as const;
-export type Third = (typeof THIRDS)[number];
-export const THIRD_LABELS: Record<Third, string> = { upper: 'עליון', middle: 'אמצעי', lower: 'תחתון' };
+export const THIRD_LABELS: Record<(typeof THIRDS)[number], string> = { upper: 'עליון', middle: 'אמצע', lower: 'תחתון' };
+/** a third is one of the course's options for the column (TakpatzOption): its key */
+export type Third = string;
+
+// ---------------- the columns with options of their own (the thirds) ----------------
+// "שליש" and "שליש עדכני" are picked from a list the commander keeps - its words, its colors, its order - with no
+// change of code. An option marked "unset" ("טרם נקבע") is a choice that is not yet a mapping.
+
+export interface TakpatzOption {
+  key: string;
+  label: string;
+  /** "#D9EAD3" - a light shade, as the spreadsheet's */
+  color: string;
+  unset: boolean;
+}
+
+export const DEFAULT_THIRD_OPTIONS: TakpatzOption[] = [
+  { key: 'upper', label: 'עליון', color: '#D9EAD3', unset: false },
+  { key: 'upper_middle', label: 'אמצעי עליון', color: '#D0E0E3', unset: false },
+  { key: 'middle', label: 'אמצע', color: '#FFF2CC', unset: false },
+  { key: 'lower_middle', label: 'אמצעי תחתון', color: '#FCE5CD', unset: false },
+  { key: 'lower', label: 'תחתון', color: '#F4CCCC', unset: false },
+  { key: 'pending', label: 'טרם נקבע', color: '#EFEFEF', unset: true },
+];
+
+/** the shades an option can take: the spreadsheet's light ones */
+export const OPTION_COLORS = ['#D9EAD3', '#D0E0E3', '#C9DAF8', '#D9D2E9', '#EAD1DC', '#FFF2CC', '#FCE5CD', '#F4CCCC', '#EA9999', '#B6D7A8', '#A4C2F4', '#EFEFEF'] as const;
+
+const flatWords = (s: string) => s.replace(/["'״׳]/g, '').replace(/\s+/g, ' ').trim();
+
+/** the option a cell's words name - by its label; the middle's older word ("אמצעי") too */
+export function optionByLabel(options: readonly TakpatzOption[], text: string): string | null {
+  const t = flatWords(text);
+  if (!t) return null;
+  const hit = options.find((o) => flatWords(o.label) === t);
+  if (hit) return hit.key;
+  return t === 'אמצעי' && options.some((o) => o.key === 'middle') ? 'middle' : null;
+}
+
+/** a third is a mapping when it is an option that is not "not yet" */
+export const isMapped = (options: readonly TakpatzOption[], key: string | null) => !!key && options.some((o) => o.key === key && !o.unset);
 
 export interface TakpatzCatalogItem {
   id: number;
@@ -85,6 +125,8 @@ export interface TakpatzCatalogItem {
   kind: CatalogKind;
   name: string;
   sort: number;
+  /** the week of the plan the experience is in ("ממ"ש שטח" - week 4): a cadet placed in it is planned in that week */
+  week: number | null;
 }
 
 export interface TakpatzCadet {
@@ -116,6 +158,10 @@ export interface TakpatzPlacement {
   weekTo: number | null;
   span: number;
   notes: string;
+  /** an option among others, planned, or final */
+  status: PlacementStatus;
+  /** its place among the candidates of its experience */
+  slotSort: number;
   updatedAt: string;
   updatedByName: string | null;
 }
@@ -194,6 +240,10 @@ export interface TakpatzTeamView {
   history: TakpatzHistoryItem[];
   updatedAt: string | null;
   canManageCatalog: boolean;
+  /** the options of "שליש" and "שליש עדכני", in their order */
+  thirdOptions: TakpatzOption[];
+  /** the team's notes on the experiences of the catalog, by its id */
+  slotNotes: Record<number, string>;
   /** saving to Google Drive is set up on the server */
   driveAvailable: boolean;
   /** kept in a spreadsheet in Google, and read from it */
@@ -229,8 +279,13 @@ export function overlapping<T extends Pick<TakpatzPlacement, 'id' | 'cadetId' | 
   return list.find((o) => o.id !== p.id && o.cadetId === p.cadetId && o.board === p.board && o.weekFrom !== null && o.weekTo !== null && o.weekFrom <= p.weekTo! && p.weekFrom! <= o.weekTo);
 }
 
-/** the team's numbers, from the cadets, the main plan and the tracking */
-export function takpatzMetrics(cadets: Pick<TakpatzCadet, 'id' | 'goals' | 'third'>[], placements: Pick<TakpatzPlacement, 'cadetId' | 'board' | 'weekFrom'>[], tracking: Pick<TakpatzTrackRow, 'stages'>[]): TakpatzMetrics {
+/** the team's numbers, from the cadets, the main plan and the tracking (a third is a mapping unless "not yet") */
+export function takpatzMetrics(
+  cadets: Pick<TakpatzCadet, 'id' | 'goals' | 'third'>[],
+  placements: Pick<TakpatzPlacement, 'cadetId' | 'board' | 'weekFrom'>[],
+  tracking: Pick<TakpatzTrackRow, 'stages'>[],
+  options: readonly TakpatzOption[] = DEFAULT_THIRD_OPTIONS,
+): TakpatzMetrics {
   const main = placements.filter((p) => p.board === 'main');
   const withPlacement = new Set(main.map((p) => p.cadetId));
   const done = (r: Pick<TakpatzTrackRow, 'stages'>, k: StageKey) => r.stages[k].status === 'done';
@@ -242,10 +297,56 @@ export function takpatzMetrics(cadets: Pick<TakpatzCadet, 'id' | 'goals' | 'thir
     feedbackToWrite: tracking.filter((r) => done(r, 'exec') && !done(r, 'write')).length,
     feedbackToDeliver: tracking.filter((r) => done(r, 'write') && !done(r, 'deliver')).length,
     withGoals: cadets.filter((c) => c.goals.some((g) => g.trim())).length,
-    mapped: cadets.filter((c) => c.third !== null).length,
+    mapped: cadets.filter((c) => isMapped(options, c.third)).length,
     withoutExperience: cadets.filter((c) => !withPlacement.has(c.id)).length,
   };
 }
 
 /** the file's name: "תקפ״צ - <team> - <course>.xlsx" */
 export const takpatzFileName = (team: string, course: string) => `תקפ״צ - ${team} - ${course}`;
+
+// ---------------- the planning board: experiences as slots, cadets placed in them ----------------
+// Each experience of the catalog is a slot on the board ("תכנון התנסויות צוותיות"): cadets are placed in it as
+// candidates - an option, a planned placement, the final one - in an order. A placement is one record: the same
+// one the weekly plan shows in the experience's week, so a change in either is a change in both.
+
+export const PLACEMENT_STATUSES = ['option', 'planned', 'final'] as const;
+export type PlacementStatus = (typeof PLACEMENT_STATUSES)[number];
+export const STATUS_NAMES: Record<PlacementStatus, string> = { option: 'אופציה', planned: 'שיבוץ מתוכנן', final: 'שיבוץ סופי' };
+
+/** the category a slot's placements take: its own kind - a role is a broad company experience */
+export const slotCategory = (kind: CatalogKind): TakpatzCategory => (kind === 'role' ? 'broad_company' : kind);
+
+/** the weeks' words in an experience's name: "ממ"ש שטח" - week 4, "ממ"ש סיום" - the last */
+const WEEK_WORDS: [RegExp, number][] = [
+  [/סף/, 0],
+  [/היסוד/, 1],
+  [/המקצוע/, 2],
+  [/פרט/, 3],
+  [/שטח/, 4],
+  [/מנהיגות/, 5],
+  [/סדח/, 6],
+  [/זהות/, 7],
+  [/סיום|מסכמים/, 8],
+];
+
+/** the week a command experience's name says (the commanding of a week: "ממ"ש שטח", "מ"כ שטח") - none for others */
+export function weekOfSlot(kind: CatalogKind, name: string): number | null {
+  if (kind !== 'command_team') return null;
+  const n = flatWords(name);
+  return WEEK_WORDS.find(([re]) => re.test(n))?.[1] ?? null;
+}
+
+/** the placements that share a week with another of the same cadet in the same plan - worth a look, not an error */
+export function weekClashes(list: readonly Pick<TakpatzPlacement, 'id' | 'cadetId' | 'board' | 'weekFrom' | 'weekTo'>[]): Set<number> {
+  const out = new Set<number>();
+  const dated = list.filter((p) => p.weekFrom !== null && p.weekTo !== null);
+  dated.forEach((a, i) => {
+    for (const b of dated.slice(i + 1))
+      if (a.cadetId === b.cadetId && a.board === b.board && a.weekFrom! <= b.weekTo! && b.weekFrom! <= a.weekTo!) {
+        out.add(a.id);
+        out.add(b.id);
+      }
+  });
+  return out;
+}

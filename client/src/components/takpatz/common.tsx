@@ -2,7 +2,7 @@
 // status as a pill, and the line that says everything typed is kept.
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { CATEGORY_INFO, STATUS_LABELS, type StageStatus, type TakpatzCategory } from '@shared/takpatz';
+import { CATEGORY_INFO, STATUS_LABELS, type StageStatus, type TakpatzCategory, type TakpatzOption } from '@shared/takpatz';
 import { formatAgo } from '@shared/dates';
 import { Icon } from '../Icon';
 
@@ -135,5 +135,75 @@ export function SaveState({ saving, savedAt }: { saving: number; savedAt: string
     <span className="tk-save" role="status">
       <Icon name="check" size={13} /> נשמר {formatAgo(savedAt)}
     </span>
+  );
+}
+
+// ---------------- the thirds: the course's options, each in its shade ----------------
+
+export const optionOf = (options: readonly TakpatzOption[], key: string | null) => (key ? options.find((o) => o.key === key) : undefined);
+
+/** a third as a quiet tag in its shade */
+export function OptionBadge({ options, value, empty = '-' }: { options: readonly TakpatzOption[]; value: string | null; empty?: string }) {
+  const o = optionOf(options, value);
+  if (!o) return <span className="faint">{empty}</span>;
+  return (
+    <span className={`tk-opt${o.unset ? ' is-unset' : ''}`} style={{ '--opt': o.color } as CSSProperties}>
+      {o.label}
+    </span>
+  );
+}
+
+/** a third picked from the course's options: the list in its order, the picked one in its shade */
+export function OptionSelect({
+  options,
+  value,
+  onChange,
+  label,
+  disabled,
+}: {
+  options: readonly TakpatzOption[];
+  value: string | null;
+  onChange: (key: string | null) => void;
+  label: string;
+  disabled?: boolean;
+}) {
+  const o = optionOf(options, value);
+  return (
+    <select
+      className={`tk-opt-select${o ? '' : ' is-empty'}`}
+      style={o ? ({ '--opt': o.color } as CSSProperties) : undefined}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value || null)}
+      aria-label={label}
+      disabled={disabled}
+    >
+      <option value="">-</option>
+      {options.map((x) => (
+        <option key={x.key} value={x.key}>
+          {x.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** the options as buttons, one picked (a second press clears it) */
+export function OptionPick({ options, value, onPick, label }: { options: readonly TakpatzOption[]; value: string | null; onPick: (key: string | null) => void; label: string }) {
+  return (
+    <div className="tk-third-pick" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          role="radio"
+          aria-checked={value === o.key}
+          className={`tk-opt-btn${value === o.key ? ' on' : ''}`}
+          style={{ '--opt': o.color } as CSSProperties}
+          onClick={() => onPick(value === o.key ? null : o.key)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }

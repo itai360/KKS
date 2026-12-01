@@ -21,8 +21,9 @@ import {
   LAST_WEEK,
   STAGE_KEYS,
   STATUS_LABELS,
+  DEFAULT_THIRD_OPTIONS,
+  optionByLabel,
   TAKPATZ_CATEGORIES,
-  THIRD_LABELS,
   TRACK_STAGES,
   type StageKey,
   type StageStatus,
@@ -32,6 +33,7 @@ import {
   type Third,
 } from '../../shared/takpatz';
 import { nameKey } from '../../shared/search';
+import { columnOptions } from './takpatz';
 import type { UserRow } from './auth';
 import { badRequest, nowIso } from './core';
 import { db } from './db';
@@ -151,7 +153,9 @@ export interface ParsedTakpatz {
   thirds: { name: string; third: Third | null; rank: number | null }[] | null;
 }
 
-const THIRD_BY_LABEL = new Map(Object.entries(THIRD_LABELS).map(([k, v]) => [norm(v), k as Third]));
+/** a third by its words: one of the course's options (the defaults, unless the caller has the course's own) */
+type ThirdOf = (text: string) => Third | null;
+const defaultThirdOf: ThirdOf = (text) => optionByLabel(DEFAULT_THIRD_OPTIONS, text);
 const STATUS_BY_LABEL = new Map(Object.entries(STATUS_LABELS).map(([k, v]) => [norm(v), k as StageStatus]));
 
 /** the kind of an experience by its cell's color: the nearest of the kinds' shades, when it is near */
@@ -170,7 +174,7 @@ function categoryOf(fill: string | null): TakpatzCategory | null {
 }
 
 /** one plan: the cadets' rows - their details (the main plan's), the experiences in the weeks and beside them */
-function readBoard(s: Sheet, board: TakpatzBoard, kindOf: (label: string) => TakpatzCategory): { cadets: ParsedCadet[]; placements: ParsedPlacement[] } | null {
+function readBoard(s: Sheet, board: TakpatzBoard, kindOf: (label: string) => TakpatzCategory, thirdOf: ThirdOf = defaultThirdOf): { cadets: ParsedCadet[]; placements: ParsedPlacement[] } | null {
   const head = headRow(s, (t) => t === 'שם הצוער' || t === 'שם');
   if (!head) return null;
   const hr = s.cells.get(head.row)!;
@@ -182,7 +186,7 @@ function readBoard(s: Sheet, board: TakpatzBoard, kindOf: (label: string) => Tak
   const goalCols = [1, 2, 3].map((n) => colOf((t) => t === `יעד אישי ${n}`));
   const notesCol = colOf((t) => t === 'הערות');
   const ideasCol = colOf((t) => t.startsWith('רעיונות'));
-  const thirdAt = (r: number, col: number) => THIRD_BY_LABEL.get(norm(textAt(s, r, col))) ?? null;
+  const thirdAt = (r: number, col: number) => thirdOf(textAt(s, r, col));
   // the weeks' columns: "שבוע 3" over its title
   const weekOf = new Map<number, number>();
   for (const [col, c] of hr) {
@@ -247,7 +251,7 @@ function readTracking(s: Sheet): ParsedTakpatz['tracking'] {
 }
 
 /** the thirds after the ODT: a cadet, the third, the place */
-function readThirds(s: Sheet): ParsedTakpatz['thirds'] {
+function readThirds(s: Sheet, thirdOf: ThirdOf = defaultThirdOf): ParsedTakpatz['thirds'] {
   const head = headRow(s, (t) => t === 'שם', (t) => t === 'שליש', (t) => t.startsWith('מספור'));
   if (!head) return null;
   const out: NonNullable<ParsedTakpatz['thirds']> = [];
@@ -255,22 +259,22 @@ function readThirds(s: Sheet): ParsedTakpatz['thirds'] {
     const name = textAt(s, r, head.cols[0]);
     if (!name) continue;
     const rank = Number(textAt(s, r, head.cols[2]));
-    out.push({ name, third: THIRD_BY_LABEL.get(norm(textAt(s, r, head.cols[1]))) ?? null, rank: Number.isInteger(rank) && rank > 0 ? rank : null });
+    out.push({ name, third: thirdOf(textAt(s, r, head.cols[1])), rank: Number.isInteger(rank) && rank > 0 ? rank : null });
   }
   return out;
 }
 
 /** what the takpatz file says - each part only when its sheet is there */
-export function parseTakpatz(buf: Buffer, kindOf: (label: string) => TakpatzCategory = () => 'command_team'): ParsedTakpatz {
+export function parseTakpatz(buf: Buffer, kindOf: (label: string) => TakpatzCategory = () => 'command_team', thirdOf: ThirdOf = defaultThirdOf): ParsedTakpatz {
   const sheets = readStyledXlsx(buf);
   const byName = (name: string) => sheets.find((s) => norm(s.name) === norm(name));
-  const boards = sheets.map((s) => ({ s, b: readBoard(s, 'main', kindOf) })).filter((x) => x.b);
+  const boards = sheets.map((s) => ({ s, b: readBoard(s, 'main', kindOf, thirdOf) })).filter((x) => x.b);
   // the main plan by its name, else the first plan; the second ("Sheet8") by its name, else the next plan
   const main = boards.find((x) => norm(x.s.name).replace(/ץ/g, 'צ') === 'תקפצ א') ?? boards[0];
   const alt = boards.find((x) => x !== main && norm(x.s.name) === norm('Sheet8')) ?? boards.find((x) => x !== main);
   const placements = [...(main?.b?.placements ?? []), ...(alt ? readBoard(alt.s, 'alt', kindOf)!.placements : [])];
   const tracking = (byName('מעקב התנסויות ומשובים') && readTracking(byName('מעקב התנסויות ומשובים')!)) || sheets.map(readTracking).find(Boolean) || null;
-  const thirds = (byName('מיפוי שלישים לאחר ODT') && readThirds(byName('מיפוי שלישים לאחר ODT')!)) || sheets.map(readThirds).find(Boolean) || null;
+  const thirds = (byName('מיפוי שלישים לאחר ODT') && readThirds(byName('מיפוי שלישים לאחר ODT')!, thirdOf)) || sheets.map((x) => readThirds(x, thirdOf)).find(Boolean) || null;
   if (!main && !tracking && !thirds) throw badRequest('לא נמצא בקובץ תקפ"צ: צריך גיליון עם "שם הצוער" ועמודות "שבוע 0" עד "שבוע 8", כמו קובץ התקפ"צ של הקורס');
   return {
     cadets: main?.b?.cadets ?? null,
@@ -475,7 +479,8 @@ async function readSource(link: string): Promise<ParsedTakpatz> {
     const k = catalog.find((x) => nameKey(x.name) === nameKey(label))?.kind;
     return (TAKPATZ_CATEGORIES as readonly string[]).includes(k ?? '') ? (k as TakpatzCategory) : 'command_team';
   };
-  return parseTakpatz(buf, kindOf);
+  const options = columnOptions();
+  return parseTakpatz(buf, kindOf, (text) => optionByLabel(options, text));
 }
 
 /** applied when what the file says changed since it was last applied */

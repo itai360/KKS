@@ -6,6 +6,7 @@ import { ADDED_DOMAINS, ADDED_TRACKS, COURSE_TRACKS, PT_KEYWORDS } from '../../s
 import { courseIsoWeekNumber } from '../../shared/dates';
 import { byHe } from '../../shared/sort';
 import { DEFAULT_TAKPATZ_CATALOG, EARLIER_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
+import { DEFAULT_THIRD_OPTIONS, weekOfSlot, type CatalogKind } from '../../shared/takpatz';
 
 export type Param = SQLInputValue | boolean | undefined;
 
@@ -2108,7 +2109,69 @@ CREATE TABLE IF NOT EXISTS discipline_unenforced (
 );
 `;
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87];
+// the takpatz as a planning board (takpatz.ts): each experience of the catalog a slot with the week it is in (the
+// command of a week, by its name); a placement an option, planned or final, in its order among the slot's
+// candidates; the thirds picked from options the commander keeps (no fixed list in the table any more); the
+// team's notes on the experiences
+function V88_TAKPATZ_BOARD(db: Db): void {
+  const cols = (table: string) => db.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name);
+  if (!cols('takpatz_catalog').includes('week')) {
+    db.exec('ALTER TABLE takpatz_catalog ADD COLUMN week INTEGER');
+    for (const c of db.all<{ id: number; kind: CatalogKind; name: string }>('SELECT id, kind, name FROM takpatz_catalog')) {
+      const w = weekOfSlot(c.kind, c.name);
+      if (w !== null) db.run('UPDATE takpatz_catalog SET week = ? WHERE id = ?', w, c.id);
+    }
+  }
+  const placement = cols('takpatz_placements');
+  if (!placement.includes('status')) db.exec("ALTER TABLE takpatz_placements ADD COLUMN status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('option', 'planned', 'final'))");
+  if (!placement.includes('slot_sort')) db.exec('ALTER TABLE takpatz_placements ADD COLUMN slot_sort INTEGER NOT NULL DEFAULT 0');
+  const profiles = db.get<{ sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'takpatz_profiles'")?.sql ?? '';
+  if (/third IN/.test(profiles))
+    db.exec(`
+CREATE TABLE takpatz_profiles_v88 (
+  cadet_id INTEGER PRIMARY KEY REFERENCES cadets(id) ON DELETE CASCADE,
+  goal1 TEXT NOT NULL DEFAULT '',
+  goal2 TEXT NOT NULL DEFAULT '',
+  goal3 TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  ideas TEXT NOT NULL DEFAULT '',
+  first_third TEXT,
+  third TEXT,
+  rank INTEGER CHECK (rank > 0),
+  third_updated_at TEXT,
+  third_updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+INSERT INTO takpatz_profiles_v88(cadet_id, goal1, goal2, goal3, notes, ideas, first_third, third, rank, third_updated_at, third_updated_by, updated_at, updated_by)
+  SELECT cadet_id, goal1, goal2, goal3, notes, ideas, first_third, third, rank, third_updated_at, third_updated_by, updated_at, updated_by FROM takpatz_profiles;
+DROP TABLE takpatz_profiles;
+ALTER TABLE takpatz_profiles_v88 RENAME TO takpatz_profiles;
+`);
+  db.exec(`
+CREATE TABLE IF NOT EXISTS takpatz_options (
+  field TEXT NOT NULL,
+  key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  color TEXT NOT NULL,
+  unset INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (field, key)
+);
+CREATE TABLE IF NOT EXISTS takpatz_slot_notes (
+  team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  catalog_id INTEGER NOT NULL REFERENCES takpatz_catalog(id) ON DELETE CASCADE,
+  note TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (team_id, catalog_id)
+);
+`);
+  if (!db.get("SELECT 1 FROM takpatz_options WHERE field = 'third'"))
+    DEFAULT_THIRD_OPTIONS.forEach((o, i) => db.run("INSERT INTO takpatz_options(field, key, label, color, unset, sort) VALUES ('third', ?, ?, ?, ?, ?)", o.key, o.label, o.color, o.unset ? 1 : 0, i));
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {

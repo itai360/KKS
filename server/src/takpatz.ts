@@ -12,24 +12,29 @@ import {
   emptyStages,
   FIRST_WEEK,
   LAST_WEEK,
-  overlapping,
+  OPTION_COLORS,
+  PLACEMENT_STATUSES,
+  slotCategory,
   STAGE_KEYS,
+  STATUS_NAMES,
   STAGE_STATUSES,
   STATUS_LABELS,
   TAKPATZ_BOARDS,
   TAKPATZ_CATEGORIES,
   TAKPATZ_WEEKS,
   takpatzMetrics,
-  THIRD_LABELS,
-  THIRDS,
   TRACK_STAGES,
+  weekClashes,
+  weekOfSlot,
   weekRange,
+  type PlacementStatus,
   type StageKey,
   type TakpatzBoard,
   type TakpatzCadet,
   type TakpatzCatalogItem,
   type TakpatzCategory,
   type TakpatzHistoryItem,
+  type TakpatzOption,
   type TakpatzOverview,
   type TakpatzPlacement,
   type TakpatzStages,
@@ -140,6 +145,8 @@ interface PlacementRow {
   week_to: number | null;
   span: number;
   notes: string;
+  status: PlacementStatus;
+  slot_sort: number;
   updated_at: string;
   updated_by_name: string | null;
 }
@@ -196,6 +203,8 @@ const toPlacement = (r: PlacementRow): TakpatzPlacement => ({
   weekTo: r.week_to,
   span: r.span,
   notes: r.notes,
+  status: r.status ?? 'planned',
+  slotSort: r.slot_sort ?? 0,
   updatedAt: r.updated_at,
   updatedByName: r.updated_by_name,
 });
@@ -274,7 +283,21 @@ function teamTracking(teamId: number, cadets: TakpatzCadet[], placements: Takpat
 }
 
 function catalog(): TakpatzCatalogItem[] {
-  return db().all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort FROM takpatz_catalog ORDER BY half, sort, id');
+  return db().all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week FROM takpatz_catalog ORDER BY half, sort, id');
+}
+
+/** the options of a column (the thirds), in their order */
+export function columnOptions(field = 'third'): TakpatzOption[] {
+  return db()
+    .all<{ key: string; label: string; color: string; unset: number }>('SELECT key, label, color, unset FROM takpatz_options WHERE field = ? ORDER BY sort, key', field)
+    .map((o) => ({ key: o.key, label: o.label, color: o.color, unset: !!o.unset }));
+}
+
+const optionLabel = (key: string | null) => (key ? (columnOptions().find((o) => o.key === key)?.label ?? key) : null);
+
+/** the team's notes on the experiences, by the catalog's id */
+function slotNotes(teamId: number): Record<number, string> {
+  return Object.fromEntries(db().all<{ catalog_id: number; note: string }>('SELECT catalog_id, note FROM takpatz_slot_notes WHERE team_id = ?', teamId).map((r) => [r.catalog_id, r.note]));
 }
 
 function lastChange(teamId: number): string | null {
@@ -306,10 +329,12 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
     cadets,
     placements,
     tracking,
-    metrics: takpatzMetrics(cadets, placements, tracking),
+    metrics: takpatzMetrics(cadets, placements, tracking, columnOptions()),
     history,
     updatedAt: history[0]?.at ?? null,
     canManageCatalog: isCommander(actor),
+    thirdOptions: columnOptions(),
+    slotNotes: slotNotes(t.id),
     driveAvailable: driveAvailable(),
     source: takpatzSource(t.id),
   };
@@ -325,7 +350,7 @@ export function overview(actor: UserRow): TakpatzOverview {
     teams: teams.map((t) => {
       const cadets = teamCadets(t.id);
       const placements = teamPlacements(t.id);
-      return { id: t.id, name: t.name, commanderName: t.commander_name, metrics: takpatzMetrics(cadets, placements, teamTracking(t.id, cadets, placements)), updatedAt: lastChange(t.id) };
+      return { id: t.id, name: t.name, commanderName: t.commander_name, metrics: takpatzMetrics(cadets, placements, teamTracking(t.id, cadets, placements), columnOptions()), updatedAt: lastChange(t.id) };
     }),
   };
 }
@@ -339,8 +364,8 @@ export const profileSchema = z
     goals: z.tuple([text(300), text(300), text(300)]).optional(),
     notes: text(2000).optional(),
     ideas: text(2000).optional(),
-    firstThird: z.enum(THIRDS).nullable().optional(),
-    third: z.enum(THIRDS).nullable().optional(),
+    firstThird: z.string().max(40).nullable().optional(),
+    third: z.string().max(40).nullable().optional(),
     rank: z.number().int().positive().max(999).nullable().optional(),
     /** a rank another cadet of the team holds: given anyway, once asked */
     allowDuplicateRank: z.boolean().optional(),
@@ -349,6 +374,9 @@ export const profileSchema = z
 
 export function saveProfile(actor: UserRow, cadetId: number, raw: unknown): TakpatzCadet {
   const p = profileSchema.parse(raw);
+  // a third is one of the column's options
+  const keys = new Set(columnOptions().map((o) => o.key));
+  for (const k of [p.firstThird, p.third]) if (k && !keys.has(k)) throw badRequest('האפשרות לא נמצאה ברשימת השלישים');
   const c = requireCadet(actor, cadetId);
   const cur = teamCadets(c.team_id!).find((x) => x.id === c.id);
   if (!cur) throw notFound('הצוער לא נמצא בצוות');
@@ -394,8 +422,8 @@ export function saveProfile(actor: UserRow, cadetId: number, raw: unknown): Takp
   if (p.goals && p.goals.join('|') !== cur.goals.join('|')) what.push('יעדים אישיים');
   if (p.notes !== undefined && p.notes !== cur.notes) what.push('הערות');
   if (p.ideas !== undefined && p.ideas !== cur.ideas) what.push('רעיונות ומחשבות');
-  if (next.firstThird !== cur.firstThird) what.push(next.firstThird ? `שליש ${THIRD_LABELS[next.firstThird]}` : 'הסרת השליש');
-  if (next.third !== cur.third) what.push(next.third ? `שליש עדכני ${THIRD_LABELS[next.third]}` : 'הסרת השליש העדכני');
+  if (next.firstThird !== cur.firstThird) what.push(next.firstThird ? `שליש ${optionLabel(next.firstThird)}` : 'הסרת השליש');
+  if (next.third !== cur.third) what.push(next.third ? `שליש עדכני ${optionLabel(next.third)}` : 'הסרת השליש העדכני');
   if (next.rank !== cur.rank) what.push(next.rank ? `דירוג ${next.rank}` : 'הסרת הדירוג');
   if (what.length) log(actor, c.team_id, c.id, `${c.name}: ${what.join(', ')}`);
   return teamCadets(c.team_id!).find((x) => x.id === c.id)!;
@@ -414,6 +442,8 @@ const placementFields = {
   weekTo: week,
   span: z.number().int().min(1).max(TAKPATZ_WEEKS.length).optional(),
   notes: text(1000).optional(),
+  status: z.enum(PLACEMENT_STATUSES).optional(),
+  slotSort: z.number().int().min(0).max(100000).optional(),
 };
 export const placementSchema = z.object({ cadetId: z.number().int().positive(), ...placementFields }).strict();
 const placementPatch = z.object(placementFields).partial().strict();
@@ -428,25 +458,23 @@ interface PlacementInput {
   weekTo: number | null;
   span: number;
   notes: string;
+  status: PlacementStatus;
+  slotSort: number;
 }
 
-/** a whole placement: both weeks or neither, its catalog entry of its kind, no week shared with another */
-function checkPlacement(p: PlacementInput, id?: number): PlacementInput {
+/**
+ * A whole placement: both weeks or neither, its catalog entry of its kind (a role's is a broad company one). Two
+ * experiences of a cadet in one week are allowed - the board is for weighing alternatives; the screens say so.
+ */
+function checkPlacement(p: PlacementInput): PlacementInput {
   if ((p.weekFrom === null) !== (p.weekTo === null)) throw badRequest('בחרו שבוע התחלה ושבוע סיום - או השאירו את שניהם ריקים להתנסות שעוד לא שובצה');
   if (p.weekFrom !== null && p.weekTo !== null && p.weekTo < p.weekFrom) throw badRequest('שבוע הסיום לפני שבוע ההתחלה');
   if (p.catalogId) {
     const item = db().get<{ kind: string }>('SELECT kind FROM takpatz_catalog WHERE id = ?', p.catalogId);
     if (!item) throw badRequest('ההתנסות לא נמצאה במאגר');
-    if (item.kind !== p.category) throw badRequest(`ההתנסות מהמאגר היא מסוג אחר מ"${CATEGORY_INFO[p.category].label}"`);
+    if (slotCategory(item.kind as TakpatzCatalogItem['kind']) !== p.category) throw badRequest(`ההתנסות מהמאגר היא מסוג אחר מ"${CATEGORY_INFO[p.category].label}"`);
   }
   const span = p.weekFrom !== null ? p.weekTo! - p.weekFrom + 1 : p.span;
-  const others = db().all<PlacementRow>(`${PLACEMENT_BASE} WHERE p.cadet_id = ? AND p.board = ?`, p.cadetId, p.board).map(toPlacement);
-  const clash = overlapping(others, { ...p, id });
-  if (clash)
-    throw new HttpError(
-      409,
-      `בשבוע הזה כבר משובץ "${clash.label}" (${weekRange(clash.weekFrom, clash.weekTo)}). אפשר לקצר אחד מהם, להעביר לשבוע אחר או לשמור את ההתנסות "מחוץ לשבועות" עד שתוחלט.`,
-    );
   return { ...p, span };
 }
 
@@ -461,8 +489,8 @@ const describe = (p: Pick<PlacementInput, 'label' | 'weekFrom' | 'weekTo' | 'boa
 function insertPlacement(actor: UserRow, p: PlacementInput): number {
   const now = nowIso();
   return db().run(
-    `INSERT INTO takpatz_placements(cadet_id, board, category, catalog_id, label, week_from, week_to, span, notes, created_by, created_at, updated_by, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO takpatz_placements(cadet_id, board, category, catalog_id, label, week_from, week_to, span, notes, status, slot_sort, created_by, created_at, updated_by, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     p.cadetId,
     p.board,
     p.category,
@@ -472,6 +500,8 @@ function insertPlacement(actor: UserRow, p: PlacementInput): number {
     p.weekTo,
     p.span,
     p.notes,
+    p.status,
+    p.slotSort,
     actor.id,
     now,
     actor.id,
@@ -482,7 +512,19 @@ function insertPlacement(actor: UserRow, p: PlacementInput): number {
 export function createPlacement(actor: UserRow, raw: unknown): TakpatzPlacement {
   const x = placementSchema.parse(raw);
   const c = requireCadet(actor, x.cadetId);
-  const p = checkPlacement({ cadetId: c.id, board: x.board, category: x.category, catalogId: x.catalogId ?? null, label: x.label, weekFrom: x.weekFrom, weekTo: x.weekTo, span: x.span ?? 1, notes: x.notes ?? '' });
+  const p = checkPlacement({
+    cadetId: c.id,
+    board: x.board,
+    category: x.category,
+    catalogId: x.catalogId ?? null,
+    label: x.label,
+    weekFrom: x.weekFrom,
+    weekTo: x.weekTo,
+    span: x.span ?? 1,
+    notes: x.notes ?? '',
+    status: x.status ?? 'planned',
+    slotSort: x.slotSort ?? 0,
+  });
   const id = db().tx(() => {
     const newId = insertPlacement(actor, p);
     log(actor, c.team_id, c.id, `${c.name}: נוסף ${describe(p)}`);
@@ -514,11 +556,13 @@ export function updatePlacement(actor: UserRow, id: number, raw: unknown): Takpa
     weekTo: patch.weekTo !== undefined ? patch.weekTo : cur.week_to,
     span: patch.span ?? cur.span,
     notes: patch.notes ?? cur.notes,
+    status: patch.status ?? cur.status,
+    slotSort: patch.slotSort ?? cur.slot_sort,
   };
-  const p = checkPlacement(merged, id);
+  const p = checkPlacement(merged);
   db().tx(() => {
     db().run(
-      'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = ?, notes = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+      'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = ?, notes = ?, status = ?, slot_sort = ?, updated_by = ?, updated_at = ? WHERE id = ?',
       p.board,
       p.category,
       p.catalogId,
@@ -527,6 +571,8 @@ export function updatePlacement(actor: UserRow, id: number, raw: unknown): Takpa
       p.weekTo,
       p.span,
       p.notes,
+      p.status,
+      p.slotSort,
       actor.id,
       nowIso(),
       id,
@@ -554,7 +600,7 @@ export function copyPlacement(actor: UserRow, id: number, to: TakpatzBoard): Tak
   const cur = placementRow(id);
   const c = requireCadet(actor, cur.cadet_id);
   if (cur.board === to) throw badRequest('ההתנסות כבר בתכנון הזה');
-  const p = checkPlacement({ cadetId: c.id, board: to, category: cur.category, catalogId: cur.catalog_id, label: cur.label, weekFrom: cur.week_from, weekTo: cur.week_to, span: cur.span, notes: cur.notes });
+  const p = checkPlacement({ cadetId: c.id, board: to, category: cur.category, catalogId: cur.catalog_id, label: cur.label, weekFrom: cur.week_from, weekTo: cur.week_to, span: cur.span, notes: cur.notes, status: cur.status, slotSort: cur.slot_sort });
   const newId = db().tx(() => {
     const n = insertPlacement(actor, p);
     log(actor, c.team_id, c.id, `${c.name}: הועתק ${describe(p)}`);
@@ -580,6 +626,226 @@ export function copyBoard(actor: UserRow, teamId: number, from: TakpatzBoard, to
     return source.length;
   });
 }
+
+// ---------------- the planning board: cadets placed in the experiences' slots ----------------
+// A cadet is placed in a slot (an experience of the catalog) as one more placement of theirs in the main plan -
+// in the slot's week where it has one - an option at first, in an order among the slot's candidates. Moving it
+// to another slot makes it that slot's (its kind, its name, its week); a slot holds one final placement of the
+// team - another final replaces it, once asked. Each one is its own record, so a cadet is in many slots at once.
+
+interface SlotRow {
+  id: number;
+  half: number;
+  kind: TakpatzCatalogItem['kind'];
+  name: string;
+  week: number | null;
+}
+
+function slotRow(id: number): SlotRow {
+  const r = db().get<SlotRow>('SELECT id, half, kind, name, week FROM takpatz_catalog WHERE id = ?', id);
+  if (!r) throw notFound('ההתנסות לא נמצאה במאגר');
+  return r;
+}
+
+/** the team's placements in a slot of the main plan, in their order */
+const slotPlacements = (teamId: number, slotId: number) =>
+  db()
+    .all<PlacementRow>(`${PLACEMENT_BASE} WHERE c.team_id = ? AND p.catalog_id = ? AND p.board = 'main' ORDER BY p.slot_sort, p.id`, teamId, slotId)
+    .map(toPlacement);
+
+/** the slot's order with this one before another (or last) */
+function placeInOrder(teamId: number, slotId: number, id: number, beforeId: number | null | undefined): void {
+  const order = slotPlacements(teamId, slotId)
+    .map((p) => p.id)
+    .filter((x) => x !== id);
+  const at = beforeId ? order.indexOf(beforeId) : -1;
+  order.splice(at >= 0 ? at : order.length, 0, id);
+  order.forEach((x, i) => db().run('UPDATE takpatz_placements SET slot_sort = ? WHERE id = ?', i, x));
+}
+
+/** the cadet's other experiences of the main plan in the same week - said, not refused */
+function clashesOf(id: number): string[] {
+  const me = toPlacement(placementRow(id));
+  const mine = db().all<PlacementRow>(`${PLACEMENT_BASE} WHERE p.cadet_id = ? AND p.board = ?`, me.cadetId, me.board).map(toPlacement);
+  const clash = weekClashes(mine);
+  if (!clash.has(me.id)) return [];
+  return mine.filter((o) => o.id !== me.id && clash.has(o.id) && o.weekFrom! <= me.weekTo! && me.weekFrom! <= o.weekTo!).map((o) => `${o.label} (${weekRange(o.weekFrom, o.weekTo)})`);
+}
+
+const assignSchema = z
+  .object({
+    cadetId: z.number().int().positive(),
+    catalogId: z.number().int().positive(),
+    status: z.enum(PLACEMENT_STATUSES).optional(),
+    beforeId: z.number().int().positive().nullable().optional(),
+    notes: text(1000).optional(),
+  })
+  .strict();
+
+export interface SlotResult {
+  placement: TakpatzPlacement;
+  /** the cadet's other experiences in the same week */
+  clashes: string[];
+}
+
+/** a cadet into a slot: one more placement of theirs, an option at first */
+export function assignToSlot(actor: UserRow, raw: unknown): SlotResult {
+  const x = assignSchema.parse(raw);
+  const c = requireCadet(actor, x.cadetId);
+  const slot = slotRow(x.catalogId);
+  const status = x.status ?? 'option';
+  const id = db().tx(() => {
+    const newId = insertPlacement(
+      actor,
+      checkPlacement({
+        cadetId: c.id,
+        board: 'main',
+        category: slotCategory(slot.kind),
+        catalogId: slot.id,
+        label: slot.name,
+        weekFrom: slot.week,
+        weekTo: slot.week,
+        span: 1,
+        notes: x.notes ?? '',
+        status,
+        slotSort: 0,
+      }),
+    );
+    placeInOrder(c.team_id!, slot.id, newId, x.beforeId);
+    log(actor, c.team_id, c.id, `${c.name}: שובץ ב"${slot.name}" (${STATUS_NAMES[status]})`);
+    return newId;
+  });
+  return { placement: toPlacement(placementRow(id)), clashes: clashesOf(id) };
+}
+
+const moveSchema = z.object({ catalogId: z.number().int().positive(), beforeId: z.number().int().positive().nullable().optional() }).strict();
+
+/** a placement to another slot (its kind, name and week then), or to another place among the same slot's */
+export function moveToSlot(actor: UserRow, id: number, raw: unknown): SlotResult {
+  const x = moveSchema.parse(raw);
+  const cur = placementRow(id);
+  const c = requireCadet(actor, cur.cadet_id);
+  const slot = slotRow(x.catalogId);
+  db().tx(() => {
+    if (cur.catalog_id !== slot.id) {
+      db().run(
+        'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = 1, updated_by = ?, updated_at = ? WHERE id = ?',
+        'main',
+        slotCategory(slot.kind),
+        slot.id,
+        slot.name,
+        slot.week,
+        slot.week,
+        actor.id,
+        nowIso(),
+        id,
+      );
+      db().run('UPDATE takpatz_tracking SET label = ?, week = ? WHERE placement_id = ?', slot.name, slot.week, id);
+      log(actor, c.team_id, c.id, `${c.name}: "${cur.label}" עכשיו "${slot.name}"`);
+    }
+    placeInOrder(c.team_id!, slot.id, id, x.beforeId);
+    changed('takpatz');
+  });
+  return { placement: toPlacement(placementRow(id)), clashes: clashesOf(id) };
+}
+
+const statusSchema = z.object({ status: z.enum(PLACEMENT_STATUSES), replaceFinal: z.boolean().optional() }).strict();
+
+/**
+ * An option, planned or final. A slot holds one final placement of the team: another final is refused (409) until
+ * asked to replace it - and then the one before is planned again. What was planned again is said, for an undo.
+ */
+export function setPlacementStatus(actor: UserRow, id: number, raw: unknown): { placement: TakpatzPlacement; demoted: number[] } {
+  const x = statusSchema.parse(raw);
+  const cur = placementRow(id);
+  const c = requireCadet(actor, cur.cadet_id);
+  const others = x.status === 'final' && cur.catalog_id ? slotPlacements(c.team_id!, cur.catalog_id).filter((p) => p.id !== id && p.status === 'final') : [];
+  if (others.length && !x.replaceFinal) {
+    const names = new Map(teamCadets(c.team_id!).map((t) => [t.id, t.name]));
+    throw new HttpError(409, `ב"${cur.label}" כבר משובץ סופית ${others.map((o) => names.get(o.cadetId) ?? '').join(', ')}`);
+  }
+  db().tx(() => {
+    for (const o of others) db().run("UPDATE takpatz_placements SET status = 'planned', updated_by = ?, updated_at = ? WHERE id = ?", actor.id, nowIso(), o.id);
+    db().run('UPDATE takpatz_placements SET status = ?, updated_by = ?, updated_at = ? WHERE id = ?', x.status, actor.id, nowIso(), id);
+    log(actor, c.team_id, c.id, `${c.name}: "${cur.label}" - ${STATUS_NAMES[x.status]}${others.length ? ` (במקום השיבוץ הסופי הקודם)` : ''}`);
+  });
+  return { placement: toPlacement(placementRow(id)), demoted: others.map((o) => o.id) };
+}
+
+/** the team's note on an experience of the catalog (the spreadsheet's notes beside the tours) */
+export function setSlotNote(actor: UserRow, teamId: number, catalogId: number, raw: unknown): Record<number, string> {
+  const t = requireTeam(actor, teamId);
+  requireKeptHere(t.id);
+  const slot = slotRow(catalogId);
+  const note = z.object({ note: text(500) }).strict().parse(raw).note;
+  if (note) db().run(
+    `INSERT INTO takpatz_slot_notes(team_id, catalog_id, note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(team_id, catalog_id) DO UPDATE SET note = excluded.note, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+    t.id,
+    slot.id,
+    note,
+    actor.id,
+    nowIso(),
+  );
+  else db().run('DELETE FROM takpatz_slot_notes WHERE team_id = ? AND catalog_id = ?', t.id, slot.id);
+  log(actor, t.id, null, note ? `הערה ל"${slot.name}": ${note.slice(0, 60)}` : `הוסרה ההערה ל"${slot.name}"`);
+  return slotNotes(t.id);
+}
+
+const optionsSchema = z
+  .object({
+    options: z
+      .array(
+        z
+          .object({
+            key: z.string().max(40).optional(),
+            label: z.string().trim().min(1, 'לכל אפשרות צריך שם').max(24, 'שם אפשרות - עד 24 תווים'),
+            color: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'צבע לא תקין'),
+            unset: z.boolean().optional(),
+          })
+          .strict(),
+      )
+      .min(1, 'צריכה להיות לפחות אפשרות אחת')
+      .max(12, 'עד 12 אפשרויות'),
+  })
+  .strict();
+
+/**
+ * The options of "שליש" and "שליש עדכני" - the commander's, for the whole course: their words, colors and order.
+ * A cadet whose third was an option taken out is back to none.
+ */
+export function setColumnOptions(actor: UserRow, raw: unknown): TakpatzOption[] {
+  if (!isCommander(actor)) throw forbidden('את אפשרויות השלישים קובע מפקד הקורס');
+  const x = optionsSchema.parse(raw);
+  const labels = x.options.map((o) => o.label);
+  if (new Set(labels).size !== labels.length) throw badRequest('יש שתי אפשרויות באותו שם');
+  const before = columnOptions();
+  const known = new Set(before.map((o) => o.key));
+  const stamp = Date.now().toString(36);
+  const next = x.options.map((o, i) => ({ key: o.key && known.has(o.key) ? o.key : `o${stamp}${i}`, label: o.label, color: o.color.toUpperCase(), unset: !!o.unset }));
+  const gone = before.filter((o) => !next.some((n) => n.key === o.key));
+  db().tx(() => {
+    db().run("DELETE FROM takpatz_options WHERE field = 'third'");
+    next.forEach((o, i) => db().run("INSERT INTO takpatz_options(field, key, label, color, unset, sort) VALUES ('third', ?, ?, ?, ?, ?)", o.key, o.label, o.color, o.unset ? 1 : 0, i));
+    for (const o of gone) {
+      db().run('UPDATE takpatz_profiles SET third = NULL WHERE third = ?', o.key);
+      db().run('UPDATE takpatz_profiles SET first_third = NULL WHERE first_third = ?', o.key);
+    }
+    changed('takpatz');
+  });
+  return columnOptions();
+}
+
+/** how many cadets of the course hold each option (for the commander, before taking one out) */
+export function optionUse(actor: UserRow): Record<string, number> {
+  if (!isCommander(actor)) throw forbidden('את אפשרויות השלישים קובע מפקד הקורס');
+  const out: Record<string, number> = {};
+  for (const r of db().all<{ k: string }>('SELECT third AS k FROM takpatz_profiles WHERE third IS NOT NULL UNION ALL SELECT first_third FROM takpatz_profiles WHERE first_third IS NOT NULL')) out[r.k] = (out[r.k] ?? 0) + 1;
+  return out;
+}
+
+/** the colors an option may take (a light shade, as the spreadsheet's) */
+export const OPTION_PALETTE = OPTION_COLORS;
 
 // ---------------- the tracking ----------------
 
@@ -708,6 +974,7 @@ const catalogSchema = z
     half: z.union([z.literal(1), z.literal(2)]),
     kind: z.enum(CATALOG_KINDS),
     name: z.string().trim().min(1, 'חובה לתת שם').max(60),
+    week: z.number().int().min(FIRST_WEEK).max(LAST_WEEK).nullable().optional(),
   })
   .strict();
 
@@ -719,18 +986,31 @@ export function addCatalogItem(actor: UserRow, raw: unknown): TakpatzCatalogItem
   requireCatalogKeeper(actor);
   const x = catalogSchema.parse(raw);
   const sort = (db().get<{ s: number | null }>('SELECT max(sort) AS s FROM takpatz_catalog')?.s ?? 0) + 1;
-  db().run('INSERT INTO takpatz_catalog(half, kind, name, sort, created_at) VALUES (?, ?, ?, ?, ?)', x.half, x.kind, x.name, sort, nowIso());
+  // the command of a week is in that week (by its name), unless said otherwise
+  const week = x.week !== undefined ? x.week : weekOfSlot(x.kind, x.name);
+  db().run('INSERT INTO takpatz_catalog(half, kind, name, sort, week, created_at) VALUES (?, ?, ?, ?, ?, ?)', x.half, x.kind, x.name, sort, week, nowIso());
   changed('takpatz');
   return catalog();
 }
 
 export function updateCatalogItem(actor: UserRow, id: number, raw: unknown): TakpatzCatalogItem[] {
   requireCatalogKeeper(actor);
-  const x = z.object({ name: z.string().trim().min(1).max(60).optional(), sort: z.number().int().optional() }).strict().parse(raw);
+  const x = z
+    .object({ name: z.string().trim().min(1).max(60).optional(), sort: z.number().int().optional(), week: z.number().int().min(FIRST_WEEK).max(LAST_WEEK).nullable().optional() })
+    .strict()
+    .parse(raw);
   const cur = db().get<TakpatzCatalogItem>('SELECT * FROM takpatz_catalog WHERE id = ?', id);
   if (!cur) throw notFound('ההתנסות לא נמצאה במאגר');
-  db().run('UPDATE takpatz_catalog SET name = ?, sort = ? WHERE id = ?', x.name ?? cur.name, x.sort ?? cur.sort, id);
-  changed('takpatz');
+  const week = x.week !== undefined ? x.week : cur.week;
+  db().tx(() => {
+    db().run('UPDATE takpatz_catalog SET name = ?, sort = ?, week = ? WHERE id = ?', x.name ?? cur.name, x.sort ?? cur.sort, week, id);
+    // its week moved: those placed in it move with it, in every team (one record each, no copies)
+    if (week !== cur.week) {
+      db().run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = 1 WHERE catalog_id = ?', week, week, id);
+      db().run('UPDATE takpatz_tracking SET week = ? WHERE placement_id IN (SELECT id FROM takpatz_placements WHERE catalog_id = ?)', week, id);
+    }
+    changed('takpatz');
+  });
   return catalog();
 }
 

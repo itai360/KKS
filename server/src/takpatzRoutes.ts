@@ -9,6 +9,7 @@ import { badRequest, HttpError } from './core';
 import { driveFailure, driveSignInUrl, driveToken, revokeDriveToken, takeDriveRequest, uploadToDrive } from './googleDrive';
 import {
   addCatalogItem,
+  assignToSlot,
   copyBoard,
   copyPlacement,
   createPlacement,
@@ -16,16 +17,21 @@ import {
   deleteCatalogItem,
   deletePlacement,
   deleteTracking,
+  moveToSlot,
+  optionUse,
   overview,
   requireTeam,
   saveProfile,
+  setColumnOptions,
+  setPlacementStatus,
+  setSlotNote,
   setStage,
   teamView,
   updateCatalogItem,
   updatePlacement,
   updateTracking,
 } from './takpatz';
-import { exportProblems, takpatzXlsx, XLSX_TYPE } from './takpatzXlsx';
+import { takpatzXlsx, XLSX_TYPE } from './takpatzXlsx';
 import { setTakpatzSource, syncTakpatz } from './takpatzSync';
 import { getUserRow, type UserRow } from './auth';
 
@@ -44,8 +50,6 @@ const origin = (req: Request) => `${req.protocol}://${req.host}`;
 /** the team's file, for whoever may keep its takpatz - or why it cannot be written yet */
 function teamFile(actor: UserRow, teamId: number): { name: string; data: Uint8Array } {
   const view = teamView(actor, teamId);
-  const problems = exportProblems(view);
-  if (problems.length) throw new HttpError(409, `לפני הייצוא צריך להפריד בין התנסויות שחופפות באותו שבוע:\n${problems.join('\n')}`);
   return { name: fileName(takpatzFileName(view.team.name, view.courseName), 'xlsx'), data: takpatzXlsx(view) };
 }
 
@@ -70,6 +74,14 @@ export function takpatzRouter(): Router {
 
   r.post('/takpatz/placements', (req, res) => res.json(createPlacement(me(req), req.body)));
   r.patch('/takpatz/placements/:id', (req, res) => res.json(updatePlacement(me(req), id(req.params.id), req.body)));
+  // the planning board: a cadet into a slot, a placement to another slot or place, its status
+  r.post('/takpatz/slots/assign', (req, res) => res.json(assignToSlot(me(req), req.body)));
+  r.put('/takpatz/placements/:id/slot', (req, res) => res.json(moveToSlot(me(req), id(req.params.id), req.body)));
+  r.put('/takpatz/placements/:id/status', (req, res) => res.json(setPlacementStatus(me(req), id(req.params.id), req.body)));
+  r.put('/takpatz/teams/:id/slot-notes/:catalogId', (req, res) => res.json(setSlotNote(me(req), id(req.params.id), id(req.params.catalogId), req.body)));
+  // the thirds' options (the commander's)
+  r.put('/takpatz/options/third', (req, res) => res.json(setColumnOptions(me(req), req.body)));
+  r.get('/takpatz/options/third/use', (req, res) => res.json(optionUse(me(req))));
   r.delete('/takpatz/placements/:id', (req, res) => {
     deletePlacement(me(req), id(req.params.id));
     res.json({ ok: true });

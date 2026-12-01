@@ -6,8 +6,6 @@ import {
   BOARD_LABELS,
   CATEGORY_INFO,
   TAKPATZ_BOARDS,
-  THIRD_LABELS,
-  THIRDS,
   TRACK_STAGES,
   weekRange,
   type TakpatzPlacement,
@@ -17,7 +15,7 @@ import { formatAgo } from '@shared/dates';
 import { Icon } from '../Icon';
 import { Field, Modal } from '../ui';
 import { api } from '../../lib/api';
-import { catStyle, EditCell, StatusPill } from './common';
+import { catStyle, EditCell, OptionPick, StatusPill } from './common';
 import type { PlacementDraft } from './PlacementEditor';
 
 type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
@@ -66,22 +64,10 @@ export function CadetCard({
         <div className="tk-cadet-grid">
           {/* as the course's document: the first mapping, and the third now */}
           <Field label="שליש">
-            <div className="tk-third-pick" role="radiogroup" aria-label="שליש">
-              {THIRDS.map((t) => (
-                <button key={t} type="button" role="radio" aria-checked={c.firstThird === t} className={`tk-third-btn t-${t}${c.firstThird === t ? ' on' : ''}`} onClick={() => void save({ firstThird: c.firstThird === t ? null : t })}>
-                  {THIRD_LABELS[t]}
-                </button>
-              ))}
-            </div>
+            <OptionPick options={view.thirdOptions} value={c.firstThird} label="שליש" onPick={(k) => void save({ firstThird: k })} />
           </Field>
           <Field label="שליש עדכני">
-            <div className="tk-third-pick" role="radiogroup" aria-label="שליש עדכני">
-              {THIRDS.map((t) => (
-                <button key={t} type="button" role="radio" aria-checked={c.third === t} className={`tk-third-btn t-${t}${c.third === t ? ' on' : ''}`} onClick={() => void save({ third: c.third === t ? null : t })}>
-                  {THIRD_LABELS[t]}
-                </button>
-              ))}
-            </div>
+            <OptionPick options={view.thirdOptions} value={c.third} label="שליש עדכני" onPick={(k) => void save({ third: k })} />
           </Field>
           <Field label="דירוג בצוות">
             <span className="strong">{c.rank ?? '-'}</span> <span className="muted tiny">(במיפוי השלישים)</span>

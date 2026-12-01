@@ -9,7 +9,6 @@ import { shortDate } from '@shared/dates';
 import {
   CATEGORY_INFO,
   STAGE_KEYS,
-  THIRD_LABELS,
   weekRange,
   type TakpatzBoard,
   type TakpatzCadet,
@@ -18,7 +17,7 @@ import {
 } from '@shared/takpatz';
 import { Icon } from '../Icon';
 import { openable } from '../ui';
-import { catStyle, EditCell } from './common';
+import { catStyle, EditCell, OptionBadge } from './common';
 import type { PlacementDraft } from './PlacementEditor';
 
 export type BoardMode = 'all' | 'weeks' | 'goals';
@@ -150,8 +149,12 @@ export function BoardTable({ view, board, mode, onOpenCadet, onAdd, onEdit, onSa
               <tr key={c.id}>
                 {showProfile && (
                   <>
-                    <td className="tk-third-col">{c.firstThird ? <span className={`tk-third t-${c.firstThird}`}>{THIRD_LABELS[c.firstThird]}</span> : <span className="faint">-</span>}</td>
-                    <td className="tk-third-col">{c.third ? <span className={`tk-third t-${c.third}`}>{THIRD_LABELS[c.third]}</span> : <span className="faint">-</span>}</td>
+                    <td className="tk-third-col">
+                      <OptionBadge options={view.thirdOptions} value={c.firstThird} />
+                    </td>
+                    <td className="tk-third-col">
+                      <OptionBadge options={view.thirdOptions} value={c.third} />
+                    </td>
                   </>
                 )}
                 <th scope="row" className="tk-sticky tk-name-col">
@@ -214,7 +217,7 @@ export function BoardCards({ view, board, onOpenCadet, onAdd, onEdit }: Omit<Pro
           <div key={c.id} className="card tk-card" {...openable(() => onOpenCadet(c.id), { role: false })} aria-label={`${c.name} - פתיחת הכרטיס`}>
             <div className="tk-card-head">
               <span className="strong">{c.name}</span>
-              {c.third && <span className={`tk-third t-${c.third}`}>{THIRD_LABELS[c.third]}</span>}
+              {c.third && <OptionBadge options={view.thirdOptions} value={c.third} />}
               <span className="grow" />
               <button
                 type="button"

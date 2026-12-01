@@ -105,19 +105,20 @@ describe("a cadet's own details", () => {
 });
 
 describe('the plans', () => {
-  it('an experience over several weeks, changed and removed; two in one week are refused, beside the weeks they wait', async () => {
+  it('an experience over several weeks, changed and removed; two in one week are allowed (weighed), beside the weeks they wait', async () => {
     const p = (await place(c.s1, { cadetId: ids['אביב'], category: 'broad_team', label: 'קה"ד צוותי', weekFrom: 1, weekTo: 4 })).body;
-    expect(p).toMatchObject({ weekFrom: 1, weekTo: 4, span: 4, board: 'main' });
+    expect(p).toMatchObject({ weekFrom: 1, weekTo: 4, span: 4, board: 'main', status: 'planned' });
+    // the board weighs alternatives: a second experience in the same week is kept (the screens say it shares the week)
     const clash = await place(c.s1, { cadetId: ids['אביב'], weekFrom: 3, weekTo: 3 });
-    expect(clash.status).toBe(409);
-    expect(clash.body.error).toContain('קה"ד צוותי');
+    expect(clash.status).toBe(200);
+    await c.s1.del(`/api/takpatz/placements/${clash.body.id}`);
     // beside the weeks, as long as it will be
     expect((await place(c.s1, { cadetId: ids['אביב'], label: 'מ"כ ניווטים', weekFrom: null, weekTo: null, span: 3 })).body).toMatchObject({ weekFrom: null, span: 3 });
     // another cadet's week is theirs
     expect((await place(c.s1, { cadetId: ids['גלעד'], weekFrom: 3, weekTo: 3 })).status).toBe(200);
     expect((await c.s1.patch(`/api/takpatz/placements/${p.id}`, { weekTo: 2 })).body).toMatchObject({ weekTo: 2, span: 2 });
     expect((await place(c.s1, { cadetId: ids['אביב'], weekFrom: 3, weekTo: 3 })).status).toBe(200);
-    expect((await c.s1.patch(`/api/takpatz/placements/${p.id}`, { weekTo: 5 })).status).toBe(409);
+    expect((await c.s1.patch(`/api/takpatz/placements/${p.id}`, { weekTo: 5 })).status).toBe(200);
     expect((await c.s1.del(`/api/takpatz/placements/${p.id}`)).status).toBe(200);
     // weeks out of the plan, or half of them, are refused
     expect((await place(c.s1, { cadetId: ids['דורית'], weekFrom: 0, weekTo: 9 })).status).toBe(400);
@@ -134,8 +135,9 @@ describe('the plans', () => {
     expect(v.placements.filter((x: { board: string }) => x.board === 'alt').map((x: { label: string }) => x.label)).toEqual(['סק"ן כוכבים']);
     // only the main plan's experiences are tracked
     expect(v.tracking.map((t: { label: string }) => t.label)).toEqual(['ממ"ש שטח']);
-    // copying one into the other plan meets what is there
-    expect((await c.s1.post(`/api/takpatz/placements/${main.id}/copy`, { to: 'alt' })).status).toBe(409);
+    // copying one into the other plan: kept beside what is there, in the same week
+    const copied = (await c.s1.post(`/api/takpatz/placements/${main.id}/copy`, { to: 'alt' })).body;
+    await c.s1.del(`/api/takpatz/placements/${copied.id}`);
     // the second plan as a copy of the main one
     expect((await c.s1.post(`/api/takpatz/teams/${team1}/copy-board`, { from: 'main', to: 'alt' })).body).toEqual({ copied: 1 });
     const after = (await c.s1.get(`/api/takpatz/teams/${team1}`)).body;
@@ -233,7 +235,7 @@ describe('the spreadsheet', () => {
     expect(cell(s1, files, 'H1')!.v).toBe('שבוע 0\nסף');
     expect(cell(s1, files, 'P1')!.v).toBe('שבוע 8-9\nמסכמים');
     expect(cell(s1, files, 'A2')).toEqual({ s: 5, v: null });
-    expect(cell(s1, files, 'B2')).toEqual({ s: 5, v: 'אמצעי' });
+    expect(cell(s1, files, 'B2')).toEqual({ s: 5, v: 'אמצע' });
     expect(cell(s1, files, 'C2')).toEqual({ s: 4, v: 'אביב שקד' });
     expect(cell(s1, files, 'D2')).toEqual({ s: 4, v: 'קבלת החלטות' });
     // four weeks of a broad company experience: one green cell from week 1 (I) to week 4 (L)
@@ -282,7 +284,7 @@ describe('the spreadsheet', () => {
     const s5 = files.get('xl/worksheets/sheet5.xml')!;
     expect(cell(s5, files, 'C1')!.v).toBe('מספור (1-3)');
     expect([cell(s5, files, 'A2')!.v, cell(s5, files, 'B2')!.v, cell(s5, files, 'C2')!.v]).toEqual(['גלעד רימון', 'עליון', 1]);
-    expect(s5).toContain('sqref="B2:B4"><formula1>&quot;עליון,אמצעי,תחתון&quot;</formula1>');
+    expect(s5).toContain('sqref="B2:B4"><formula1>&quot;עליון,אמצעי עליון,אמצע,אמצעי תחתון,תחתון,טרם נקבע&quot;</formula1>');
     expect(s5).toContain('<autoFilter ref="$A$1:$C$4">');
     // every text is the team's or the file's own headings - nothing else
     expect(strings(files).some((s) => /הדר תמר|ורד זית/.test(s))).toBe(false);
@@ -300,15 +302,20 @@ describe('the spreadsheet', () => {
     expect(files.get('xl/workbook.xml')).toContain("'מיפוי שלישים לאחר ODT'!$A$1:$C$17");
   });
 
-  it('two experiences in one week stop the export until one moves', async () => {
-    const a = (await place(c.s1, { cadetId: ids['אביב'], weekFrom: 1, weekTo: 2 })).body;
-    // as if kept before the check: straight into the table
-    db().run("INSERT INTO takpatz_placements(cadet_id, board, category, label, week_from, week_to, span, created_at, updated_at) VALUES (?, 'main', 'broad_team', 'קחו\"ם', 2, 3, 2, 'x', 'x')", ids['אביב']);
-    const res = await c.s1.get(`/api/takpatz/teams/${team1}/export`);
-    expect(res.status).toBe(409);
-    expect(res.body.error).toContain('אביב שקד');
-    await c.s1.patch(`/api/takpatz/placements/${a.id}`, { weekTo: 1 });
-    expect((await exportOf(c.s1, team1)).status).toBe(200);
+  it('two experiences in one week are written together in the week’s cells; options still weighed are not the plan', async () => {
+    await place(c.s1, { cadetId: ids['אביב'], weekFrom: 1, weekTo: 2 });
+    await place(c.s1, { cadetId: ids['אביב'], category: 'broad_team', label: 'קחו"ם', weekFrom: 2, weekTo: 3 });
+    await place(c.s1, { cadetId: ids['אביב'], category: 'broad_team', label: 'קה"ד', weekFrom: 5, weekTo: 5, status: 'option' });
+    const res = await exportOf(c.s1, team1);
+    expect(res.status).toBe(200);
+    const files = readZip(binary(res));
+    const s1 = files.get('xl/worksheets/sheet1.xml')!;
+    // the team's cadets in their order (the first is this one)
+    const row = 2;
+    expect(cell(s1, files, `I${row}`)?.v).toBe('ממ"ש שטח');
+    expect(cell(s1, files, `J${row}`)?.v).toBe('ממ"ש שטח / קחו"ם');
+    expect(cell(s1, files, `K${row}`)?.v).toBe('קחו"ם');
+    expect(cell(s1, files, `M${row}`)?.v ?? null).toBeNull();
   });
 });
 
@@ -472,5 +479,115 @@ describe('a takpatz kept in a spreadsheet in Google (תקפ"צ נושם)', () =>
     expect(r.status).toBe(400);
     expect((await c.s1.get(`/api/takpatz/teams/${team1}`)).body.source).toBeNull();
     expect((await c.s1.put(`/api/takpatz/teams/${team1}/source`, { link: 'https://example.com/x' })).status).toBe(400);
+  });
+});
+
+describe('the planning board', () => {
+  type Item = { id: number; half: number; kind: string; name: string; week: number | null };
+  const slot = async (name: string, half = 1) => ((await c.s1.get(`/api/takpatz/teams/${team1}`)).body.catalog as Item[]).find((x) => x.name === name && x.half === half)!;
+  const assign = (agent: Agent, body: Record<string, unknown>) => agent.post('/api/takpatz/slots/assign', body);
+  const viewOf = async (agent: Agent, team: number) => (await agent.get(`/api/takpatz/teams/${team}`)).body;
+
+  it('a command experience is in its week; a cadet placed in it is an option there, and in the weekly plan the same one', async () => {
+    const field = await slot('ממ"ש שטח');
+    expect(field.week).toBe(4);
+    expect((await slot('קה"ד')).week).toBeNull();
+    const r = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id })).body;
+    expect(r.placement).toMatchObject({ cadetId: ids['אביב'], catalogId: field.id, label: 'ממ"ש שטח', category: 'command_team', weekFrom: 4, weekTo: 4, status: 'option', board: 'main' });
+    expect(r.clashes).toEqual([]);
+    // the same cadet in another experience of the same week: kept, and said
+    const other = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: (await slot('מ"כ שטח')).id })).body;
+    expect(other.clashes).toEqual(['ממ"ש שטח (שבוע 4)']);
+    // a role of the broad company: a broad company experience
+    const role = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: (await slot('סמפ א')).id })).body;
+    expect(role.placement).toMatchObject({ category: 'broad_company', weekFrom: null });
+    // one record: the weekly plan shows it, and its change is the slot's
+    const v = await viewOf(c.s1, team1);
+    expect(v.placements.filter((p: { cadetId: number }) => p.cadetId === ids['אביב'])).toHaveLength(3);
+    await c.s1.patch(`/api/takpatz/placements/${r.placement.id}`, { weekFrom: 5, weekTo: 5 });
+    expect((await viewOf(c.s1, team1)).placements.find((p: { id: number }) => p.id === r.placement.id)).toMatchObject({ catalogId: field.id, weekFrom: 5 });
+  });
+
+  it('candidates in an order; moved before another, or to another slot - its name, kind and week then', async () => {
+    const field = await slot('ממ"ש שטח');
+    const a = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id })).body.placement;
+    const b = (await assign(c.s1, { cadetId: ids['גלעד'], catalogId: field.id })).body.placement;
+    const d = (await assign(c.s1, { cadetId: ids['דורית'], catalogId: field.id, beforeId: a.id })).body.placement;
+    const order = async () =>
+      ((await viewOf(c.s1, team1)).placements as { id: number; catalogId: number; slotSort: number }[])
+        .filter((p) => p.catalogId === field.id)
+        .sort((x, y) => x.slotSort - y.slotSort)
+        .map((p) => p.id);
+    expect(await order()).toEqual([d.id, a.id, b.id]);
+    await c.s1.put(`/api/takpatz/placements/${b.id}/slot`, { catalogId: field.id, beforeId: d.id });
+    expect(await order()).toEqual([b.id, d.id, a.id]);
+    const kahad = await slot('קה"ד');
+    const moved = (await c.s1.put(`/api/takpatz/placements/${a.id}/slot`, { catalogId: kahad.id })).body.placement;
+    expect(moved).toMatchObject({ catalogId: kahad.id, label: 'קה"ד', category: 'broad_team', weekFrom: null, weekTo: null });
+    expect(await order()).toEqual([b.id, d.id]);
+  });
+
+  it('one final placement in a slot: another replaces it once asked, and the one before is planned again', async () => {
+    const field = await slot('ממ"ש שטח');
+    const a = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id })).body.placement;
+    const b = (await assign(c.s1, { cadetId: ids['גלעד'], catalogId: field.id })).body.placement;
+    expect((await c.s1.put(`/api/takpatz/placements/${a.id}/status`, { status: 'final' })).body.demoted).toEqual([]);
+    const refused = await c.s1.put(`/api/takpatz/placements/${b.id}/status`, { status: 'final' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toContain('אביב שקד');
+    expect((await c.s1.put(`/api/takpatz/placements/${b.id}/status`, { status: 'final', replaceFinal: true })).body).toMatchObject({ placement: { status: 'final' }, demoted: [a.id] });
+    const v = await viewOf(c.s1, team1);
+    expect(v.placements.find((p: { id: number }) => p.id === a.id).status).toBe('planned');
+    // another team's final in the same slot is theirs
+    const theirs = (await assign(c.s2, { cadetId: ids['הדר'], catalogId: field.id, status: 'final' })).body.placement;
+    expect(theirs.status).toBe('final');
+  });
+
+  it('each team its own: another team’s cadets, placements and notes are neither seen nor touched', async () => {
+    const field = await slot('ממ"ש שטח');
+    const mine = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id })).body.placement;
+    expect((await assign(c.s2, { cadetId: ids['אביב'], catalogId: field.id })).status).toBe(403);
+    expect((await c.s2.put(`/api/takpatz/placements/${mine.id}/status`, { status: 'final' })).status).toBe(403);
+    expect((await c.s2.put(`/api/takpatz/placements/${mine.id}/slot`, { catalogId: field.id })).status).toBe(403);
+    expect((await c.s2.del(`/api/takpatz/placements/${mine.id}`)).status).toBe(403);
+    expect((await c.s2.get(`/api/takpatz/teams/${team1}`)).status).toBe(403);
+    const theirs = await viewOf(c.s2, team2);
+    expect(theirs.placements).toEqual([]);
+    expect(theirs.cadets.map((x: { id: number }) => x.id).sort()).toEqual([ids['הדר'], ids['ורד']].sort());
+    // the notes on an experience: the team's
+    expect((await c.s1.put(`/api/takpatz/teams/${team1}/slot-notes/${field.id}`, { note: 'לתאם מראש' })).body).toEqual({ [field.id]: 'לתאם מראש' });
+    expect((await c.s2.put(`/api/takpatz/teams/${team1}/slot-notes/${field.id}`, { note: 'x' })).status).toBe(403);
+    expect((await viewOf(c.s2, team2)).slotNotes).toEqual({});
+    expect((await viewOf(c.s1, team1)).slotNotes).toEqual({ [field.id]: 'לתאם מראש' });
+    expect((await c.s1.put(`/api/takpatz/teams/${team1}/slot-notes/${field.id}`, { note: '' })).body).toEqual({});
+  });
+
+  it('the thirds are the commander’s options: words, colors and order; one taken out is none again', async () => {
+    const v = await viewOf(c.s1, team1);
+    expect(v.thirdOptions.map((o: { label: string }) => o.label)).toEqual(['עליון', 'אמצעי עליון', 'אמצע', 'אמצעי תחתון', 'תחתון', 'טרם נקבע']);
+    await c.s1.patch(`/api/takpatz/cadets/${ids['אביב']}`, { third: 'upper_middle', firstThird: 'pending' });
+    expect((await c.s1.patch(`/api/takpatz/cadets/${ids['אביב']}`, { third: 'nope' })).status).toBe(400);
+    // "not yet" is no mapping
+    expect((await viewOf(c.s1, team1)).metrics.mapped).toBe(1);
+    await c.s1.patch(`/api/takpatz/cadets/${ids['אביב']}`, { third: 'pending' });
+    expect((await viewOf(c.s1, team1)).metrics.mapped).toBe(0);
+    await c.s1.patch(`/api/takpatz/cadets/${ids['אביב']}`, { third: 'upper_middle' });
+    const options = v.thirdOptions as { key: string; label: string; color: string; unset: boolean }[];
+    expect((await c.s1.put('/api/takpatz/options/third', { options })).status).toBe(403);
+    const next = [...options.filter((o) => o.key !== 'upper_middle'), { label: 'מצטיין', color: '#B6D7A8' }];
+    const saved = (await c.cmd.put('/api/takpatz/options/third', { options: next })).body as { key: string; label: string }[];
+    expect(saved.map((o) => o.label)).toEqual(['עליון', 'אמצע', 'אמצעי תחתון', 'תחתון', 'טרם נקבע', 'מצטיין']);
+    const after = (await viewOf(c.s1, team1)).cadets.find((x: { id: number }) => x.id === ids['אביב']);
+    expect(after).toMatchObject({ third: null, firstThird: 'pending' });
+    expect((await c.s1.patch(`/api/takpatz/cadets/${ids['אביב']}`, { third: saved[5].key })).status).toBe(200);
+    expect((await c.cmd.put('/api/takpatz/options/third', { options: [{ label: 'א', color: '#D9EAD3' }, { label: 'א', color: '#D9EAD3' }] })).status).toBe(400);
+  });
+
+  it('an experience’s week moved by the commander moves those placed in it', async () => {
+    const field = await slot('ממ"ש שטח');
+    const a = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id })).body.placement;
+    expect((await c.s1.patch(`/api/takpatz/catalog/${field.id}`, { week: 5 })).status).toBe(403);
+    await c.cmd.patch(`/api/takpatz/catalog/${field.id}`, { week: 5 });
+    expect((await viewOf(c.s1, team1)).placements.find((p: { id: number }) => p.id === a.id)).toMatchObject({ weekFrom: 5, weekTo: 5 });
   });
 });

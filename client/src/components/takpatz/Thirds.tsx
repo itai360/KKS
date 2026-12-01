@@ -4,10 +4,11 @@
 
 import { useMemo, useState } from 'react';
 import { formatAgo } from '@shared/dates';
-import { THIRD_LABELS, THIRDS, type TakpatzCadet, type TakpatzTeamView, type Third } from '@shared/takpatz';
+import type { TakpatzCadet, TakpatzTeamView } from '@shared/takpatz';
 import { ask } from '../Confirm';
 import { Empty, Seg } from '../ui';
 import { api, ApiError } from '../../lib/api';
+import { OptionPick } from './common';
 
 type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
 type Order = 'rank' | 'third' | 'name';
@@ -43,11 +44,12 @@ export function Thirds({ view, mutate }: { view: TakpatzTeamView; mutate: Mutate
   const [order, setOrder] = useState<Order>('rank');
   const n = view.cadets.length;
   const rows = useMemo(() => {
-    const thirdIndex = (t: Third | null) => (t ? THIRDS.indexOf(t) : 9);
+    const keys = view.thirdOptions.map((o) => o.key);
+    const thirdIndex = (t: string | null) => (t && keys.includes(t) ? keys.indexOf(t) : 99);
     const byName = (a: TakpatzCadet, b: TakpatzCadet) => a.name.localeCompare(b.name, 'he');
     const byRank = (a: TakpatzCadet, b: TakpatzCadet) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || byName(a, b);
     return [...view.cadets].sort(order === 'name' ? byName : order === 'third' ? (a, b) => thirdIndex(a.third) - thirdIndex(b.third) || byRank(a, b) : byRank);
-  }, [view.cadets, order]);
+  }, [view.cadets, view.thirdOptions, order]);
   const ranks = new Map<number, number>();
   for (const c of view.cadets) if (c.rank) ranks.set(c.rank, (ranks.get(c.rank) ?? 0) + 1);
   const latest = view.cadets.filter((c) => c.thirdUpdatedAt).sort((a, b) => b.thirdUpdatedAt!.localeCompare(a.thirdUpdatedAt!))[0];
@@ -66,7 +68,7 @@ export function Thirds({ view, mutate }: { view: TakpatzTeamView; mutate: Mutate
   };
 
   if (!n) return <Empty icon="users" title="אין צוערים בצוות" />;
-  const count = (t: Third) => view.cadets.filter((c) => c.third === t).length;
+  const count = (t: string) => view.cadets.filter((c) => c.third === t).length;
   return (
     <div className="tk-thirds">
       <div className="tk-toolbar-row">
@@ -80,9 +82,9 @@ export function Thirds({ view, mutate }: { view: TakpatzTeamView; mutate: Mutate
           ]}
         />
         <span className="tk-third-counts">
-          {THIRDS.map((t) => (
-            <span key={t} className={`tk-third t-${t}`}>
-              {THIRD_LABELS[t]} {count(t)}
+          {view.thirdOptions.map((o) => (
+            <span key={o.key} className="tk-opt" style={{ ['--opt' as string]: o.color }}>
+              {o.label} {count(o.key)}
             </span>
           ))}
           <span className="muted small">
@@ -110,13 +112,7 @@ export function Thirds({ view, mutate }: { view: TakpatzTeamView; mutate: Mutate
               <tr key={c.id}>
                 <td className="strong">{c.name}</td>
                 <td>
-                  <div className="tk-third-pick" role="radiogroup" aria-label={`השליש של ${c.name}`}>
-                    {THIRDS.map((t) => (
-                      <button key={t} type="button" role="radio" aria-checked={c.third === t} className={`tk-third-btn t-${t}${c.third === t ? ' on' : ''}`} onClick={() => void save(c, { third: c.third === t ? null : t })}>
-                        {THIRD_LABELS[t]}
-                      </button>
-                    ))}
-                  </div>
+                  <OptionPick options={view.thirdOptions} value={c.third} label={`השליש של ${c.name}`} onPick={(k) => void save(c, { third: k })} />
                 </td>
                 <td>
                   <RankInput c={c} onSave={(r) => saveRank(c, r)} />

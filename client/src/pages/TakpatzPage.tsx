@@ -14,7 +14,7 @@ import { BoardCards, BoardTable, type BoardMode } from '../components/takpatz/Bo
 import { CadetCard } from '../components/takpatz/CadetCard';
 import { CategoryDot, SaveState } from '../components/takpatz/common';
 import { PlacementEditor, type PlacementDraft } from '../components/takpatz/PlacementEditor';
-import { Planning } from '../components/takpatz/Planning';
+import { PlanBoard } from '../components/takpatz/PlanBoard';
 import { SourceBar, SourceDialog, useTakpatzBreathing } from '../components/takpatz/Source';
 import { Thirds } from '../components/takpatz/Thirds';
 import { Tracking, type TrackFilter } from '../components/takpatz/Tracking';
@@ -28,11 +28,11 @@ import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 
-type Tab = 'board' | 'tracking' | 'planning' | 'thirds' | 'history';
+type Tab = 'board' | 'tracking' | 'thirds' | 'history';
+// the team's planning by halves is under the takpatz itself now (components/takpatz/Halves.tsx)
 const TABS: { value: Tab; label: string }[] = [
-  { value: 'board', label: 'תקפ״צ' },
+  { value: 'board', label: 'תקפ״צ ותכנון' },
   { value: 'tracking', label: 'מעקב ומשובים' },
-  { value: 'planning', label: 'תכנון צוותי' },
   { value: 'thirds', label: 'שלישים' },
   { value: 'history', label: 'שינויים' },
 ];
@@ -163,7 +163,8 @@ export function TakpatzTeamPage() {
   const url = `/api/takpatz/teams/${id}`;
   const { data: view, error, loading, status, reload } = useApi<TakpatzTeamView>(url, ['takpatz', 'cadets']);
   const overview = useApi<TakpatzOverview>(isCommander ? '/api/takpatz' : null, ['takpatz']);
-  const tab = (params.get('tab') as Tab) || 'board';
+  // an old link to the planning by halves: the board, where it is now
+  const tab = ((params.get('tab') === 'planning' ? 'board' : params.get('tab')) as Tab) || 'board';
   const board = (params.get('board') as TakpatzBoard) || 'main';
   const mode = (params.get('view') as BoardMode) || 'all';
   const [filter, setFilter] = useState<TrackFilter>('all');
@@ -364,16 +365,17 @@ export function TakpatzTeamPage() {
           {board === 'alt' && <p className="muted small tk-note">תכנון נוסף לצד הראשי, עם אותם צוערים ויעדים. שינוי כאן לא משנה את התכנון הראשי, והמעקב נשאר על התכנון הראשי.</p>}
           {!view.cadets.length ? (
             <Empty icon="users" title="אין צוערים בצוות" text="צוערים שמשויכים לצוות בדף הצוערים מופיעים כאן מעצמם." />
+          ) : board === 'main' ? (
+            <PlanBoard view={view} mutate={mutate} reload={reload} mode={mode} onOpenCadet={setCadetOpen} onAdd={setDraft} onEdit={editPlacement} onSaveProfile={saveProfile} />
           ) : phone ? (
             <BoardCards view={view} board={board} onOpenCadet={setCadetOpen} onAdd={setDraft} onEdit={editPlacement} />
           ) : (
             <BoardTable view={view} board={board} mode={mode} onOpenCadet={setCadetOpen} onAdd={setDraft} onEdit={editPlacement} onSaveProfile={saveProfile} />
           )}
-          <Legend />
+          {board === 'alt' && <Legend />}
         </div>
       )}
       {tab === 'tracking' && <Tracking view={view} filter={filter} setFilter={setFilter} mutate={mutate} />}
-      {tab === 'planning' && <Planning view={view} onPlan={setDraft} mutate={mutate} />}
       {tab === 'thirds' && <Thirds view={view} mutate={mutate} />}
       {tab === 'history' && (
         <div className="card tk-history fade-in">
