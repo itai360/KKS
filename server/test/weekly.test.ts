@@ -149,6 +149,20 @@ describe('the weekly', () => {
     expect((await c.s1.get('/api/weekly/target')).body.weekId).toBeNull();
     expect((await c.s1.post('/api/weekly/items', { kind: 'topic', title: 'אין שבוע' })).status).toBe(400);
   });
+
+  it('its first part: the week’s main blocks and its goals, as the week’s plan has them', async () => {
+    await c.cmd.post('/api/events', { date: '2026-09-29', startTime: '08:00', endTime: '12:00', title: 'מבחן ניווט', location: 'שטח' });
+    await c.cmd.post('/api/events', { date: '2026-09-30', startTime: '08:00', endTime: '08:30', title: 'מסדר בוקר' });
+    // the week after is not this weekly's
+    await c.cmd.post('/api/events', { date: '2026-10-06', startTime: '08:00', endTime: '12:00', title: 'מבחן מסכם' });
+    const b = (await c.s1.get(`/api/weekly/${w1}/brief`)).body;
+    expect(b.key.map((e: { title: string }) => e.title)).toEqual(['מבחן ניווט']);
+    expect(b.goalsEdited).toBe(false);
+    expect(b.goals.length).toBeGreaterThan(0);
+    // the commander's wording in the week's plan
+    await c.cmd.patch(`/api/plans/${w1}`, { goals: ['לבסס ניווט יום עצמאי', 'לחזק את הצוותים'] });
+    expect((await c.s1.get(`/api/weekly/${w1}/brief`)).body).toMatchObject({ goals: ['לבסס ניווט יום עצמאי', 'לחזק את הצוותים'], goalsEdited: true });
+  });
 });
 
 describe('the summary as text', () => {
@@ -179,6 +193,6 @@ describe('the summary as text', () => {
       week: { id: 1, number: 3, name: 'שבוע שטח', startDate: '', endDate: '', leadId: null, leadName: null, heldAt: null },
       items: [item('topic', 'שמירות', { outcome: 'מפצלים' }), item('closure', 'שטח אש', { done: true, ownerName: 'מפק"צ 3' }), item('point', 'שינה', { details: 'שש שעות' })],
     });
-    expect(text).toBe(['*שבועי - שבוע שטח*', '', '*סגירות מקצועיות*', '✔ שטח אש (מפק"צ 3)', '', '*נושאים לשיח*', '• שמירות - מפצלים'].join('\n'));
+    expect(text).toBe(['*שבועי - שבוע שטח*', '', '*נקודות לשיח*', '• שמירות - מפצלים', '', '*סגירות מקצועיות לשבוע הבא*', '✔ שטח אש (מפק"צ 3)'].join('\n'));
   });
 });

@@ -16,10 +16,10 @@ export function WeeklyCard() {
   if (!data?.weekId) return null;
   const c = data.counts;
   const parts: [number, string][] = [
-    [c.topic, 'נושאים'],
+    [c.topic, 'נקודות לשיח'],
     [c.closure, 'סגירות'],
     [c.schedule, 'הערות ללו"ז'],
-    [c.point, 'דגשים שלך'],
+    [c.point, 'דגשי מ"פ'],
   ];
   return (
     <section className="card" aria-label="השבועי הקרוב">
@@ -49,10 +49,10 @@ export function WeeklyCard() {
         )}
         <div className="row wrap gap-8">
           <button className="btn btn-sm" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'point' })}>
-            <Icon name="flag" /> דגש לשבועי
+            <Icon name="flag" /> דגש מ"פ לשבועי
           </button>
-          <button className="btn btn-sm btn-ghost" onClick={() => addToWeekly({ weekId: data.weekId! })}>
-            <Icon name="plus" /> נושא
+          <button className="btn btn-sm btn-ghost" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'topic' })}>
+            <Icon name="plus" /> נקודה לשיח
           </button>
         </div>
       </div>

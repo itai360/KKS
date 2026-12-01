@@ -1,6 +1,8 @@
 import { CourseOrigin } from '../components/CourseOrigin';
-// The weekly (שבועי): the staff's meeting of a course week, in the order it runs - the week's schedule,
-// the professional closures, the topics the team commanders raise, and the commander's points at the end.
+// The weekly (שבועי): the staff's meeting of a course week - an hour, in the order it runs, each part with
+// its minutes: the week's schedule by its main blocks and goals (5), enforcing the procedures (5), the points
+// for discussion (30), the professional closures for the week after (10) and the company commander's points at
+// the end (10). From the moment the screen opens a clock counts the hour down (components/MeetingClock.tsx).
 // What comes up during the week is added here or from the bottom bar's "+"; holding it sends the summary
 // to the staff and moves what was left open to the next week's weekly (server/src/weekly.ts).
 
@@ -8,12 +10,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { addDays, diffDays, shortDate, weekdayName } from '@shared/dates';
 import type { ExternalEvent, Task } from '@shared/types';
-import { WEEKLY_DONE_LABELS, WEEKLY_KIND_LABELS, weeklySummaryText, type WeeklyHoldResult, type WeeklyItem, type WeeklyKind, type WeeklyTarget, type WeeklyView } from '@shared/weekly';
+import type { ProcedureOverview } from '@shared/procedures';
+import { WEEKLY_DONE_LABELS, WEEKLY_KIND_LABELS, weeklySummaryText, type WeeklyBrief, type WeeklyHoldResult, type WeeklyItem, type WeeklyKind, type WeeklyTarget, type WeeklyView } from '@shared/weekly';
 import { CheckMark } from '../components/CheckMark';
 import { ask } from '../components/Confirm';
 import { useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
+import { MeetingClockCard, PartTime, goToPart, useMeetingClock, type ClockPart, type MeetingClock } from '../components/MeetingClock';
+import { ProceduresPart, WeekBriefPart } from '../components/WeeklyParts';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useNewTask } from '../components/NewTask';
 import { usePhonePicker } from '../components/pickers';
@@ -24,7 +29,7 @@ import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Field, Loading, Modal, PageError, PageHead, Select } from '../components/ui';
 import { api } from '../lib/api';
 import { endMinutes } from '../lib/agenda';
-import { fmtAgo, fmtDateTime, fmtTime, todayKey } from '../lib/format';
+import { dateKeyOf, fmtAgo, fmtDateTime, fmtTime, todayKey } from '../lib/format';
 import { useFresh } from '../lib/fresh';
 import { haptic } from '../lib/haptics';
 import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
@@ -38,7 +43,7 @@ export function WeeklyHome() {
   if (data?.weekId) return <Navigate to={`/weekly/${data.weekId}`} replace />;
   return (
     <div className="page">
-      <PageHead title="שבועי" sub="הישיבה השבועית של הסגל: הלו״ז, סגירות מקצועיות, נושאים לשיח ודגשי המפקד." />
+      <PageHead title="שבועי" sub="הישיבה השבועית של הסגל, שעה: הלו״ז, אכיפת נהלים, נקודות לשיח, סגירות מקצועיות ודגשי מ״פ." />
       {data ? (
         <Empty
           icon="weekly"
@@ -58,17 +63,28 @@ export function WeeklyHome() {
   );
 }
 
-const SECTIONS: { kind: WeeklyKind; id: string; title: string; icon: string }[] = [
-  { kind: 'schedule', id: 'weekly-schedule', title: 'לו"ז השבוע', icon: 'calendar' },
-  { kind: 'closure', id: 'weekly-closures', title: 'סגירות מקצועיות', icon: 'check' },
-  { kind: 'topic', id: 'weekly-topics', title: 'נושאים לשיח', icon: 'hand' },
-  { kind: 'point', id: 'weekly-points', title: 'דגשי המפקד', icon: 'flag' },
+/** the parts of the hour, in the order of the meeting - each with its minutes */
+type PartKey = WeeklyKind | 'procedures';
+/** short: in the steps, the strip and the small clock */
+const SECTIONS: { key: PartKey; id: string; title: string; short: string; sub?: string; icon: string; minutes: number }[] = [
+  { key: 'schedule', id: 'weekly-schedule', title: 'לו"ז השבוע', short: 'לו"ז השבוע', sub: 'לפי הלבנות הגדולות ומטרות השבוע', icon: 'calendar', minutes: 5 },
+  { key: 'procedures', id: 'weekly-procedures', title: 'אכיפת נהלים', short: 'אכיפת נהלים', sub: 'הצוערים, ועל איזה נוהל עברו', icon: 'shield', minutes: 5 },
+  { key: 'topic', id: 'weekly-topics', title: 'נקודות לשיח', short: 'נקודות לשיח', icon: 'hand', minutes: 30 },
+  { key: 'closure', id: 'weekly-closures', title: 'סגירות מקצועיות לשבוע הבא', short: 'סגירות מקצועיות', icon: 'check', minutes: 10 },
+  { key: 'point', id: 'weekly-points', title: 'דגשי מ"פ', short: 'דגשי מ"פ', icon: 'flag', minutes: 10 },
 ];
+const PARTS: ClockPart[] = SECTIONS.map((s, i) => ({ id: s.id, n: i + 1, title: s.title, short: s.short, minutes: s.minutes }));
+const part = (key: PartKey) => SECTIONS.findIndex((s) => s.key === key);
 
 export function WeeklyPage() {
   const { weekId } = useParams();
+  const { viewing, can } = useSession();
   const { data, error, loading, status } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'tasks', 'events', 'weeks', 'settings', 'users']);
   const external = useApi<ExternalEvent[]>(data ? `/api/calendar/external?from=${data.week.startDate}&to=${data.week.endDate}` : null, ['events']);
+  const brief = useApi<WeeklyBrief>(weekId ? `/api/weekly/${weekId}/brief` : null, ['weekly', 'events', 'weeks', 'plans', 'settings']);
+  const procedures = useApi<ProcedureOverview>('/api/procedures', ['cadets']);
+  // the hour of the meeting, from the moment the screen opens - not once it is held, nor in a cycle looked back on
+  const clock = useMeetingClock(Number(weekId), PARTS, !!data && !data.heldAt && !viewing);
   const navigate = useNavigate();
   const toast = useToast();
   const [editing, setEditing] = useState<WeeklyItem | null>(null);
@@ -117,6 +133,36 @@ export function WeeklyPage() {
   const today = todayKey();
   const of = (k: WeeklyKind) => data.items.filter((i) => i.kind === k);
   const editingItem = editing ? data.items.find((i) => i.id === editing.id) : undefined;
+
+  // enforcing the procedures: what was reported since the weekly before (held), else in the last week - up to this one
+  const until = held ? dateKeyOf(data.heldAt!) : today;
+  const before = weeks.slice(0, Math.max(0, at)).filter((x) => x.heldAt).pop();
+  const beforeDay = before?.heldAt ? dateKeyOf(before.heldAt) : null;
+  const window_ = beforeDay && beforeDay <= until ? { since: beforeDay, until, afterWeekly: true } : { since: addDays(until, -6), until, afterWeekly: false };
+  const nextWeek = at >= 0 ? weeks[at + 1] : undefined;
+  const reported = procedures.data?.entries.filter((e) => e.occurredOn >= window_.since && e.occurredOn <= window_.until) ?? null;
+
+  /** a step of the meeting's order: its minutes, what it holds, how much of it is settled */
+  const stepOf = (key: PartKey) => {
+    const i = part(key);
+    const x = SECTIONS[i];
+    const base = { n: i + 1, id: x.id, title: x.short, minutes: x.minutes, progress: null as number | null };
+    if (key === 'schedule') {
+      const b = brief.data;
+      return { ...base, text: b ? `${b.key.length === 1 ? 'לבנה אחת' : `${b.key.length} לבנות`} · ${b.goals.length === 1 ? 'מטרה אחת' : `${b.goals.length} מטרות`}` : 'לבנות ומטרות' };
+    }
+    if (key === 'procedures') {
+      if (!reported) return { ...base, text: 'מי עבר על איזה נוהל' };
+      const n = new Set(reported.map((e) => e.cadetId)).size;
+      return { ...base, text: n ? `${n === 1 ? 'צוער אחד' : `${n} צוערים`} · ${reported.length === 1 ? 'דיווח אחד' : `${reported.length} דיווחים`}` : 'אין דיווחים' };
+    }
+    if (key === 'point' && data.pointsHidden) return { ...base, text: 'בסוף השבועי' };
+    const items = of(key);
+    const open = items.filter((y) => !y.done).length;
+    if (!items.length) return { ...base, text: 'אין עדיין' };
+    if (key === 'point') return { ...base, text: items.length === 1 ? 'דגש אחד' : `${items.length} דגשים` };
+    return { ...base, progress: (items.length - open) / items.length, text: `${items.length} · ${open ? `${open} פתוחים` : `כולם ${key === 'closure' ? 'נסגרו' : 'נדונו'}`}` };
+  };
 
   const copy = async () => {
     try {
@@ -225,71 +271,57 @@ export function WeeklyPage() {
         </div>
       )}
 
-      <nav className="weekly-agenda" aria-label="סדר השבועי">
-        {SECTIONS.map((s, i) => {
-          const items = of(s.kind);
-          const open = items.filter((x) => !x.done).length;
-          const n = s.kind === 'point' && data.pointsHidden ? null : s.kind === 'schedule' ? data.events.filter((e) => !e.cancelled).length + (external.data?.length ?? 0) : items.length;
-          const settles = s.kind === 'closure' || s.kind === 'topic';
-          return (
-            <AgendaStep
-              key={s.kind}
-              n={i + 1}
-              id={s.id}
-              title={s.title}
-              progress={settles && items.length ? (items.length - open) / items.length : null}
-              text={
-                n === null
-                  ? 'בסוף השבועי'
-                  : s.kind === 'schedule'
-                    ? `${n} אירועים${items.length ? (open ? ` · ${open === 1 ? 'הערה אחת' : `${open} הערות`}` : ' · ההערות טופלו') : ''}`
-                    : n === 0
-                      ? 'אין עדיין'
-                      : s.kind === 'point'
-                        ? `${n} דגשים`
-                        : `${n} · ${open ? `${open} פתוחים` : `כולם ${s.kind === 'closure' ? 'נסגרו' : 'נדונו'}`}`
-              }
-            />
-          );
-        })}
-      </nav>
+      {clock ? (
+        <MeetingClockCard c={clock} steps={(p, st) => <AgendaStep key={p.id} {...stepOf(SECTIONS[p.n - 1].key)} now={st.now} past={st.past} />} />
+      ) : (
+        <nav className="weekly-agenda" aria-label="סדר השבועי">
+          {SECTIONS.map((x) => (
+            <AgendaStep key={x.id} {...stepOf(x.key)} />
+          ))}
+        </nav>
+      )}
       <SectionRail
         label="השלב בשבועי"
         wide
-        items={SECTIONS.map((s, i) => {
-          const items = of(s.kind);
-          const open = items.filter((x) => !x.done).length;
-          const settles = s.kind === 'closure' || s.kind === 'topic';
-          return { id: s.id, n: i + 1, label: s.title, state: settles && items.length && !open ? 'ok' : null, count: settles && open ? `${open} פתוחים` : undefined };
+        items={SECTIONS.map((x, i) => {
+          const items = x.key === 'procedures' ? [] : of(x.key);
+          const open = items.filter((y) => !y.done).length;
+          const settles = x.key === 'closure' || x.key === 'topic';
+          return { id: x.id, n: i + 1, label: x.short, state: settles && items.length && !open ? 'ok' : null, count: settles && open ? `${open} פתוחים` : undefined };
         })}
       />
 
       <div className="col gap-16">
-        <Section n={1} {...SECTIONS[0]} hint="עוברים על הלו״ז יום אחרי יום. הערה על אירוע - בכפתור שליד האירוע.">
+        <Section n={1} {...SECTIONS[0]} clock={clock} hint="קודם התמונה הגדולה - הלבנות הגדולות של השבוע ומטרותיו; אחר כך הלו״ז יום אחרי יום. הערה על אירוע - בכפתור שליד האירוע.">
+          <WeekBriefPart brief={brief.data ?? null} error={brief.error} weekId={w.id} canPlans={can('plans')} />
           <ScheduleDays view={data} external={external.data ?? []} canAdd={canAdd} onEdit={setEditing} />
         </Section>
 
-        <Section n={2} {...SECTIONS[1]} hint="תיאומים מקצועיים שצריך לסגור, ומי סוגר כל אחד." progress={settled(of('closure'))}>
-          <Items items={of('closure')} onEdit={setEditing} empty="אין עדיין סגירות מקצועיות לשבוע הזה." settles="closure" />
+        <Section n={2} {...SECTIONS[1]} clock={clock} hint="מי מהצוערים לא עמד בנהלים, ועל איזה נוהל עבר - לאכיפה ולמעקב. דיווח חדש - מה-+ בסרגל התחתון.">
+          <ProceduresPart data={procedures.data ?? null} error={procedures.error} since={window_.since} until={window_.until} afterWeekly={window_.afterWeekly} />
+        </Section>
+
+        <Section n={3} {...SECTIONS[2]} clock={clock} hint="מה שעלה במהלך השבוע והמפק״צים רוצים להעלות לשיח. בשבועי מסמנים ״נדון״ וכותבים מה הוחלט." progress={settled(of('topic'))}>
+          <Items items={of('topic')} onEdit={setEditing} empty="אין עדיין נקודות לשיח. כל אחד בסגל יכול להוסיף - כאן, או מה-+ בסרגל התחתון בטלפון." settles="topic" />
+          {canAdd && <QuickAdd weekId={w.id} kind="topic" placeholder="נקודה לשיח - למשל: עומס השמירות על הצוערים" />}
+        </Section>
+
+        <Section n={4} {...SECTIONS[3]} clock={clock} hint={`תיאומים מקצועיים שצריך לסגור לקראת השבוע הבא${nextWeek ? ` (${nextWeek.name})` : ''}, ומי סוגר כל אחד.`} progress={settled(of('closure'))}>
+          <Items items={of('closure')} onEdit={setEditing} empty="אין עדיין סגירות מקצועיות לשבוע הבא." settles="closure" />
           {canAdd && <QuickAdd weekId={w.id} kind="closure" placeholder="סגירה מקצועית חדשה - למשל: אישור שטח אש" />}
           {data.openTasks.length > 0 && <WeekTasks tasks={data.openTasks} weekId={w.id} />}
         </Section>
 
-        <Section n={3} {...SECTIONS[2]} hint="מה שעלה במהלך השבוע והמפק״צים רוצים להעלות לשיח. בשבועי מסמנים ״נדון״ וכותבים מה הוחלט." progress={settled(of('topic'))}>
-          <Items items={of('topic')} onEdit={setEditing} empty="אין עדיין נושאים. כל אחד בסגל יכול להוסיף - כאן, או מה-+ בסרגל התחתון בטלפון." settles="topic" />
-          {canAdd && <QuickAdd weekId={w.id} kind="topic" placeholder="נושא לשיח - למשל: עומס השמירות על הצוערים" />}
-        </Section>
-
-        <Section n={4} {...SECTIONS[3]} hint={data.canHold ? 'הדגשים שלך לסוף השבועי - גם מה שעלה לך במהלך השבוע. רק אתה רואה אותם, גם אחרי הסיכום.' : undefined}>
+        <Section n={5} {...SECTIONS[4]} clock={clock} hint={data.canHold ? 'הדגשים שלך לסוף השבועי - גם מה שהוספת במהלך השבוע מה-+. רק אתה רואה אותם, גם אחרי הסיכום.' : undefined}>
           {data.pointsHidden ? (
             <div className="weekly-locked small">
               <Icon name="lock" size={16} />
-              <span>מפקד הקורס יציג את הדגשים שלו בסוף השבועי.</span>
+              <span>המ״פ יציג את הדגשים שלו בסוף השבועי.</span>
             </div>
           ) : (
             <>
               <Items items={of('point')} onEdit={setEditing} empty={data.canHold ? 'אין עדיין דגשים. כתוב כאן מה חשוב לך שיעלה בסוף השבועי.' : 'לא נכתבו דגשים בשבועי הזה.'} numbered />
-              {data.canHold && canAdd && <QuickAdd weekId={w.id} kind="point" placeholder="דגש לסוף השבועי" />}
+              {data.canHold && canAdd && <QuickAdd weekId={w.id} kind="point" placeholder="דגש מ״פ לסוף השבועי" />}
             </>
           )}
         </Section>
@@ -303,10 +335,11 @@ export function WeeklyPage() {
 }
 
 /**
- * A step of the meeting's order, a jump to its part. Where its items are settled (closures, topics) a thin
- * bar fills as they are; once all are, its number turns to a check - with a pop when that happens here.
+ * A step of the meeting's order, a jump to its part, with its minutes. Where its items are settled (closures,
+ * points for discussion) a thin bar fills as they are; once all are, its number turns to a check - with a pop
+ * when that happens here. While the clock runs, the part on now is lit, and those it has passed are quieter.
  */
-function AgendaStep({ n, id, title, text, progress }: { n: number; id: string; title: string; text: string; progress: number | null }) {
+function AgendaStep({ n, id, title, text, progress, minutes, now, past }: { n: number; id: string; title: string; text: string; progress: number | null; minutes: number; now?: boolean; past?: boolean }) {
   const all = progress === 1;
   const was = useRef(all);
   const [justAll, setJustAll] = useState(false);
@@ -320,10 +353,11 @@ function AgendaStep({ n, id, title, text, progress }: { n: number; id: string; t
   return (
     <a
       href={`#${id}`}
-      className={`weekly-step${all ? ' is-all' : ''}${justAll ? ' just-cleared' : ''}`}
+      className={`weekly-step${all ? ' is-all' : ''}${justAll ? ' just-cleared' : ''}${now ? ' is-now' : ''}${past && !now ? ' is-past' : ''}`}
+      aria-current={now ? 'step' : undefined}
       onClick={(e) => {
         e.preventDefault();
-        document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        goToPart(id);
       }}
     >
       <span className="weekly-step-n" aria-hidden="true">
@@ -331,7 +365,12 @@ function AgendaStep({ n, id, title, text, progress }: { n: number; id: string; t
       </span>
       <span className="grow">
         <span className="weekly-step-title">{title}</span>
-        <span className="tiny muted">{text}</span>
+        <span className="weekly-step-meta">
+          <span className="weekly-step-min mono" aria-label={`${minutes} דקות`}>
+            {minutes}׳
+          </span>
+          <span className="tiny muted weekly-step-text">{text}</span>
+        </span>
         {progress !== null && (
           <span className="mini-bar weekly-step-bar" aria-hidden="true">
             <i style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -372,7 +411,29 @@ function WeekTasks({ tasks, weekId }: { tasks: Task[]; weekId: number }) {
 /** of a part's items, how many are settled (closed, discussed) - none to show while it has none */
 const settled = (items: WeeklyItem[]) => (items.length ? { done: items.filter((i) => i.done).length, total: items.length } : undefined);
 
-function Section({ n, id, title, icon, hint, progress, children }: { n: number; id: string; title: string; icon: string; hint?: string; progress?: { done: number; total: number }; children: ReactNode }) {
+function Section({
+  n,
+  id,
+  title,
+  sub,
+  icon,
+  minutes,
+  clock,
+  hint,
+  progress,
+  children,
+}: {
+  n: number;
+  id: string;
+  title: string;
+  sub?: string;
+  icon: string;
+  minutes: number;
+  clock: MeetingClock | null;
+  hint?: string;
+  progress?: { done: number; total: number };
+  children: ReactNode;
+}) {
   const all = !!progress && progress.done === progress.total;
   return (
     <section className="card weekly-section" id={id} aria-labelledby={`${id}-h`}>
@@ -381,8 +442,9 @@ function Section({ n, id, title, icon, hint, progress, children }: { n: number; 
           {n}
         </span>
         <Icon name={icon} />
-        <h2 className="grow" id={`${id}-h`}>
+        <h2 className="grow weekly-section-title" id={`${id}-h`}>
           {title}
+          {sub && <span className="weekly-section-sub">{sub}</span>}
         </h2>
         {progress && (
           <span className={`weekly-progress${all ? ' is-all' : ''}`} title={`${progress.done} מתוך ${progress.total}`}>
@@ -392,6 +454,14 @@ function Section({ n, id, title, icon, hint, progress, children }: { n: number; 
             <span className="mini-bar" aria-hidden="true">
               <i style={{ width: `${(progress.done / progress.total) * 100}%` }} />
             </span>
+          </span>
+        )}
+        {clock ? (
+          <PartTime c={clock} index={n - 1} />
+        ) : (
+          <span className="mclock-chip">
+            <Icon name="clock" size={13} />
+            {minutes} דק׳
           </span>
         )}
       </div>

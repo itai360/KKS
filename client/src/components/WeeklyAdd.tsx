@@ -45,7 +45,7 @@ const KIND_HINTS: Record<WeeklyKind, string> = {
   topic: 'משהו שעלה במהלך השבוע ורוצים להעלות לשיח בשבועי.',
   closure: 'תיאום מקצועי שצריך לסגור (שטח, הסעות, מדריכים...) - ומי סוגר אותו.',
   schedule: 'הערה על הלו"ז של השבוע - שינוי, הקדמה, משהו שחסר.',
-  point: 'דגש שתאמר בסוף השבועי. רק אתה רואה אותו - גם אחרי הסיכום.',
+  point: 'דגש מ"פ - נאמר בסוף השבועי. רק אתה רואה אותו - גם אחרי הסיכום.',
 };
 
 const EXAMPLES: Record<WeeklyKind, string> = {
@@ -56,14 +56,14 @@ const EXAMPLES: Record<WeeklyKind, string> = {
 };
 
 /** the rows after the first */
-const NEXT: Record<WeeklyKind, string> = { topic: 'נושא נוסף', closure: 'סגירה נוספת', schedule: 'הערה נוספת', point: 'דגש נוסף' };
+const NEXT: Record<WeeklyKind, string> = { topic: 'נקודה נוספת', closure: 'סגירה נוספת', schedule: 'הערה נוספת', point: 'דגש נוסף' };
 
 /** the button under each kind's list */
-const MORE: Record<WeeklyKind, string> = { topic: 'עוד נושא', closure: 'עוד סגירה', schedule: 'עוד הערה', point: 'עוד דגש' };
+const MORE: Record<WeeklyKind, string> = { topic: 'עוד נקודה', closure: 'עוד סגירה', schedule: 'עוד הערה', point: 'עוד דגש' };
 
 /** "נושא אחד לשיח", "3 סגירות מקצועיות" */
-const ONE: Record<WeeklyKind, string> = { topic: 'נושא אחד לשיח', closure: 'סגירה מקצועית אחת', schedule: 'הערה אחת ללו"ז', point: 'דגש אחד' };
-const MANY: Record<WeeklyKind, string> = { topic: 'נושאים לשיח', closure: 'סגירות מקצועיות', schedule: 'הערות ללו"ז', point: 'דגשים' };
+const ONE: Record<WeeklyKind, string> = { topic: 'נקודה אחת לשיח', closure: 'סגירה מקצועית אחת', schedule: 'הערה אחת ללו"ז', point: 'דגש מ"פ אחד' };
+const MANY: Record<WeeklyKind, string> = { topic: 'נקודות לשיח', closure: 'סגירות מקצועיות', schedule: 'הערות ללו"ז', point: 'דגשי מ"פ' };
 export const kindCount = (kind: WeeklyKind, n: number): string => (n === 1 ? ONE[kind] : `${n} ${MANY[kind]}`);
 
 /** rows of one kind in one go (the server takes up to 60 in all) */
@@ -89,8 +89,9 @@ function WeeklyAddModal({ initial, onClose }: { initial: WeeklyAddInitial; onClo
   const toast = useToast();
   const [target, setTarget] = useState<WeeklyTarget | null>(null);
   const [weekId, setWeekId] = useState<number | null>(initial.weekId ?? null);
-  const [picked, setKind] = useState<WeeklyKind>(initial.eventRef ? 'schedule' : (initial.kind ?? 'topic'));
-  const kinds: WeeklyKind[] = initial.eventRef ? ['schedule'] : isCommander ? ['topic', 'closure', 'schedule', 'point'] : ['topic', 'closure', 'schedule'];
+  // the company commander's own: a point for the end of the weekly (דגשי מ"פ), unless asked otherwise
+  const [picked, setKind] = useState<WeeklyKind>(initial.eventRef ? 'schedule' : (initial.kind ?? (isCommander ? 'point' : 'topic')));
+  const kinds: WeeklyKind[] = initial.eventRef ? ['schedule'] : isCommander ? ['point', 'topic', 'closure', 'schedule'] : ['topic', 'closure', 'schedule'];
   const kind = kinds.includes(picked) ? picked : kinds[0];
   const [entries, setEntries] = useState<Record<WeeklyKind, Entry[]>>(() => ({
     topic: [blank()],

@@ -22,6 +22,7 @@ import { getCourseWeek, listCourseWeeks } from './weeks';
 import { getTrack, listTracks, trackDetail, trackWithPrevious } from './tracks';
 import { searchKey, shorthand, titleSays } from '../../shared/search';
 import { isCommander } from './taskRepo';
+import type { WeeklyBrief } from '../../shared/weekly';
 
 const SECTIONS: PlanSectionKey[] = ['goals', 'achievements', 'emphases', 'requests'];
 /** from this weight an activity is a key one */
@@ -282,7 +283,7 @@ interface Facts {
   visit: PlanEvent | null;
 }
 
-function draftGoals(f: Facts): string[] {
+function draftGoals(f: Pick<Facts, 'week' | 'all'>): string[] {
   const out = goalsFromText(f.week.goals)
     .map((g) => g.goal)
     .slice(0, 3);
@@ -562,6 +563,23 @@ function composePlan(week: Week, weeks: Week[], events: PlanEvent[]): PlanDocume
     changes: approved ? changesSince(approved, key) : [],
     updatedAt: row?.updated_at ?? null,
     updatedByName: row?.updated_by_name ?? null,
+  };
+}
+
+/**
+ * The weekly's first part (שבועי): the week's main blocks and its goals - as the week's plan has them: the
+ * commander's wording of the goals, or the draft from the week's own goals and activities. Only the week's own
+ * days are read (not the three after it, as the plan does).
+ */
+export async function weekBrief(weekId: number): Promise<WeeklyBrief> {
+  const week = getCourseWeek(weekId);
+  const all = (await eventsBetween(week.startDate, week.endDate)).filter((e) => inWeek(e, week));
+  const mine = parseList(docRow(week.id)?.goals ?? null);
+  return {
+    topic: week.topic,
+    goals: mine ?? draftGoals({ week, all }),
+    goalsEdited: mine !== null,
+    key: all.filter(isKey).sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
   };
 }
 

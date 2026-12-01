@@ -82,7 +82,7 @@ export function useFindItems(q: string, pages: FindPage[], { capped = false }: {
             { id: 'a:order', group: 'פעולות', label: `פקודת שבוע - ${cur.name}`, icon: 'file', run: go(`/weeks/${cur.id}/order`) },
           ]
         : []),
-      { id: 'a:weeklyadd', group: 'פעולות', label: 'הוספה לשבועי - נושא, סגירה מקצועית או הערה ללו"ז', icon: 'weekly', run: () => addToWeekly() },
+      { id: 'a:weeklyadd', group: 'פעולות', label: 'הוספה לשבועי - נקודה לשיח, סגירה מקצועית, הערה ללו"ז או דגש מ"פ', icon: 'weekly', run: () => addToWeekly() },
       { id: 'a:weeknote', group: 'פעולות', label: 'לתחקיר השבוע - לשימור, לשיפור או לקח', icon: 'lightbulb', run: () => addToWeekDebrief() },
       { id: 'a:procedure', group: 'פעולות', label: 'אי עמידה בנהלים - הפקרת נשק, נשק מאחורה, טלפון, דיגום', icon: 'shield', run: () => addProcedure() },
       { id: 'a:entry', group: 'פעולות', label: 'אישור כניסה - מבקר שמגיע לבסיס', icon: 'stamp', run: () => addEntry() },

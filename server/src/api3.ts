@@ -135,7 +135,7 @@ import { analyzeSmart, applySmart, checkSmart, smartStatus } from './smartEntry'
 import { SUGGEST_MAX_CHARS } from '../../shared/traitSuggest';
 import { TALK_TYPES } from '../../shared/constants';
 import { isDateKey, localDateKey } from '../../shared/dates';
-import { addKeyEvents, approvePlan, approveThreeWeek, approveTrackPlan, planDocument, plansOverview, removeKeyEvent, savePlan, saveThreeWeek, saveTrackPlan, threeWeekCandidates, threeWeekPlan, trackPlanDocument, markTrackLesson, markWeekLesson } from './plans';
+import { addKeyEvents, approvePlan, approveThreeWeek, approveTrackPlan, planDocument, plansOverview, removeKeyEvent, savePlan, saveThreeWeek, saveTrackPlan, threeWeekCandidates, threeWeekPlan, trackPlanDocument, markTrackLesson, markWeekLesson, weekBrief } from './plans';
 
 const id = (v: unknown): number => {
   const n = Number(v);
@@ -333,6 +333,8 @@ export function v3Router(): Router {
   // each course week's staff meeting: anyone adds to it during the week, the commander holds it
   r.get('/weekly/target', (req, res) => res.json(weeklyTarget(me(req))));
   r.get('/weekly/:weekId', (req, res) => res.json(weeklyView(me(req), id(req.params.weekId))));
+  // its first part: the week's main blocks and goals, as the week's plan has them
+  r.get('/weekly/:weekId/brief', async (req, res) => res.json(await weekBrief(id(req.params.weekId))));
   r.post('/weekly/items', (req, res) => res.json(addWeeklyItem(me(req), req.body)));
   r.post('/weekly/items/batch', (req, res) => res.json(addWeeklyItems(me(req), req.body)));
   r.patch('/weekly/items/:id', (req, res) => {

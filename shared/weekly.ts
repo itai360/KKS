@@ -1,8 +1,9 @@
-// The weekly (שבועי): the staff's meeting of a course week - over the week's schedule, the
-// professional closures, the topics the team commanders raise, and at the end the commander's points.
+// The weekly (שבועי): the staff's meeting of a course week, an hour in five parts - the week's schedule by
+// its main blocks and goals, enforcing the procedures (who did not keep which), the points for discussion,
+// the professional closures for the week after, and at the end the company commander's points.
 // One per course week (server/src/weekly.ts).
 
-import type { ScheduleEvent, Task } from './types';
+import type { PlanEvent, ScheduleEvent, Task } from './types';
 
 export const WEEKLY_KINDS = ['schedule', 'closure', 'topic', 'point'] as const;
 export type WeeklyKind = (typeof WEEKLY_KINDS)[number];
@@ -11,8 +12,8 @@ export type WeeklyKind = (typeof WEEKLY_KINDS)[number];
 export const WEEKLY_KIND_LABELS: Record<WeeklyKind, string> = {
   schedule: 'הערה ללו"ז',
   closure: 'סגירה מקצועית',
-  topic: 'נושא לשיח',
-  point: 'דגש שלי',
+  topic: 'נקודה לשיח',
+  point: 'דגש מ"פ',
 };
 
 /** what "done" means for each kind */
@@ -82,6 +83,16 @@ export interface WeeklyView {
   next: { id: number; name: string } | null;
 }
 
+/** the weekly's first part: the week's main blocks and its goals, as the week's plan has them (server/src/plans.ts) */
+export interface WeeklyBrief {
+  topic: string;
+  goals: string[];
+  /** the goals are the commander's wording in the week's plan - not the draft */
+  goalsEdited: boolean;
+  /** the week's main blocks, by date */
+  key: PlanEvent[];
+}
+
 /** where a new topic goes: the weekly of the current week until it is held, then the next one */
 export interface WeeklyTarget {
   weekId: number | null;
@@ -105,7 +116,7 @@ export function weeklySummaryText(v: Pick<WeeklyView, 'week' | 'items'>): string
   };
   const outcome = (i: WeeklyItem) => (i.outcome.trim() ? ` - ${i.outcome.trim()}` : '');
   section('לו"ז', 'schedule', (i) => `• ${i.title}${outcome(i)}`);
-  section('סגירות מקצועיות', 'closure', (i) => `${i.done ? '✔' : '•'} ${i.title}${i.ownerName ? ` (${i.ownerName})` : ''}${outcome(i)}`);
-  section('נושאים לשיח', 'topic', (i) => `• ${i.title}${outcome(i)}`);
+  section('נקודות לשיח', 'topic', (i) => `• ${i.title}${outcome(i)}`);
+  section('סגירות מקצועיות לשבוע הבא', 'closure', (i) => `${i.done ? '✔' : '•'} ${i.title}${i.ownerName ? ` (${i.ownerName})` : ''}${outcome(i)}`);
   return lines.join('\n');
 }
