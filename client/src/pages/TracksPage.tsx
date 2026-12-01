@@ -9,6 +9,7 @@ import { DEBRIEF_KIND_LABELS, type DebriefKind } from '@shared/debriefForms';
 import type { PreviousTrackDebriefs, Task, Track, TrackDetail, TrackLeadHistory, TrackLesson } from '@shared/types';
 import { BulkToggle } from '../components/Bulk';
 import { Remarks } from '../components/Remarks';
+import { PlansReviewedBadge, PlansReviewedRow } from '../components/PlansReviewed';
 import { TrackActivityFiles } from '../components/ActivityFiles';
 import { PreviousDebriefLinks, TrackPreviousDebriefs, usePreviousTrackDebriefs, useScrollToPrevious } from '../components/PreviousDebriefs';
 import { ask } from '../components/Confirm';
@@ -105,8 +106,11 @@ function TrackCard({ t, previous }: { t: Track; previous: PreviousTrackDebriefs 
   return (
             <div className={`card week-card track-card holdable${t.totalTasks === 0 ? ' is-empty' : ''}${menu.lifted ? ' is-lifted' : ''}`} {...openable(unlessHeld(menu, () => navigate(`/tracks/${t.id}`)))} {...menu.bind}>
               <div>
-                <div className="strong" style={{ fontSize: 19 }}>
-                  {t.name}
+                <div className="row gap-6 wrap">
+                  <span className="strong" style={{ fontSize: 19 }}>
+                    {t.name}
+                  </span>
+                  <PlansReviewedBadge value={t.plansReviewed} />
                 </div>
                 <div className="small mt-8">
                   {t.leadName ? `אחראי: ${t.leadName}` : <span className="text-orange">ללא אחראי</span>}
@@ -446,6 +450,8 @@ export function TrackPage() {
             </>
           }
         />
+
+        <PlansReviewedRow of="tracks" id={t.id} leadId={t.leadId} value={t.plansReviewed} />
 
         {!!data.previous?.debriefs.length && (
           <div className="prev-debrief-row" id="prev-debriefs">

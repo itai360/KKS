@@ -22,6 +22,7 @@ import { getCourseWeek, listCourseWeeks } from './weeks';
 import { getTrack, listTracks, trackDetail, trackWithPrevious } from './tracks';
 import { searchKey, shorthand, titleSays } from '../../shared/search';
 import { isCommander } from './taskRepo';
+import { markPlansReviewed } from './plansReviewed';
 import type { WeeklyBrief } from '../../shared/weekly';
 
 const SECTIONS: PlanSectionKey[] = ['goals', 'achievements', 'emphases', 'requests'];
@@ -778,8 +779,10 @@ export async function approvePlan(actor: UserRow, weekId: number, raw: unknown):
       actor.id,
       weekId,
     );
+    // the plans were gone over with the company commander
+    markPlansReviewed('week', weekId, actor.id);
   });
-  changed('plans');
+  changed('plans', 'weeks');
 }
 
 // ---------------- a training track's plan (אישור תוכנית לציר) ----------------
@@ -1025,8 +1028,10 @@ export async function approveTrackPlan(actor: UserRow, trackId: number, raw: unk
       actor.id,
       trackId,
     );
+    // the plans were gone over with the company commander
+    markPlansReviewed('track', trackId, actor.id);
   });
-  changed('plans');
+  changed('plans', 'weeks');
 }
 
 // ---------------- the three-week plan (אישור תוכניות תלת שבועי) ----------------

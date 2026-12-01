@@ -72,12 +72,37 @@ describe('activity files', () => {
     expect((await c.cmd.patch(`/api/activity-files/${file.id}`, { status: 'sent' })).body).toMatchObject({ status: 'sent', statusByName: 'מפקד הקורס' });
     expect((await c.cmd.patch(`/api/activity-files/${file.id}`, { status: 'approved' })).status).toBe(200);
     expect(notificationsOf(c.ids.s2).at(-1)).toMatchObject({ title: 'תיק פעילות של שבוע שטח אושר' });
-    // someone not on it may not move it
+    // someone not on it moves its status as anyone on the staff - not back from past the company commander's
+    // approval, and not its name, path or note
     expect((await c.s3.patch(`/api/activity-files/${file.id}`, { status: 'building' })).status).toBe(403);
+    expect((await c.s3.patch(`/api/activity-files/${file.id}`, { note: 'x' })).status).toBe(403);
     expect((await c.s3.del(`/api/activity-files/${file.id}`)).status).toBe(403);
     expect((await c.s2.del(`/api/activity-files/${file.id}`)).status).toBe(200);
     expect((await c.s3.del(`/api/activity-files/${mine.body.id}`)).status).toBe(200);
     expect(((await c.s2.get(`/api/activity-files?week=${field}`)).body as ActivityFilesWeek[])[0].files).toEqual([]);
+  });
+});
+
+describe('the status of an activity file', () => {
+  it("is anyone's on the staff to move - the company commander's approval aside", async () => {
+    const field = await week('שבוע שטח', '2026-10-04', '2026-10-08', c.ids.s2);
+    const file = (await c.s2.post('/api/activity-files', { weekId: field, title: 'תיק מסע' })).body as ActivityFile;
+    // s3 is not on it: its status they move, its name they do not
+    const seen = ((await c.s3.get(`/api/activity-files?week=${field}`)).body as ActivityFilesWeek[])[0].files[0];
+    expect(seen).toMatchObject({ canEdit: false, canSetStatus: true });
+    expect((await c.s3.patch(`/api/activity-files/${file.id}`, { status: 'awaiting' })).body).toMatchObject({ status: 'awaiting', statusByName: expect.any(String) });
+    expect((await c.s3.patch(`/api/activity-files/${file.id}`, { title: 'אחר' })).status).toBe(403);
+    // the company commander's approval: the commander's
+    const refused = await c.s3.patch(`/api/activity-files/${file.id}`, { status: 'company_approved' });
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toContain('מפקד הקורס');
+    expect((await c.cmd.patch(`/api/activity-files/${file.id}`, { status: 'company_approved' })).status).toBe(200);
+    // past it, on: sent, approved - but not back before it
+    expect((await c.s3.patch(`/api/activity-files/${file.id}`, { status: 'awaiting' })).status).toBe(403);
+    expect((await c.s3.patch(`/api/activity-files/${file.id}`, { status: 'sent' })).status).toBe(200);
+    expect((await c.s1.patch(`/api/activity-files/${file.id}`, { status: 'approved' })).status).toBe(200);
+    expect((await c.s1.patch(`/api/activity-files/${file.id}`, { status: 'building' })).status).toBe(403);
+    expect((await c.cmd.patch(`/api/activity-files/${file.id}`, { status: 'building' })).status).toBe(200);
   });
 });
 

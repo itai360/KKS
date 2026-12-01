@@ -35,6 +35,7 @@ import { currentSlot, db } from './db';
 import { getFile, putFile, removeFile, sendStoredFile, uploadName } from './files';
 import { changed, FINISHED, logActivity, NOTIFICATION_ROWS, notificationsChanged, notify, snoozeNotification, toNotification, unreadCount } from './journal';
 import { deleteRule, listRules, saveRule } from './recurring';
+import { setPlansReviewed } from './plansReviewed';
 import { briefing, dashboard, dayEnd, lookAhead, myTasks, search, staffPage, team, weeklyReport } from './reports';
 import { streamHandler } from './realtime';
 import { v3Router } from './api3';
@@ -1014,6 +1015,15 @@ export function apiRouter(): Router {
   r.post('/weeks/:id/approve', requireCommander, (req, res) => {
     approveWeek(me(req), id(req.params.id));
     res.json(getWeek(id(req.params.id)));
+  });
+  // "בוצע אישור תוכניות עם המ"פ" on a week, and on a track
+  r.put('/weeks/:id/plans-reviewed', (req, res) => {
+    setPlansReviewed(me(req), 'week', id(req.params.id), req.body);
+    res.json(getWeek(id(req.params.id)));
+  });
+  r.put('/tracks/:id/plans-reviewed', (req, res) => {
+    setPlansReviewed(me(req), 'track', id(req.params.id), req.body);
+    res.json({ ok: true });
   });
   r.get('/weeks/:id/close-check', (req, res) => res.json(closeCheck(me(req), id(req.params.id))));
   r.post('/weeks/:id/close', (req, res) => {

@@ -31,11 +31,13 @@ interface TrackRow {
   overdue_tasks: number;
   blocked_tasks: number;
   next_deadline: string | null;
+  plans_reviewed_at: string | null;
+  plans_reviewed_by_name: string | null;
 }
 
 // as for a week: routine recurring tasks are not preparation, and do not count
 const BASE = `
-SELECT tr.*, u.display_name AS lead_name,
+SELECT tr.*, u.display_name AS lead_name, pr.display_name AS plans_reviewed_by_name,
   (SELECT count(*) FROM tasks t WHERE t.track_id = tr.id AND t.status <> 'cancelled' AND t.recurring_rule_id IS NULL) AS total_tasks,
   (SELECT count(*) FROM tasks t WHERE t.track_id = tr.id AND t.status = 'done' AND t.recurring_rule_id IS NULL) AS done_tasks,
   (SELECT count(*) FROM tasks t WHERE t.track_id = tr.id AND t.status NOT IN ('done', 'cancelled') AND t.deadline < ?) AS overdue_tasks,
@@ -43,6 +45,7 @@ SELECT tr.*, u.display_name AS lead_name,
   (SELECT min(t.deadline) FROM tasks t WHERE t.track_id = tr.id AND t.status NOT IN ('done', 'cancelled') AND t.deadline >= ?) AS next_deadline
 FROM tracks tr
 LEFT JOIN users u ON u.id = tr.lead_id
+LEFT JOIN users pr ON pr.id = tr.plans_reviewed_by
 `;
 
 function toTrack(r: TrackRow): Track {
@@ -59,6 +62,7 @@ function toTrack(r: TrackRow): Track {
     blockedTasks: r.blocked_tasks,
     nextDeadline: r.next_deadline,
     readiness: readinessPct(r.done_tasks, r.total_tasks),
+    plansReviewed: r.plans_reviewed_at ? { at: r.plans_reviewed_at, byName: r.plans_reviewed_by_name } : null,
   };
 }
 

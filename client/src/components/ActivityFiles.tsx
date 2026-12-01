@@ -4,11 +4,12 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ACTIVITY_FILE_STATUS_LABELS, ACTIVITY_FILE_STATUS_TONES, ACTIVITY_FILE_STATUSES, type ActivityFileStatus } from '@shared/activityFiles';
+import { ACTIVITY_FILE_STATUS_LABELS, ACTIVITY_FILE_STATUS_TONES, ACTIVITY_FILE_STATUSES, commanderOnlyStatus, type ActivityFileStatus } from '@shared/activityFiles';
 import type { ActivityFile, ActivityFilesWeek } from '@shared/types';
 import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
+import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { ask } from './Confirm';
 import { Icon } from './Icon';
@@ -31,6 +32,7 @@ export function ActivityStatusBadge({ status }: { status: ActivityFileStatus }) 
 /** one activity file: its steps to tap (or where it stands), where it is, what is missing, who fills it in */
 export function ActivityFileItem({ file }: { file: ActivityFile }) {
   const toast = useToast();
+  const { isCommander, viewing } = useSession();
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>, done?: string) => {
     setBusy(true);
@@ -74,7 +76,7 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
         ) : (
           <b className="grow small">{file.title}</b>
         )}
-        {!file.canEdit && <ActivityStatusBadge status={file.status} />}
+        {(!file.canSetStatus || viewing) && <ActivityStatusBadge status={file.status} />}
         {file.link && isLink(file.link) && (
           <a className="btn btn-ghost btn-sm" href={safeUrl(file.link)} target="_blank" rel="noreferrer">
             <Icon name="external" size={14} /> לתיק
@@ -91,7 +93,8 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
           </button>
         )}
       </div>
-      {file.canEdit && (
+      {/* anyone on the staff moves it; the company commander's approval is the commander's */}
+      {file.canSetStatus && !viewing && (
         <div className="af-steps" role="radiogroup" aria-label={`הסטטוס של ${file.title}`}>
           {ACTIVITY_FILE_STATUSES.map((s) => (
             <button
@@ -100,7 +103,8 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
               role="radio"
               aria-checked={file.status === s}
               className={`chip af-step${file.status === s ? ` on ${ACTIVITY_FILE_STATUS_TONES[s]}` : ''}`}
-              disabled={busy}
+              disabled={busy || (file.status !== s && !isCommander && commanderOnlyStatus(file.status, s))}
+              title={file.status !== s && !isCommander && commanderOnlyStatus(file.status, s) ? (s === 'company_approved' ? 'אישור המ"פ - של מפקד הקורס' : 'תיק שאושר ע"י המ"פ מוחזר לאחור על ידי מפקד הקורס') : undefined}
               onClick={() => file.status !== s && void run(() => save(file.id, { status: s }), s === 'awaiting' ? 'נשלח לאישור המ"פ' : `סומן: ${ACTIVITY_FILE_STATUS_LABELS[s]}`)}
             >
               {(s === 'approved' || s === 'company_approved') && file.status === s && <Icon name="check" size={14} />}

@@ -13402,6 +13402,32 @@ html[data-kb] .save-bar.floating-save {
   }
 }
 
+/* ---------------- "בוצע אישור תוכניות עם המ"פ" on a week or a track (components/PlansReviewed.tsx) ---------------- */
+.plans-reviewed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  border-inline-start: 4px solid var(--line-2, var(--line));
+}
+label.plans-reviewed {
+  cursor: pointer;
+}
+.plans-reviewed.is-done {
+  border-inline-start-color: var(--green);
+}
+.plans-reviewed-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.plans-reviewed-text small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 /* ---------------- tracks: a week's bar brings its tasks into view (pages/TracksPage.tsx) ---------------- */
 .track-week-bar {
   width: 100%;

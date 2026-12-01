@@ -125,7 +125,10 @@ export interface ActivityFile {
   statusByName: string | null;
   /** who fills it in: the activity files' people and the week's lead */
   owners: { id: number; name: string }[];
+  /** its name, path and note, and taking it out: its people and the commander */
   canEdit: boolean;
+  /** its status: anyone on the staff - the company commander's approval aside (commanderOnlyStatus) */
+  canSetStatus: boolean;
 }
 
 /** the activity files of the course, week by week */
@@ -328,6 +331,8 @@ export interface Week {
   status: WeekStatus;
   approvedAt: string | null;
   approvedByName: string | null;
+  /** "בוצע אישור תוכניות עם המ"פ": when, by whom (null: not yet) */
+  plansReviewed: PlansReviewed | null;
   closedAt: string | null;
   totalTasks: number;
   doneTasks: number;
@@ -366,6 +371,14 @@ export interface Track {
   /** the nearest deadline of a task still open */
   nextDeadline: string | null;
   readiness: number;
+  /** "בוצע אישור תוכניות עם המ"פ": when, by whom (null: not yet) */
+  plansReviewed: PlansReviewed | null;
+}
+
+/** the plans of a week or a track gone over with the company commander (server/src/plansReviewed.ts) */
+export interface PlansReviewed {
+  at: string;
+  byName: string | null;
 }
 
 export interface TrackDetail {

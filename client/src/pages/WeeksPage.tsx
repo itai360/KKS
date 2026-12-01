@@ -24,6 +24,7 @@ import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { prefetch, useApi } from '../lib/useApi';
 import { WeekPlanningSections } from '../components/WeekPlanningSections';
+import { PlansReviewedBadge, PlansReviewedRow } from '../components/PlansReviewed';
 
 export function WeeksPage() {
   const { weeks, isCommander, can, staff } = useSession();
@@ -238,6 +239,7 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                     {current && <span className="badge t-orange">השבוע</span>}
                     <span className={`badge${w.status === 'closed' ? ' t-green' : w.status === 'open' ? ' t-blue' : ''}`}>{WEEK_STATUS_LABELS[w.status]}</span>
                     {w.approvedAt && <span className="badge t-green">אושר</span>}
+                    <PlansReviewedBadge value={w.plansReviewed} />
                     {w.staffPrep && <PrepBadge prep={w.staffPrep} />}
                   </div>
                   <div className="strong mt-8" style={{ fontSize: 19 }}>
@@ -724,6 +726,8 @@ export function WeekPage() {
           </>
         }
       />
+
+      <PlansReviewedRow of="weeks" id={w.id} leadId={w.leadId} value={w.plansReviewed} />
 
       <div className="grid-3 fade-in">
         <div className="card card-pad row">

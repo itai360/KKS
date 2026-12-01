@@ -35,6 +35,8 @@ interface WeekRow {
   status: Week['status'];
   approved_at: string | null;
   approved_by_name: string | null;
+  plans_reviewed_at: string | null;
+  plans_reviewed_by_name: string | null;
   closed_at: string | null;
   total_tasks: number;
   done_tasks: number;
@@ -43,13 +45,14 @@ interface WeekRow {
 
 // Readiness counts preparation tasks; routine recurring tasks are excluded.
 const WEEK_BASE = `
-SELECT w.*, u.display_name AS lead_name, a.display_name AS approved_by_name,
+SELECT w.*, u.display_name AS lead_name, a.display_name AS approved_by_name, pr.display_name AS plans_reviewed_by_name,
   (SELECT count(*) FROM tasks t WHERE t.week_id = w.id AND t.status <> 'cancelled' AND t.recurring_rule_id IS NULL) AS total_tasks,
   (SELECT count(*) FROM tasks t WHERE t.week_id = w.id AND t.status = 'done' AND t.recurring_rule_id IS NULL) AS done_tasks,
   (SELECT count(*) FROM tasks t WHERE t.week_id = w.id AND t.status NOT IN ('done', 'cancelled') AND t.deadline < ?) AS overdue_tasks
 FROM weeks w
 LEFT JOIN users u ON u.id = w.lead_id
 LEFT JOIN users a ON a.id = w.approved_by
+LEFT JOIN users pr ON pr.id = w.plans_reviewed_by
 `;
 
 function toWeek(r: WeekRow, prep: Map<number, StaffPrep>): Week {
@@ -67,6 +70,7 @@ function toWeek(r: WeekRow, prep: Map<number, StaffPrep>): Week {
     status: r.status,
     approvedAt: r.approved_at,
     approvedByName: r.approved_by_name,
+    plansReviewed: r.plans_reviewed_at ? { at: r.plans_reviewed_at, byName: r.plans_reviewed_by_name } : null,
     closedAt: r.closed_at,
     totalTasks: r.total_tasks,
     doneTasks: r.done_tasks,

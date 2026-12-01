@@ -6,7 +6,7 @@ import { weekWithinCourse } from '../../shared/sort';
 // commander; approved, or sent back to be built, tells them.
 
 import { z } from 'zod';
-import { ACTIVITY_FILE_STATUS_LABELS, ACTIVITY_FILE_STATUSES, type ActivityFileStatus } from '../../shared/activityFiles';
+import { ACTIVITY_FILE_STATUS_LABELS, ACTIVITY_FILE_STATUSES, commanderOnlyStatus, type ActivityFileStatus } from '../../shared/activityFiles';
 import type { ActivityFile, ActivityFilesWeek } from '../../shared/types';
 import { commanderIds, type UserRow } from './auth';
 import { badRequest, forbidden, getSettings, notFound, nowIso } from './core';
@@ -80,6 +80,7 @@ function toFile(f: FileRow, week: WeekRow, actor: UserRow, keep: { id: number; n
     statusByName: f.status_by_name,
     owners: ownersOf(week, keep, f),
     canEdit: mayEdit(actor, week, f),
+    canSetStatus: true,
   };
 }
 
@@ -163,9 +164,12 @@ export function updateActivityFile(actor: UserRow, id: number, raw: unknown): Ac
   const f = db().get<FileRow>(`${FILES} WHERE f.id = ?`, id);
   if (!f) throw notFound('תיק הפעילות לא נמצא');
   const w = weekRow(f.week_id);
-  if (!mayEdit(actor, w, f)) throw forbidden('את תיק הפעילות מעדכנים מי שפתח אותו, מי שאחראים עליו ומפקד הקורס');
-  // the company commander's approval is theirs
-  if (p.status === 'company_approved' && p.status !== f.status && actor.role !== 'commander') throw forbidden('אישור המ"פ ניתן על ידי מפקד הקורס');
+  // its status is anyone's on the staff; its name, path and note - its people's and the commander's
+  const statusAlone = p.title === undefined && p.link === undefined && p.note === undefined;
+  if (!statusAlone && !mayEdit(actor, w, f)) throw forbidden('את תיק הפעילות מעדכנים מי שפתח אותו, מי שאחראים עליו ומפקד הקורס');
+  // the company commander's approval is theirs - giving it, and taking a file back from past it
+  if (p.status && p.status !== f.status && actor.role !== 'commander' && commanderOnlyStatus(f.status, p.status))
+    throw forbidden(p.status === 'company_approved' ? 'אישור המ"פ ניתן על ידי מפקד הקורס' : 'תיק שאושר ע"י המ"פ מוחזר לאחור על ידי מפקד הקורס');
   const now = nowIso();
   db().run(
     'UPDATE activity_files SET title = coalesce(?, title), link = coalesce(?, link), note = coalesce(?, note), updated_at = ? WHERE id = ?',

@@ -21,3 +21,12 @@ export const ACTIVITY_FILE_STATUS_TONES: Record<ActivityFileStatus, string> = {
   sent: 't-yellow',
   approved: 't-green',
 };
+
+/**
+ * The company commander's alone (any staff member moves a file's status otherwise): the company commander's
+ * approval - giving it, and taking a file that is past it back before it.
+ */
+export function commanderOnlyStatus(from: ActivityFileStatus, to: ActivityFileStatus): boolean {
+  const at = (s: ActivityFileStatus) => ACTIVITY_FILE_STATUSES.indexOf(s);
+  return to === 'company_approved' || (at(from) >= at('company_approved') && at(to) < at('company_approved'));
+}
