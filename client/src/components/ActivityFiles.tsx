@@ -99,11 +99,11 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
               type="button"
               role="radio"
               aria-checked={file.status === s}
-              className={`chip af-step${file.status === s ? ' on' : ''}`}
+              className={`chip af-step${file.status === s ? ` on ${ACTIVITY_FILE_STATUS_TONES[s]}` : ''}`}
               disabled={busy}
               onClick={() => file.status !== s && void run(() => save(file.id, { status: s }), s === 'awaiting' ? 'נשלח לאישור המ"פ' : `סומן: ${ACTIVITY_FILE_STATUS_LABELS[s]}`)}
             >
-              {s === 'approved' && file.status === s && <Icon name="check" size={14} />}
+              {(s === 'approved' || s === 'company_approved') && file.status === s && <Icon name="check" size={14} />}
               {ACTIVITY_FILE_STATUS_LABELS[s]}
             </button>
           ))}
@@ -206,6 +206,52 @@ export function WeekActivityFiles({ weekId }: { weekId: number }) {
       {week && week.files.length > 0 && week.canAdd && (
         <div className="af-more">
           <NewActivityFile weekId={week.id} more />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * A track's activity files, in the track's page: the files of the weeks whose title says the track's name or one of
+ * its words ("כש\"ג סף" in א"ג, "שטח" in שטח) - the same files the weeks have, changed in either place.
+ */
+export function TrackActivityFiles({ trackId, trackName }: { trackId: number; trackName: string }) {
+  const { data, error, loading } = useApi<ActivityFilesWeek[]>(`/api/activity-files?track=${trackId}`, ['weeks', 'settings', 'users', 'tracks']);
+  const files = data?.reduce((n, w) => n + w.files.length, 0) ?? 0;
+  return (
+    <section className="card" aria-label="תיקי פעילות של הציר">
+      <div className="card-head">
+        <Icon name="folder" />
+        <h3 className="grow">תיקי פעילות</h3>
+        {files > 0 && <span className="mono tiny muted">{files}</span>}
+        <Link to="/activity-files" className="btn btn-ghost btn-sm">
+          כל התיקים
+        </Link>
+      </div>
+      {loading && !data && (
+        <div className="card-body">
+          <Loading rows={2} />
+        </div>
+      )}
+      {error && (
+        <div className="card-body">
+          <ErrorBox error={error} />
+        </div>
+      )}
+      {data?.map((w) => (
+        <div key={w.id}>
+          <div className="af-track-week small">
+            <Link to={`/weeks/${w.id}`}>{w.name}</Link>
+          </div>
+          {w.files.map((f) => (
+            <ActivityFileItem key={f.id} file={f} />
+          ))}
+        </div>
+      ))}
+      {data && !files && (
+        <div className="card-body small muted">
+          אין עדיין תיקי פעילות של הציר. תיק פעילות של שבוע שבשם שלו מופיע &quot;{trackName}&quot; או אחת ממילות המפתח של הציר מופיע כאן - ובשבוע שלו.
         </div>
       )}
     </section>

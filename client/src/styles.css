@@ -16950,10 +16950,12 @@ html:has(.subtask-fold) {
   align-items: center;
   gap: 4px;
 }
-/* the step it is at: black (a graphite at night), as everything chosen */
+/* the step it is at, in its tone: on its way yellow, approved green - as the app's yellows and greens */
 .chip.af-step.on {
-  background: var(--tint-fill);
-  color: #fff;
+  background: var(--tone-bg, var(--tint-fill));
+  color: var(--tone-ink, #fff);
+  border-color: var(--tone, transparent);
+  font-weight: 600;
 }
 .af-fields {
   display: grid;
@@ -17246,4 +17248,10 @@ html:has(.subtask-fold) {
 
 .tk-source-error {
   color: var(--red, #c0392b);
+}
+
+/* a track's activity files, under the week each is in (components/ActivityFiles.tsx) */
+.af-track-week {
+  padding: 8px 16px 0;
+  font-weight: 600;
 }

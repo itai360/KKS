@@ -11,6 +11,7 @@ import type { ActivityFile, ActivityFilesWeek } from '../../shared/types';
 import { commanderIds, type UserRow } from './auth';
 import { badRequest, forbidden, getSettings, notFound, nowIso } from './core';
 import { db } from './db';
+import { titleSays } from '../../shared/search';
 import { changed, logActivity, notify } from './journal';
 
 interface FileRow {
@@ -82,10 +83,22 @@ function toFile(f: FileRow, week: WeekRow, actor: UserRow, keep: { id: number; n
   };
 }
 
-/** the course's weeks, each with its activity files (one week only, when asked) */
-export function activityFiles(actor: UserRow, weekId?: number): ActivityFilesWeek[] {
-  const weeks = weekId ? [weekRow(weekId)] : db().all<WeekRow>(`${WEEKS} ORDER BY w.start_date, w.id`).filter(w => weekWithinCourse({ startDate: w.start_date, endDate: w.end_date }, getSettings()));
-  const files = weekId ? db().all<FileRow>(`${FILES} WHERE f.week_id = ? ORDER BY f.id`, weekId) : db().all<FileRow>(`${FILES} ORDER BY f.id`);
+/** a track's activity files: those whose title says its name or one of its words ("כש\"ג סף" is א"ג's) - the same files the weeks have */
+function trackFiles(trackId: number, files: FileRow[]): FileRow[] {
+  const t = db().get<{ name: string; keywords: string | null }>('SELECT name, keywords FROM tracks WHERE id = ?', trackId);
+  if (!t) throw notFound('הציר לא נמצא');
+  const says = [t.name, ...(t.keywords ?? '').split('\n').filter(Boolean)].map(titleSays);
+  return files.filter((f) => says.some((s) => s(f.title)));
+}
+
+/** the course's weeks, each with its activity files (one week only, when asked; a track's files, by week, when asked) */
+export function activityFiles(actor: UserRow, weekId?: number, trackId?: number): ActivityFilesWeek[] {
+  let weeks = weekId ? [weekRow(weekId)] : db().all<WeekRow>(`${WEEKS} ORDER BY w.start_date, w.id`).filter(w => weekWithinCourse({ startDate: w.start_date, endDate: w.end_date }, getSettings()));
+  let files = weekId ? db().all<FileRow>(`${FILES} WHERE f.week_id = ? ORDER BY f.id`, weekId) : db().all<FileRow>(`${FILES} ORDER BY f.id`);
+  if (trackId) {
+    files = trackFiles(trackId, files);
+    weeks = weeks.filter((w) => files.some((f) => f.week_id === w.id));
+  }
   const keep = keepers();
   return weeks.map((w) => ({
     id: w.id,
@@ -151,6 +164,8 @@ export function updateActivityFile(actor: UserRow, id: number, raw: unknown): Ac
   if (!f) throw notFound('תיק הפעילות לא נמצא');
   const w = weekRow(f.week_id);
   if (!mayEdit(actor, w, f)) throw forbidden('את תיק הפעילות מעדכנים מי שפתח אותו, מי שאחראים עליו ומפקד הקורס');
+  // the company commander's approval is theirs
+  if (p.status === 'company_approved' && p.status !== f.status && actor.role !== 'commander') throw forbidden('אישור המ"פ ניתן על ידי מפקד הקורס');
   const now = nowIso();
   db().run(
     'UPDATE activity_files SET title = coalesce(?, title), link = coalesce(?, link), note = coalesce(?, note), updated_at = ? WHERE id = ?',
@@ -176,6 +191,8 @@ function tell(actor: UserRow, f: FileRow, was: ActivityFileStatus, w: WeekRow): 
   const people = ownersOf(w, keepers(), f).map((o) => o.id);
   if (f.status === 'awaiting') {
     notify(commanderIds(), { type: 'activity_file', category: 'action', title: `${f.title} של ${w.name} ממתין לאישורך`, link, ref }, actor.id);
+  } else if (f.status === 'company_approved') {
+    notify(people, { type: 'approved', category: 'info', title: `${f.title} של ${w.name} אושר ע"י המ"פ`, link, ref }, actor.id);
   } else if (f.status === 'approved') {
     notify(people, { type: 'approved', category: 'info', title: `${f.title} של ${w.name} אושר`, link, ref }, actor.id);
   } else if (f.status === 'building' && was === 'awaiting') {

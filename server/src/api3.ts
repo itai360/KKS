@@ -830,7 +830,8 @@ export function v3Router(): Router {
     res.json({ ok: true });
   });
   // the weeks' activity files (activityFiles.ts): everyone sees them; their people and the commander move them on
-  r.get('/activity-files', (req, res) => res.json(activityFiles(me(req), weekIdOf(req.query.week))));
+  // ?track=: a track's files, by their titles - the same files, in the track's page too
+  r.get('/activity-files', (req, res) => res.json(activityFiles(me(req), weekIdOf(req.query.week), weekIdOf(req.query.track))));
   r.post('/activity-files', (req, res) => res.json(createActivityFile(me(req), req.body)));
   r.patch('/activity-files/:id', (req, res) => res.json(updateActivityFile(me(req), id(req.params.id), req.body)));
   r.delete('/activity-files/:id', (req, res) => {

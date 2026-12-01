@@ -80,3 +80,43 @@ describe('activity files', () => {
     expect(((await c.s2.get(`/api/activity-files?week=${field}`)).body as ActivityFilesWeek[])[0].files).toEqual([]);
   });
 });
+
+describe("a track's activity files", () => {
+  it('are the files whose title says its name or words - the same files as in the weeks, changed in either', async () => {
+    const threshold = await week('שבוע סף', '2026-10-04', '2026-10-08', null);
+    const field = await week('שבוע שטח', '2026-10-11', '2026-10-15', null);
+    const pt = await c.cmd.post('/api/activity-files', { weekId: threshold, title: 'כש"ג סף' });
+    const fieldFile = await c.cmd.post('/api/activity-files', { weekId: field, title: 'שטח' });
+    await c.cmd.post('/api/activity-files', { weekId: field, title: 'מטווח' });
+    const tracks = (await c.cmd.get('/api/tracks')).body as { id: number; name: string }[];
+    const ptTrack = tracks.find((t) => t.name === 'א"ג')!.id;
+    const fieldTrack = tracks.find((t) => t.name === 'שטח')!.id;
+    const of = async (track: number) => ((await c.s3.get(`/api/activity-files?track=${track}`)).body as ActivityFilesWeek[]).map((w) => [w.name, w.files.map((f) => f.title)]);
+    // כש"ג is one of א"ג's words
+    expect(await of(ptTrack)).toEqual([['שבוע סף', ['כש"ג סף']]]);
+    expect(await of(fieldTrack)).toEqual([['שבוע שטח', ['שטח']]]);
+    // one file: moved on from the track, it stands so in its week too
+    expect((await c.cmd.patch(`/api/activity-files/${pt.body.id}`, { status: 'awaiting' })).status).toBe(200);
+    const inWeek = ((await c.s3.get(`/api/activity-files?week=${threshold}`)).body as ActivityFilesWeek[])[0].files[0];
+    expect(inWeek).toMatchObject({ id: pt.body.id, status: 'awaiting' });
+    expect(fieldFile.status).toBe(200);
+    expect((await c.s3.get('/api/activity-files?track=999')).status).toBe(404);
+  });
+});
+
+describe('approved by the company commander (אושר ע"י המ"פ)', () => {
+  it("comes after waiting for them: theirs to give, its people told - then sent on and approved", async () => {
+    const w = await week('שבוע שטח', '2026-10-04', '2026-10-08', c.ids.s2);
+    const f = (await c.s2.post('/api/activity-files', { weekId: w, title: 'תיק שטח' })).body as ActivityFile;
+    expect((await c.s2.patch(`/api/activity-files/${f.id}`, { status: 'awaiting' })).status).toBe(200);
+    // the week's lead does not approve for the company commander
+    expect((await c.s2.patch(`/api/activity-files/${f.id}`, { status: 'company_approved' })).status).toBe(403);
+    const ok = await c.cmd.patch(`/api/activity-files/${f.id}`, { status: 'company_approved' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ status: 'company_approved' });
+    expect(notificationsOf(c.ids.s2).at(-1)).toMatchObject({ title: 'תיק שטח של שבוע שטח אושר ע"י המ"פ' });
+    // its people take it on from there
+    expect((await c.s2.patch(`/api/activity-files/${f.id}`, { status: 'sent' })).status).toBe(200);
+    expect((await c.s2.patch(`/api/activity-files/${f.id}`, { status: 'approved' })).status).toBe(200);
+  });
+});
