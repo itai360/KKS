@@ -14,7 +14,7 @@ import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { PlanCalendars, useReloadWhileLoading } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
 import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
-import { ApproveDialog, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording } from '../components/PlanParts';
+import { ApproveDialog, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording } from '../components/PlanParts';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
 import { Empty, Loading, Modal, PageError, PageHead } from '../components/ui';
@@ -860,34 +860,7 @@ export function ThreeWeekPage() {
         </section>
 
         <footer className="doc-foot">
-          {doc.approval ? (
-            <div className={`plan-approval${justApproved ? ' just-approved' : ''}`}>
-              <div>
-                <Icon name="check" size={16} /> <b>אושר</b> ע"י {doc.approval.by}, ב-<span className="mono">{shortDate(doc.approval.on)}</span>
-              </div>
-              {doc.approval.notes && (
-                <div className="mt-8">
-                  <b>הערות והנחיות המאשר:</b> <span style={{ whiteSpace: 'pre-wrap' }}>{doc.approval.notes}</span>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="doc-sign">
-              <div>
-                <span>מאשר (דרגה, שם ותפקיד)</span>
-                <span className="line" />
-              </div>
-              <div>
-                <span>תאריך וחתימה</span>
-                <span className="line" />
-              </div>
-              <div className="span-2">
-                <span>הערות והנחיות המאשר</span>
-                <span className="line" />
-                <span className="line" />
-              </div>
-            </div>
-          )}
+          <SignOff approval={doc.approval} signoff={doc.signoff} justApproved={justApproved} canEdit={canEdit} onSave={(v) => save({ signoff: v }, v ? 'נשמר באזור האישור' : 'אזור האישור נוקה')} />
           <div className="tiny muted">
             הופק ב-{shortDate(today)} ממערכת ניהול הקורס{doc.calendars.length > 0 && `, מהלו"ז ומיומן Google: ${doc.calendars.map((c) => c.name).join(', ')}`}
             {doc.updatedByName && doc.updatedAt && ` · נערך לאחרונה ע"י ${doc.updatedByName}`}
@@ -924,6 +897,7 @@ export function ThreeWeekPage() {
         <ApproveDialog<ThreeWeekPlan>
           name={`${NAME} - ${label}`}
           approval={doc.approval}
+          signoff={doc.signoff}
           url={`/api/three-week/${doc.startWeekId}/approve`}
           scope={SCOPE[span] ?? SCOPE[4]}
           onClose={() => setApproving(false)}

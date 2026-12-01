@@ -125,6 +125,27 @@ describe('plan approval', () => {
     expect((await c.cmd.patch(`/api/plans/${weekIds[0]}`, { goals: ['x'.repeat(501)] })).status).toBe(400);
   });
 
+  it('the lines for the approval are written before it - on the week, the track and the four weeks - and kept', async () => {
+    const signoff = { by: 'אל"ם ישראלי, מפקד בה"ד', on: '2026-10-02', notes: 'להציג את תוכנית המטווח' };
+    let d = (await c.s1.patch(`/api/plans/${weekIds[0]}`, { signoff })).body as PlanDocument;
+    expect(d).toMatchObject({ status: 'draft', approval: null, signoff });
+    // going to "ready" keeps them; a bad date is refused; all empty is none
+    d = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { status: 'ready' })).body as PlanDocument;
+    expect(d.signoff).toEqual(signoff);
+    expect((await c.cmd.patch(`/api/plans/${weekIds[0]}`, { signoff: { ...signoff, on: '2.10' } })).status).toBe(400);
+    d = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { signoff: { by: ' ', on: '', notes: '' } })).body as PlanDocument;
+    expect(d.signoff).toBeNull();
+    d = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { signoff: { by: 'מח"ט' } })).body as PlanDocument;
+    expect(d.signoff).toEqual({ by: 'מח"ט', on: '', notes: '' });
+    expect(((await c.cmd.patch(`/api/plans/${weekIds[0]}`, { signoff: null })).body as PlanDocument).signoff).toBeNull();
+
+    const track = (await c.cmd.get('/api/tracks')).body[0].id as number;
+    expect(((await c.cmd.patch(`/api/plans/tracks/${track}`, { signoff })).body as TrackPlanDocument).signoff).toEqual(signoff);
+    expect(((await c.cmd.get(`/api/plans/tracks/${track}`)).body as TrackPlanDocument).signoff).toEqual(signoff);
+    expect(((await c.cmd.patch(`/api/three-week/${weekIds[0]}`, { signoff })).body as ThreeWeekPlan).signoff).toEqual(signoff);
+    expect(((await c.cmd.get(`/api/three-week/${weekIds[0]}`)).body as ThreeWeekPlan).signoff).toEqual(signoff);
+  });
+
   it('records the approval, and shows what changed in the week since', async () => {
     expect((await c.cmd.post(`/api/plans/${weekIds[0]}/approve`, { by: 'מח"ט', on: '2026-10-09' })).status).toBe(400); // not yet
     const res = await c.cmd.post(`/api/plans/${weekIds[0]}/approve`, { by: 'אל"ם ישראלי, מפקד בה"ד', on: '2026-10-01', notes: 'לחזק את הבטיחות במטווח' });

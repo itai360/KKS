@@ -4,7 +4,7 @@
 
 import { useId, useState } from 'react';
 import { shortDate, weekdayName } from '@shared/dates';
-import type { PlanEvent, PlanEventKind, PlanStatus } from '@shared/types';
+import type { PlanEvent, PlanEventKind, PlanSignoff, PlanStatus } from '@shared/types';
 import { api } from '../lib/api';
 import { todayKey } from '../lib/format';
 import { Icon } from './Icon';
@@ -115,6 +115,7 @@ export function EditDialog({
 export function ApproveDialog<T>({
   name,
   approval,
+  signoff,
   url,
   scope,
   onDone,
@@ -122,6 +123,8 @@ export function ApproveDialog<T>({
 }: {
   name: string;
   approval: { by: string; on: string; notes: string } | null;
+  /** written on the document's lines before: what the approval starts from */
+  signoff?: PlanSignoff | null;
   url: string;
   scope: string;
   onDone: (d: T) => void;
@@ -134,9 +137,9 @@ export function ApproveDialog<T>({
       return '';
     }
   })();
-  const [by, setBy] = useState(approval?.by ?? remembered);
-  const [on, setOn] = useState(approval?.on ?? todayKey());
-  const [notes, setNotes] = useState(approval?.notes ?? '');
+  const [by, setBy] = useState(approval?.by ?? (signoff?.by || remembered));
+  const [on, setOn] = useState(approval?.on ?? (signoff?.on && signoff.on <= todayKey() ? signoff.on : todayKey()));
+  const [notes, setNotes] = useState(approval?.notes ?? signoff?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const formId = useId();
@@ -179,6 +182,130 @@ export function ApproveDialog<T>({
           <textarea className="textarea" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
         <div className="small muted">אירועי המפתח {scope} נשמרים כפי שהם עכשיו. אם ישתנו אחרי האישור, המסמך יראה מה השתנה.</div>
+        <ErrorBox error={error} />
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * The end of a plan document: the approval as recorded - or, before it, the lines for the approver (rank, name and
+ * role), the date and signature, and their notes. What is written on them (before presenting or printing) shows on
+ * the lines; the signature itself stays for the pen.
+ */
+export function SignOff({
+  approval,
+  signoff,
+  justApproved,
+  canEdit,
+  onSave,
+}: {
+  approval: { by: string; on: string; notes: string } | null;
+  signoff: PlanSignoff | null;
+  justApproved?: boolean;
+  canEdit: boolean;
+  onSave: (v: PlanSignoff | null) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  if (approval)
+    return (
+      <div className={`plan-approval${justApproved ? ' just-approved' : ''}`}>
+        <div>
+          <Icon name="check" size={16} /> <b>אושר</b> ע"י {approval.by}, ב-<span className="mono">{shortDate(approval.on)}</span>
+        </div>
+        {approval.notes && (
+          <div className="mt-8">
+            <b>הערות והנחיות המאשר:</b> <span style={{ whiteSpace: 'pre-wrap' }}>{approval.notes}</span>
+          </div>
+        )}
+      </div>
+    );
+  const s = signoff;
+  return (
+    <div className="doc-sign-wrap">
+      {canEdit && (
+        <div className="doc-sign-edit no-print">
+          <EditButton label="אזור האישור" onClick={() => setEditing(true)} />
+        </div>
+      )}
+      <div className="doc-sign">
+        <div>
+          <span>מאשר (דרגה, שם ותפקיד)</span>
+          <span className="line">{s?.by}</span>
+        </div>
+        <div>
+          <span>תאריך וחתימה</span>
+          <span className="line mono">{s?.on ? shortDate(s.on) : ''}</span>
+        </div>
+        <div className="span-2">
+          <span>הערות והנחיות המאשר</span>
+          {/* a line for each of the notes' lines - and two, as on paper, for none */}
+          {(s?.notes ? s.notes.split('\n') : ['', '']).map((l, i) => (
+            <span key={i} className="line">
+              {l}
+            </span>
+          ))}
+        </div>
+      </div>
+      {editing && <SignOffDialog signoff={signoff} onSave={onSave} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+function SignOffDialog({ signoff, onSave, onClose }: { signoff: PlanSignoff | null; onSave: (v: PlanSignoff | null) => Promise<void>; onClose: () => void }) {
+  const [by, setBy] = useState(signoff?.by ?? '');
+  const [on, setOn] = useState(signoff?.on ?? '');
+  const [notes, setNotes] = useState(signoff?.notes ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const formId = useId();
+  const save = async (v: PlanSignoff | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(v);
+      onClose();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title="אזור האישור"
+      onClose={onClose}
+      footer={
+        <>
+          {signoff && (
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save(null)}>
+              ניקוי
+            </button>
+          )}
+          <span className="grow" />
+          <button type="submit" form={formId} className="btn btn-primary" disabled={busy}>
+            {busy ? 'שומר...' : 'שמירה'}
+          </button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="col gap-12"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save({ by: by.trim(), on, notes: notes.trim() });
+        }}
+      >
+        <Field label="מאשר (דרגה, שם ותפקיד)">
+          <input className="input" value={by} onChange={(e) => setBy(e.target.value)} maxLength={120} placeholder='לדוגמה: אל"ם ישראל ישראלי, מפקד הבה"ד' data-autofocus />
+        </Field>
+        <Field label="תאריך" hint="החתימה עצמה נשארת לחתימה בעט, על המסמך המודפס.">
+          <DateInput value={on} onChange={(v) => setOn(v)} style={{ maxWidth: 200 }} />
+        </Field>
+        <Field label="הערות והנחיות המאשר">
+          <textarea className="textarea" rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={3000} />
+        </Field>
+        <div className="small muted">יופיע על השורות במסמך ובהדפסה. רישום האישור עצמו (סימון המסמך כמאושר) נשאר אצל מפקד הקורס, ויתחיל מהפרטים האלה.</div>
         <ErrorBox error={error} />
       </form>
     </Modal>

@@ -2037,6 +2037,15 @@ export interface PlanRisk {
   course?: boolean;
 }
 
+/** a plan's sign-off, written on its lines before the approval is recorded: who approves, the date, their notes */
+export interface PlanSignoff {
+  /** rank, name and role */
+  by: string;
+  /** a date, or '' */
+  on: string;
+  notes: string;
+}
+
 export interface PlanDocument {
   week: Week;
   position: { index: number; total: number; daysLeft: number | null; phase: 'opening' | 'middle' | 'closing' };
@@ -2053,6 +2062,7 @@ export interface PlanDocument {
   lessons: BankLesson[];
   status: PlanStatus;
   approval: { by: string; on: string; notes: string } | null;
+  signoff: PlanSignoff | null;
   /** what changed in the week's key activities since it was approved */
   changes: string[];
   updatedAt: string | null;
@@ -2111,6 +2121,7 @@ export interface TrackPlanDocument {
   lessons: TrackPlanLesson[];
   status: PlanStatus;
   approval: { by: string; on: string; notes: string } | null;
+  signoff: PlanSignoff | null;
   /** what changed in the track's activities since it was approved */
   changes: string[];
   updatedAt: string | null;
@@ -2160,6 +2171,7 @@ export interface ThreeWeekPlan {
   calendarsFrom: 'plan' | 'schedule';
   status: PlanStatus;
   approval: { by: string; on: string; notes: string } | null;
+  signoff: PlanSignoff | null;
   /** what changed in the four weeks' key activities since they were approved */
   changes: string[];
   updatedAt: string | null;

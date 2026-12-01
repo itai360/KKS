@@ -9,7 +9,7 @@ import { shortDate } from '@shared/dates';
 import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus, TrackPlanListItem } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { ApproveDialog, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
+import { ApproveDialog, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -631,34 +631,7 @@ export function PlanPage() {
         {section('requests', doc.lessons.length > 0 ? 10 : 9)}
 
         <footer className="doc-foot">
-          {doc.approval ? (
-            <div className={`plan-approval${justApproved ? ' just-approved' : ''}`}>
-              <div>
-                <Icon name="check" size={16} /> <b>אושר</b> ע"י {doc.approval.by}, ב-<span className="mono">{shortDate(doc.approval.on)}</span>
-              </div>
-              {doc.approval.notes && (
-                <div className="mt-8">
-                  <b>הערות והנחיות המאשר:</b> <span style={{ whiteSpace: 'pre-wrap' }}>{doc.approval.notes}</span>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="doc-sign">
-              <div>
-                <span>מאשר (דרגה, שם ותפקיד)</span>
-                <span className="line" />
-              </div>
-              <div>
-                <span>תאריך וחתימה</span>
-                <span className="line" />
-              </div>
-              <div className="span-2">
-                <span>הערות והנחיות המאשר</span>
-                <span className="line" />
-                <span className="line" />
-              </div>
-            </div>
-          )}
+          <SignOff approval={doc.approval} signoff={doc.signoff} justApproved={justApproved} canEdit={canEdit} onSave={(v) => save({ signoff: v }, v ? 'נשמר באזור האישור' : 'אזור האישור נוקה')} />
           <div className="tiny muted">
             הופק ב-{shortDate(todayKey())} ממערכת ניהול הקורס
             {doc.updatedByName && doc.updatedAt && ` · נערך לאחרונה ע"י ${doc.updatedByName}`}
@@ -683,6 +656,7 @@ export function PlanPage() {
         <ApproveDialog<PlanDocument>
           name={w.name}
           approval={doc.approval}
+          signoff={doc.signoff}
           url={`/api/plans/${w.id}/approve`}
           scope="של השבוע"
           onClose={() => setApproving(false)}

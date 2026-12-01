@@ -6625,6 +6625,19 @@ button.fab-missing {
   font-size: 14px;
 }
 
+/* what was written on the lines before the approval: on them, at the line's foot */
+.doc-sign .line:not(:empty) {
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 4px;
+}
+
+.doc-sign-edit {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
 @media (max-width: 760px) {
   .doc {
     padding: 22px 16px;

@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { addDays, diffDays, isDateKey, localDateKey, shortDate, weekdayName } from '../../shared/dates';
 import { goalsFromText } from '../../shared/debriefForms';
-import type { Absence, BankLesson, ExternalEvent, PlanDocument, PlanEvent, PlanEventKind, PlanHorizonWeek, PlanListItem, PlanRisk, PlanSection, PlanSectionKey, PlansOverview, PlanStatus, ScheduleEvent, ThreeWeekPlan, Track, TrackPlanDocument, TrackPlanLesson, TrackPlanListItem, Week } from '../../shared/types';
+import type { Absence, BankLesson, ExternalEvent, PlanDocument, PlanEvent, PlanEventKind, PlanHorizonWeek, PlanListItem, PlanRisk, PlanSection, PlanSectionKey, PlanSignoff, PlansOverview, PlanStatus, ScheduleEvent, ThreeWeekPlan, Track, TrackPlanDocument, TrackPlanLesson, TrackPlanListItem, Week } from '../../shared/types';
 import type { UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, tz } from './core';
 import { db } from './db';
@@ -432,6 +432,7 @@ interface DocRow {
   approved_by: string;
   approved_on: string | null;
   approval_notes: string;
+  signoff: string | null;
   approved_events: string | null;
   updated_at: string;
   updated_by_name: string | null;
@@ -554,6 +555,7 @@ function composePlan(week: Week, weeks: Week[], events: PlanEvent[]): PlanDocume
     lessons,
     status: row?.status ?? 'draft',
     approval: row?.status === 'approved' && row.approved_on ? { by: row.approved_by, on: row.approved_on, notes: row.approval_notes } : null,
+    signoff: readSignoff(row?.signoff),
     changes: approved ? changesSince(approved, key) : [],
     updatedAt: row?.updated_at ?? null,
     updatedByName: row?.updated_by_name ?? null,
@@ -591,6 +593,37 @@ export async function plansOverview(): Promise<PlansOverview> {
 // ---------------- the commander's wording and the approval ----------------
 
 const lines = z.array(z.string().trim().min(1).max(500)).max(15).nullable().optional();
+
+// ---------------- the sign-off, written before the approval ----------------
+// The lines at the end of a document - who approves (rank, name and role), the date, their notes - written in
+// before it is presented or printed; the signature itself stays for the pen. Recording the approval takes them up.
+
+const signoffSchema = z
+  .object({
+    by: z.string().trim().max(120).default(''),
+    on: z
+      .string()
+      .trim()
+      .refine((v) => v === '' || isDateKey(v), 'תאריך לא תקין')
+      .default(''),
+    notes: z.string().trim().max(3000).default(''),
+  })
+  .nullable()
+  .optional();
+
+/** as kept: nothing written is none */
+const signoffValue = (v: z.infer<typeof signoffSchema>): string | null => (v && (v.by || v.on || v.notes) ? JSON.stringify(v) : null);
+
+function readSignoff(raw: string | null | undefined): PlanSignoff | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<PlanSignoff>;
+    const out = { by: typeof v.by === 'string' ? v.by : '', on: typeof v.on === 'string' && isDateKey(v.on) ? v.on : '', notes: typeof v.notes === 'string' ? v.notes : '' };
+    return out.by || out.on || out.notes ? out : null;
+  } catch {
+    return null;
+  }
+}
 const saveSchema = z.object({
   bluf: z.string().trim().min(1).max(1000).nullable().optional(),
   goals: lines,
@@ -598,6 +631,7 @@ const saveSchema = z.object({
   emphases: lines,
   requests: lines,
   status: z.enum(['draft', 'ready']).optional(),
+  signoff: signoffSchema,
 });
 
 function ensureRow(weekId: number, actor: UserRow): void {
@@ -615,6 +649,7 @@ export function savePlan(actor: UserRow, weekId: number, raw: unknown): void {
   db().tx(() => {
     ensureRow(weekId, actor);
     if (p.bluf !== undefined) db().run('UPDATE plan_docs SET bluf = ? WHERE week_id = ?', p.bluf, weekId);
+    if (p.signoff !== undefined) db().run('UPDATE plan_docs SET signoff = ? WHERE week_id = ?', signoffValue(p.signoff), weekId);
     for (const k of SECTIONS) {
       const v = p[k];
       if (v === undefined) continue;
@@ -822,6 +857,7 @@ export async function trackPlanDocument(actor: UserRow, trackId: number): Promis
     lessons,
     status: row?.status ?? 'draft',
     approval: row?.status === 'approved' && row.approved_on ? { by: row.approved_by, on: row.approved_on, notes: row.approval_notes } : null,
+    signoff: readSignoff(row?.signoff),
     changes: approved ? changesSince(approved, events) : [],
     updatedAt: row?.updated_at ?? null,
     updatedByName: row?.updated_by_name ?? null,
@@ -863,6 +899,7 @@ export function saveTrackPlan(actor: UserRow, trackId: number, raw: unknown): vo
   db().tx(() => {
     ensureTrackRow(trackId, actor);
     if (p.bluf !== undefined) db().run('UPDATE track_plan_docs SET bluf = ? WHERE track_id = ?', p.bluf, trackId);
+    if (p.signoff !== undefined) db().run('UPDATE track_plan_docs SET signoff = ? WHERE track_id = ?', signoffValue(p.signoff), trackId);
     for (const k of SECTIONS) {
       const v = p[k];
       if (v === undefined) continue;
@@ -915,6 +952,7 @@ interface WindowRow {
   approved_by: string;
   approved_on: string | null;
   approval_notes: string;
+  signoff: string | null;
   approved_events: string | null;
   updated_at: string;
   updated_by_name: string | null;
@@ -1030,6 +1068,7 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
     calendarsFrom,
     status: row?.status ?? 'draft',
     approval: row?.status === 'approved' && row.approved_on ? { by: row.approved_by, on: row.approved_on, notes: row.approval_notes } : null,
+    signoff: readSignoff(row?.signoff),
     changes: approved ? changesSince(approved, key) : [],
     updatedAt: row?.updated_at ?? null,
     updatedByName: row?.updated_by_name ?? null,
@@ -1039,6 +1078,7 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
 const windowSchema = z.object({
   bluf: z.string().trim().min(1).max(1500).nullable().optional(),
   status: z.enum(['draft', 'ready']).optional(),
+  signoff: signoffSchema,
 });
 
 function ensureWindow(weekId: number, actor: UserRow): void {
@@ -1055,6 +1095,7 @@ export function saveThreeWeek(actor: UserRow, weekId: number, raw: unknown): voi
   db().tx(() => {
     ensureWindow(weekId, actor);
     if (p.bluf !== undefined) db().run('UPDATE plan_windows SET bluf = ? WHERE week_id = ?', p.bluf, weekId);
+    if (p.signoff !== undefined) db().run('UPDATE plan_windows SET signoff = ? WHERE week_id = ?', signoffValue(p.signoff), weekId);
     if (p.status) db().run("UPDATE plan_windows SET status = ?, approved_by = '', approved_on = NULL, approval_notes = '', approved_events = NULL WHERE week_id = ?", p.status, weekId);
     db().run('UPDATE plan_windows SET updated_at = ?, updated_by = ? WHERE week_id = ?', nowIso(), actor.id, weekId);
   });
