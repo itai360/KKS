@@ -9,7 +9,11 @@ import { byHe } from '@shared/sort';
 import type { Cadet, Experience, Team } from '@shared/types';
 import { BulkCheck, BulkScope, BulkToggle, SwipeRow } from '../components/Bulk';
 import { DoneDrawer } from '../components/DoneDrawer';
-import { FeedbackDialog, FeedbackView, FeedbackWordButton, ScoreBadge } from '../components/ExperienceFeedback';
+import { experienceFeedbackFile, FeedbackDialog, FeedbackView, FeedbackWordButton, ScoreBadge } from '../components/ExperienceFeedback';
+import { DOCX_TYPE } from '@shared/feedbackDocx';
+import { fileName } from '@shared/docx';
+import { zipStore } from '@shared/zip';
+import { shareOrSave } from '../lib/download';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Select } from '../components/ui';
@@ -53,6 +57,22 @@ function exportList(list: Experience[]) {
   );
 }
 
+/** the experiences shown, each in the course's feedback format: one Word file - or, for several, one zip of them */
+async function exportFeedbacks(list: Experience[], settings: Parameters<typeof experienceFeedbackFile>[1], courseName: string, toast: ReturnType<typeof useToast>) {
+  const files = list.map((x) => experienceFeedbackFile(x, settings)).filter((f): f is { name: string; data: Uint8Array } => !!f);
+  if (!files.length) return toast({ title: 'אין בסינון התנסויות שאפשר לייצא - משוב שניתן פתוח למי שמורשה לראות אותו', tone: 'red' });
+  if (files.length === 1) return shareOrSave(files[0].name, new Blob([files[0].data as BlobPart], { type: DOCX_TYPE }));
+  // one name for each: the same cadet in the same role twice gets a number
+  const seen = new Map<string, number>();
+  const named = files.map((f) => {
+    const n = (seen.get(f.name) ?? 0) + 1;
+    seen.set(f.name, n);
+    return { name: n > 1 ? f.name.replace(/\.docx$/, ` (${n}).docx`) : f.name, data: f.data };
+  });
+  await shareOrSave(fileName(`משובי התנסויות - ${courseName}`, 'zip'), new Blob([zipStore(named) as BlobPart], { type: 'application/zip' }));
+  toast({ title: `${named.length} התנסויות בפורמט המשוב - קובץ zip`, tone: 'green' });
+}
+
 type Tab = 'all' | 'mine' | 'broad' | 'awaiting_feedback' | 'active' | 'planned' | 'done';
 const inTab = (t: Tab, x: Experience, userId: number) => (t === 'all' ? true : t === 'mine' ? x.mentorId === userId : t === 'broad' ? x.kind === 'broad' : x.phase === t);
 
@@ -74,7 +94,7 @@ function saveView(v: ExpView): void {
 }
 
 export function ExperiencesPage() {
-  const { user } = useSession();
+  const { user, settings } = useSession();
   const { data, error, loading } = useApi<Experience[]>('/api/experiences', ['cadets', 'tasks', 'weeks', 'users']);
   const [view, setView] = useState<ExpView>(readView);
   const [tab, setTab] = useState<Tab>('all');
@@ -125,6 +145,9 @@ export function ExperiencesPage() {
         actions={
           <>
             {canCreate && view === 'list' && <BulkToggle />}
+            <button className="btn" disabled={!list.length} onClick={() => void exportFeedbacks(list, settings, settings.courseName, toast)} title="כל התנסות שבסינון בפורמט המשוב של הקורס - קובץ Word לכל אחת (במשוב שניתן - המשוב; לפניו - הטופס למילוי)">
+              <Icon name="file" /> ייצוא לפורמט
+            </button>
             <button className="btn" disabled={!list.length} onClick={() => void exportList(list)} title="ההתנסויות שבסינון - נפתח ב-Google Sheets ובאקסל">
               <Icon name="download" /> Sheets / אקסל
             </button>
@@ -245,7 +268,7 @@ export function ExperienceCard({ x, compact, leaving }: { x: Experience; compact
   }, [x.status]);
   const p = PHASE[x.phase];
   // the feedback given in the format comes as a Word file too - and before it is given, its form to fill in
-  const wordFile = x.status === 'done' ? x.canSeeFeedback && !!x.feedbackForm : x.canGiveFeedback || x.canEdit;
+  const wordFile = x.status === 'done' ? x.canSeeFeedback && !!(x.feedbackForm || x.strengths || x.improvements || x.feedback) : x.canGiveFeedback || x.canEdit;
   return (
     <SwipeRow itemId={x.id} label={`${x.role} - ${x.cadetName}`} leaving={leaving}>
     <div className={`card card-pad tone-edge t-${p.tone}${justDone ? ' just-cleared' : ''}`} style={{ padding: compact ? 12 : 16 }}>

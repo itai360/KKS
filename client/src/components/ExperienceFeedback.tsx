@@ -474,23 +474,46 @@ function AxesGuide() {
   );
 }
 
+/** a feedback given before the format, in its words: the general reference, the strengths kept, what to improve */
+function formOfText(x: Experience): ExperienceFeedbackForm | null {
+  if (!x.strengths && !x.improvements && !x.feedback) return null;
+  return {
+    general: x.feedback ?? '',
+    keep: x.strengths ? [{ title: 'חוזקות', axis: '', text: x.strengths }] : [],
+    improve: x.improvements ? [{ title: 'לשיפור', axis: '', text: x.improvements }] : [],
+  };
+}
+
 /**
- * The experience as a Word file in the feedback's format - Google Drive opens it as Google Docs: the feedback
- * given, or (before it is given) the form with the cadet, the experience and its date filled in.
+ * The experience in the course's feedback format, as a Word file (Google Drive opens it as Google Docs): the feedback
+ * given - in the format, or in its words from before it - or, before it is given, the form with the cadet, the
+ * experience and its date filled in. None for a feedback this person may not see.
  */
+export function experienceFeedbackFile(x: Experience, settings: Parameters<typeof docHeading>[0]): { name: string; data: Uint8Array } | null {
+  const given = x.status === 'done';
+  if (given && !x.canSeeFeedback) return null;
+  const form = given ? (x.feedbackForm ?? formOfText(x)) : null;
+  if (given && !form) return null;
+  const topic = experienceName(x.kind, x.role, x.span);
+  return {
+    name: feedbackDocName(x.cadetName, topic),
+    data: feedbackDocx({ kind: 'experience', heading: docHeading(settings), cadetName: x.cadetName, topic, date: experienceDates(x), form, score: given ? x.score : null }),
+  };
+}
+
 export function FeedbackWordButton({ x, small }: { x: Experience; small?: boolean }) {
   const { settings } = useSession();
   const given = x.status === 'done';
-  if (given && !x.feedbackForm) return null;
-  const form = given ? x.feedbackForm : null;
-  const download = () => {
-    const topic = experienceName(x.kind, x.role, x.span);
-    const file = feedbackDocx({ kind: 'experience', heading: docHeading(settings), cadetName: x.cadetName, topic, date: experienceDates(x), form, score: given ? x.score : null });
-    void shareOrSave(feedbackDocName(x.cadetName, topic), new Blob([file as BlobPart], { type: DOCX_TYPE }));
-  };
+  const file = experienceFeedbackFile(x, settings);
+  if (!file) return null;
   return (
-    <button type="button" className={`btn btn-ghost${small ? ' btn-sm' : ''}`} onClick={download} title={given ? 'המשוב כקובץ Word - נפתח ב-Google Docs' : 'טופס המשוב עם פרטי ההתנסות, למילוי - Word / Google Docs'}>
-      <Icon name="file" /> {given ? 'Docs / Word' : 'טופס משוב'}
+    <button
+      type="button"
+      className={`btn btn-ghost${small ? ' btn-sm' : ''}`}
+      onClick={() => void shareOrSave(file.name, new Blob([file.data as BlobPart], { type: DOCX_TYPE }))}
+      title={given ? 'המשוב בפורמט של הקורס - קובץ Word, נפתח ב-Google Docs' : 'טופס המשוב בפורמט של הקורס, עם פרטי ההתנסות - למילוי ב-Word / Google Docs'}
+    >
+      <Icon name="file" /> {given ? 'ייצוא לפורמט' : 'טופס משוב'}
     </button>
   );
 }
