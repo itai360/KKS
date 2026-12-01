@@ -294,6 +294,33 @@ describe('the same week in the previous course', () => {
     expect((await c.s3.get(`/api/tracks/999/previous-cycle/debriefs/${fieldDebrief}`)).status).toBe(404);
   });
 
+  it("gives each lesson of the previous cycle to one week: the week of its name, by number only when none has it", async () => {
+    const { weekId } = await fillCourse();
+    const ranges = (await c.cmd.post('/api/weeks', { name: 'שבוע מטווחים', startDate: '2026-10-04', endDate: '2026-10-08' })).body;
+    const rangesId = ranges.week?.id ?? ranges.id;
+    const d = (await c.s1.post('/api/debriefs', { kind: 'weekly', weekId: rangesId, title: 'תחקיר שבועי - מטווחים', occurredOn: '2026-10-08' })).body.debrief.id;
+    await c.s1.post(`/api/debriefs/${d}/items`, { kind: 'lesson', horizon: 'next', body: 'לתאם את המטווח חודש מראש' });
+    const numberOf = (id: number) => db().get<{ number: number }>('SELECT number FROM weeks WHERE id = ?', id)!.number;
+    const fieldNo = numberOf(weekId);
+    const rangesNo = numberOf(rangesId);
+    await startNew();
+
+    // the weeks were numbered otherwise this time: another week has the field week's number then
+    const add = async (name: string, start: string, end: string) => {
+      const r = (await c.cmd.post('/api/weeks', { name, startDate: start, endDate: end })).body;
+      return (r.week?.id ?? r.id) as number;
+    };
+    const opening = await add('שבוע פתיחה', '2027-03-07', '2027-03-11');
+    const field = await add('שבוע שטח', '2027-03-14', '2027-03-18');
+    const nav = await add('שבוע ניווטים', '2027-03-21', '2027-03-25');
+    for (const [id, n] of [[opening, fieldNo], [field, fieldNo + 10], [nav, rangesNo]]) db().run('UPDATE weeks SET number = ? WHERE id = ?', n, id);
+    const bodies = async (id: number) => ((await c.s3.get(`/api/lessons?week=${id}`)).body as { body: string }[]).map((l) => l.body);
+    expect(await bodies(field)).toEqual(['להקדים את תרגיל ההגנה ליום שני']);
+    expect(await bodies(opening)).toEqual([]);
+    // no week is named as the ranges week: its number says which
+    expect(await bodies(nav)).toEqual(['לתאם את המטווח חודש מראש']);
+  });
+
   it('finds the week by its number when the name changed', async () => {
     await fillCourse();
     await startNew();
@@ -366,6 +393,7 @@ describe("the previous cycle, for the staff", () => {
     await c.s1.post('/api/debriefs', { kind: 'weekly', weekId: secondThen, title: 'תחקיר שבועי', occurredOn: '2026-10-01' });
     // an activity's debrief in that week's days, given no week or track - and a week's own that says the track's word
     const run = (await c.s2.post('/api/debriefs', { title: 'תחקיר כש"ג', occurredOn: '2026-09-29' })).body.debrief.id as number;
+    await c.s2.post(`/api/debriefs/${run}/items`, { kind: 'lesson', horizon: 'next', body: 'להביא מים לכש"ג' });
     await c.s2.post('/api/debriefs', { kind: 'company', weekId: secondThen, title: 'תחקש שבוע כש"ג', occurredOn: '2026-10-01' });
     await startNew();
 
@@ -376,6 +404,10 @@ describe("the previous cycle, for the staff", () => {
     const prev = (await c.s3.get(`/api/weeks/${second}/previous-cycle`)).body as PreviousCycleWeek;
     expect(prev.week?.name).toBe('שבוע שטח');
     expect(prev.debriefs.map((d) => d.title)).toEqual(['תחקיר שבועי', 'תחקש שבוע כש"ג', 'תחקיר כש"ג']);
+    // the activity's lesson is for the activity, not for the week
+    expect(prev.debriefs.find((d) => d.id === run)).toMatchObject({ lessons: [], inBank: 0, plans: [] });
+    expect(((await c.s3.get(`/api/lessons?week=${second}`)).body as { body: string }[]).map((l) => l.body)).toEqual([]);
+    expect(((await c.s3.get('/api/weeks-previous-debriefs')).body as PreviousWeekDebriefs).weeks[second].find((d) => d.id === run)?.lessons).toBe(0);
 
     // the PT track says כש"ג among its words: the activity's debrief is its - not the week's own
     const pt = ((await c.cmd.get('/api/tracks')).body as { id: number; name: string }[]).find((t) => t.name === 'א"ג')!.id;

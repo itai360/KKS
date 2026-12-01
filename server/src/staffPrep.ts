@@ -6,6 +6,7 @@
 // where it ended and how many preparation weeks the course that ended already had: its own first
 // weeks are the rest of them.
 
+import { addDays } from '../../shared/dates';
 import { db } from './db';
 
 /** how many weeks of preparation follow the closing week */
@@ -38,6 +39,9 @@ interface After {
   done: number;
 }
 
+/** the preparation is the three weeks right after the closing week: a week that starts later is not of it */
+const prepEnd = (closingEnd: string) => addDays(closingEnd, STAFF_PREP_WEEKS * 7);
+
 const allWeeks = () => db().all<WeekLite>('SELECT id, name, start_date, end_date FROM weeks ORDER BY start_date, id');
 const closingOf = (weeks: WeekLite[]) => weeks.findLast((w) => CLOSING.test(w.name));
 
@@ -60,16 +64,17 @@ export function staffPrepWeeks(): Map<number, StaffPrep> {
     const anchor = list[0];
     list.forEach((w, i) => out.has(w.id) || out.set(w.id, { index: first + i, anchorId: anchor.id, before: anchor.start_date }));
   };
-  // the course that ended before this one: this course's first weeks finish its preparation
+  // the course that ended before this one: this course's first weeks finish its preparation - those of the weeks
+  // right after its closing week; the course's own weeks, after a break, are not
   const prev = after();
   if (prev && prev.done < STAFF_PREP_WEEKS) {
-    const list = weeks.filter((w) => w.start_date > prev.closingEnd).slice(0, STAFF_PREP_WEEKS - prev.done);
+    const list = weeks.filter((w) => w.start_date > prev.closingEnd && w.start_date < prepEnd(prev.closingEnd)).slice(0, STAFF_PREP_WEEKS - prev.done);
     if (list.length) mark(list, prev.done + 1);
   }
-  // this course's own closing week, and the weeks after it
+  // this course's own closing week, and the weeks right after it
   const closing = closingOf(weeks);
   if (closing) {
-    const list = weeks.filter((w) => w.start_date > closing.end_date).slice(0, STAFF_PREP_WEEKS);
+    const list = weeks.filter((w) => w.start_date > closing.end_date && w.start_date < prepEnd(closing.end_date)).slice(0, STAFF_PREP_WEEKS);
     if (list.length) mark(list, 1);
   }
   return out;
@@ -92,7 +97,7 @@ export function prepForNextCourse(): After | null {
   const weeks = allWeeks();
   const closing = closingOf(weeks) ?? weeks.at(-1);
   if (!closing) return null;
-  const done = weeks.filter((w) => w.start_date > closing.end_date).length;
+  const done = weeks.filter((w) => w.start_date > closing.end_date && w.start_date < prepEnd(closing.end_date)).length;
   return done >= STAFF_PREP_WEEKS ? null : { closingEnd: closing.end_date, done };
 }
 

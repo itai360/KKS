@@ -909,14 +909,20 @@ function bankRows(): BankRow[] {
 }
 
 /**
- * For a week: what an earlier cycle wrote for a week of the same number or name - not this week's own.
- * In the staff's preparation weeks after the closing week: every lesson kept for the next cycle, from
- * the debriefs held before them, whatever week or event it was written for.
+ * For a week: what an earlier cycle wrote for this week - not this week's own. Each lesson is for one week: the
+ * week of its name; by its number only when no week of this course has that name (the numbers move between
+ * cycles - week 5 then is not always week 5 now). In the staff's preparation weeks after the closing week: every
+ * lesson kept for the next cycle, from the debriefs held before them, whatever week or event it was written for.
  */
 function forWeek(rows: BankRow[], w: { id: number; number: number; name: string }, prep = staffPrepOf(w.id)): BankRow[] {
   if (prep) return rows.filter((r) => r.week_id !== w.id && r.occurred_on < prep.before);
   const key = searchKey(w.name);
-  return rows.filter((r) => r.kind !== 'track' && r.week_id !== w.id && (r.target_week === w.number || (!!r.target_key && r.target_key === key)));
+  const names = new Set(db().all<{ name: string }>('SELECT name FROM weeks').map((x) => searchKey(x.name)));
+  return rows.filter((r) => {
+    if (r.kind === 'track' || r.week_id === w.id) return false;
+    if (r.target_key && names.has(r.target_key)) return r.target_key === key;
+    return r.target_week !== null && r.target_week === w.number;
+  });
 }
 
 /** for an event: what was written for an event of that name - not by this very event */

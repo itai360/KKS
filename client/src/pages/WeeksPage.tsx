@@ -454,14 +454,31 @@ type Dialog = null | 'edit' | 'open' | 'close';
 
 /** what was done in this week in the previous course - and repeating it, at the same point of the week */
 /**
- * The week's debrief in the previous course: a link to read it, and the lessons it kept for this cycle. One already
- * among the lessons from the previous cycle (PriorLessons, decided on there) is not listed twice.
+ * The week's debriefs in the previous course: a link to read each, and the lessons the week's own (its weekly, its
+ * company's) kept for this cycle - the week's lessons. One already among the lessons from the previous cycle
+ * (PriorLessons, decided on there) is not listed twice. The other debriefs of its days (an activity's, a track's):
+ * links only - their lessons are for that activity or track, not for the week.
  */
 function PreviousWeekDebrief({ week: w }: { week: Week }) {
   const { viewing } = useSession();
   const { data } = useApi<PreviousCycleWeek | null>(viewing ? null : `/api/weeks/${w.id}/previous-cycle`, ['tasks', 'weeks', 'debriefs']);
   useScrollToPrevious(!!data?.debriefs.length);
   if (!data?.week || !data.debriefs.length) return null;
+  const own = data.debriefs.filter((d) => d.kind === 'weekly' || d.kind === 'company');
+  const others = data.debriefs.filter((d) => d.kind !== 'weekly' && d.kind !== 'company');
+  const link = (d: (typeof data.debriefs)[number]) => (
+    <Link to={`/weeks/${w.id}/previous-debrief/${d.id}`} className="prev-debrief-link">
+      <span className="grow col">
+        <span className="small strong">{d.title}</span>
+        <span className="tiny muted row gap-6 wrap">
+          <KindBadge kind={d.kind} />
+          {data.archiveName} · {shortDate(d.occurredOn)}
+          {d.status === 'draft' && ' · לא סוכם'}
+        </span>
+      </span>
+      <Icon name="chevronLeft" size={16} />
+    </Link>
+  );
   return (
     <div className="card prev-debrief-card" id="prev-debriefs">
       <div className="card-head">
@@ -469,19 +486,9 @@ function PreviousWeekDebrief({ week: w }: { week: Week }) {
         <h3 className="grow">{data.debriefs.length === 1 ? 'תחקיר השבוע במחזור הקודם' : 'התחקירים של השבוע במחזור הקודם'}</h3>
       </div>
       <div className="card-body col gap-12">
-        {data.debriefs.map((d) => (
+        {own.map((d) => (
           <div key={d.id} className="col gap-8">
-            <Link to={`/weeks/${w.id}/previous-debrief/${d.id}`} className="prev-debrief-link">
-              <span className="grow col">
-                <span className="small strong">{d.title}</span>
-                <span className="tiny muted row gap-6 wrap">
-                  <KindBadge kind={d.kind} />
-                  {data.archiveName} · {shortDate(d.occurredOn)}
-                  {d.status === 'draft' && ' · לא סוכם'}
-                </span>
-              </span>
-              <Icon name="chevronLeft" size={16} />
-            </Link>
+            {link(d)}
             {d.lessons.length > 0 && (
               <div>
                 <div className="label-caps">לקחים למחזור הבא</div>
@@ -516,6 +523,14 @@ function PreviousWeekDebrief({ week: w }: { week: Week }) {
             {!d.lessons.length && !d.inBank && !d.plans.length && <p className="tiny muted">לא נשמרו בו לקחים או מערכים לשיפור למחזור הבא.</p>}
           </div>
         ))}
+        {others.length > 0 && (
+          <div className="col gap-8">
+            {own.length > 0 && <div className="label-caps">תחקירים נוספים מימי השבוע</div>}
+            {others.map((d) => (
+              <div key={d.id}>{link(d)}</div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

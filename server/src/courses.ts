@@ -545,6 +545,9 @@ function weekDebriefRows(d: Db, week: Pick<PrevWeek, 'id' | 'start_date' | 'end_
   return [...own, ...others];
 }
 
+/** a week's own debrief (its weekly, its company's) - the one whose lessons are the week's */
+const weekOwn = (kind: string) => kind === 'weekly' || kind === 'company';
+
 const nextLessons = (d: Db, debriefId: number) =>
   d.all<{ id: number; body: string }>("SELECT id, body FROM debrief_items WHERE debrief_id = ? AND kind = 'lesson' AND horizon = 'next' ORDER BY sort, id", debriefId);
 
@@ -555,9 +558,10 @@ const nextLessons = (d: Db, debriefId: number) =>
 function previousWeekDebriefsOf(prev: Db, prevWeek: PrevWeek, weekId: number): PreviousWeekDebrief[] {
   const banked = new Set(lessonBank({ weekId }).map((l) => searchKey(l.body)));
   return weekDebriefRows(prev, prevWeek).map((r) => {
-    const all = nextLessons(prev, r.id);
+    // the week's lessons are its own debriefs' - an activity's or a track's are for that activity or track
+    const all = weekOwn(r.kind) ? nextLessons(prev, r.id) : [];
     const lessons = all.filter((l) => !banked.has(searchKey(l.body)));
-    return { id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons, inBank: all.length - lessons.length, plans: plansOf(r) };
+    return { id: r.id, kind: r.kind, title: r.title, occurredOn: r.occurred_on, status: r.status, lessons, inBank: all.length - lessons.length, plans: weekOwn(r.kind) ? plansOf(r) : [] };
   });
 }
 
@@ -569,7 +573,7 @@ export async function previousWeekDebriefs(): Promise<PreviousWeekDebriefs | nul
   for (const w of db().all<WeekRow>('SELECT id, number, name, start_date, lead_id FROM weeks')) {
     const match = matchingWeek(a.d, w);
     if (!match) continue;
-    const list = weekDebriefRows(a.d, match).map((r) => ({ id: r.id, kind: r.kind, title: r.title, lessons: nextLessons(a.d, r.id).length, plans: plansOf(r).length }));
+    const list = weekDebriefRows(a.d, match).map((r) => ({ id: r.id, kind: r.kind, title: r.title, lessons: weekOwn(r.kind) ? nextLessons(a.d, r.id).length : 0, plans: weekOwn(r.kind) ? plansOf(r).length : 0 }));
     if (list.length) weeks[w.id] = list;
   }
   return { archiveName: a.name, weeks };

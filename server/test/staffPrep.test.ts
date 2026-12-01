@@ -139,6 +139,15 @@ describe('the preparation across two courses', () => {
     expect(await prepOf()).toEqual({ 'הכנה ב': '2/3', 'הכנה ג': '3/3', 'שבוע 1 - קליטה': null });
   });
 
+  it("none, when the next course's weeks start after a break - each of them shows its own lessons only", async () => {
+    await ending(0);
+    // the closing week ended on 10.9: the course's own weeks begin more than three weeks later
+    const first = await week('שבוע 1 - קליטה', '2026-10-04', '2026-10-08');
+    await week('שבוע 2', '2026-10-11', '2026-10-15');
+    expect(await prepOf()).toEqual({ 'שבוע 1 - קליטה': null, 'שבוע 2': null });
+    expect(await lessonsOf(first)).toEqual([]);
+  });
+
   it('none, when the whole preparation was in the course that ended', async () => {
     await ending(3);
     await week('שבוע 1 - קליטה', '2026-10-04', '2026-10-08');
