@@ -36,6 +36,7 @@ import { OpenTaskList } from '../components/TaskRow';
 import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, FloatingActions, initials, Loading, Modal, openable, PageError, PageHead, Seg, Select, SuggestInput } from '../components/ui';
 import { api, changedFields, qs } from '../lib/api';
+import { saveFile } from '../lib/download';
 import { telHref, waHref } from '../lib/contact';
 import { saveSheet } from '../lib/sheet';
 import { fmtAgo, fmtDateTime, isoAt, todayKey } from '../lib/format';
@@ -406,8 +407,22 @@ function CadetForm({ cadet, teams, defaultTeam, onClose }: { cadet?: Cadet; team
   );
 }
 
-export function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }) {
+/** the columns of the course's list of contacts for an emergency, as it keeps them */
+export const CONTACT_COLUMNS = ['מס"ד', 'שם פרטי צוער', 'שם משפחה צוער', 'פלאפון', 'שם', 'קרבה', 'מספר פלאפון', 'כתובת'];
+
+/** an empty list in those columns, to fill and bring back (CSV, opens in Excel with its Hebrew) */
+function downloadContactsTemplate() {
+  const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  void saveFile('כתובות למקרה אסון.csv', new Blob([`\ufeff${CONTACT_COLUMNS.map(cell).join(',')}\r\n`], { type: 'text/csv;charset=utf-8' }));
+}
+
+/**
+ * A list of cadets to bring in - or, with `contacts`, the contacts for an emergency (pages/EmergencyPage.tsx): every
+ * row goes to the cadet of its name (or phone) and adds no one; the rows whose cadet is not here stay on screen.
+ */
+export function ImportCadets({ teams, onClose, contacts }: { teams: Team[]; onClose: () => void; contacts?: boolean }) {
   const toast = useToast();
+  const [missed, setMissed] = useState<string[]>([]);
   const [text, setText] = useState('');
   const [teamId, setTeamId] = useState('');
   const [link, setLink] = useState('');
@@ -423,7 +438,11 @@ export function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () =>
     try {
       const r = await fn();
       setText((current) => current.trim() ? `${current}\n${r.text}` : r.text);
-      setFound(`נמצאו ${r.cadets} צוערים${r.teams.length ? ` ב-${r.teams.length} צוותים (${r.teams.join(', ')})` : ''} בגיליון "${r.sheet}". בדקו את הרשימה ולחצו "ייבא".`);
+      setFound(
+        contacts
+          ? `נמצאו ${r.cadets} שורות בגיליון "${r.sheet}". בדקו את הרשימה ולחצו "ייבוא".`
+          : `נמצאו ${r.cadets} צוערים${r.teams.length ? ` ב-${r.teams.length} צוותים (${r.teams.join(', ')})` : ''} בגיליון "${r.sheet}". בדקו את הרשימה ולחצו "ייבא".`,
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -434,7 +453,24 @@ export function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () =>
   const submit = async () => {
     setError(null);
     try {
-      const r = await api.post<{ imported: number; updated: number; skipped: number; unmatched: number }>('/api/cadets/import', { text, teamId: teamId ? Number(teamId) : null });
+      const r = await api.post<{ imported: number; updated: number; skipped: number; unmatched: number; unmatchedNames: string[] }>('/api/cadets/import', {
+        text,
+        teamId: teamId && !contacts ? Number(teamId) : null,
+        contactsOnly: contacts || undefined,
+      });
+      if (contacts) {
+        emitLocalChange('cadets');
+        const done = `עודכנו ${r.updated} צוערים${r.skipped ? `, ${r.skipped} כבר היו מעודכנים` : ''}`;
+        // rows with no cadet here: they stay on screen, to be put right and brought again
+        if (r.unmatchedNames.length) {
+          setMissed(r.unmatchedNames);
+          toast({ title: `${done}. ${r.unmatched === 1 ? 'שורה אחת לא הותאמה' : `${r.unmatched} שורות לא הותאמו`} לצוער`, tone: 'orange' });
+          return;
+        }
+        toast({ title: `ייבוא הכתובות הסתיים: ${done}`, tone: 'green' });
+        onClose();
+        return;
+      }
       const parts = [
         `${r.imported} חדשים`,
         r.updated && `עודכנו פרטים ל-${r.updated}`,
@@ -450,7 +486,7 @@ export function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () =>
   };
   return (
     <Modal
-      title="ייבוא רשימת צוערים"
+      title={contacts ? 'ייבוא כתובות למקרה אסון' : 'ייבוא רשימת צוערים'}
       onClose={onClose}
       wide
       footer={
@@ -486,9 +522,33 @@ export function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () =>
           </button>
         </div>
         {found && <div className="info-box">{found}</div>}
+        {contacts ? (
+          <div className="info-box col gap-8">
+            <div>
+              העמודות, בשורת הכותרות של הגיליון: <b>{CONTACT_COLUMNS.join(', ')}</b>. כל שורה מותאמת לצוער לפי השם הפרטי ושם המשפחה (או לפי הפלאפון שלו), והכתובת למקרה אסון שלו מתעדכנת לפי הגיליון. לא נוספים צוערים חדשים: שורה שלא נמצא לה צוער מוצגת כאן לתיקון. אפשר גם להעתיק מהאקסל ולהדביק, עם שורת הכותרות.
+            </div>
+            <div>
+              <button type="button" className="btn btn-sm" onClick={downloadContactsTemplate}>
+                <Icon name="download" /> הורדת תבנית ריקה
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="info-box">
           אפשר גם להדביק רשימה או לכתוב שורה לכל צוער: <b>שם מלא, מספר אישי, טלפון, צוות</b>. רק השם חובה. עמודות של כתובת למקרה אסון (שם, קרבה, מספר פלאפון, כתובת) נקראות גם הן - בגיליון עם קבוצות, רק מה שתחת "פרטי הצוער" הוא של הצוער; וטבלה של אנשי קשר עם הטלפון של הצוער מתאימה כל שורה לצוער שלה. כל קובץ נוסף לרשימה שכבר כתבתם, והעמודות מזוהות לפי הכותרות שלו. צוותים שלא קיימים ייווצרו. צוער שכבר ברשימה לא ייווסף שוב: רק פרטים חסרים יושלמו, והצוות והפרטים שכבר הוזנו יישמרו. קישור ל-Google צריך להיות משותף ל"כל מי שיש לו את הקישור".
         </div>
+        )}
+        {missed.length > 0 && (
+          <div className="info-box warn" role="alert">
+            <b>לא נמצא צוער לשורות האלה</b> - בדקו את השם (כמו שהוא רשום ברשימת הצוערים) או את הפלאפון, ונסו שוב:
+            <ul className="mt-8">
+              {missed.map((n, i) => (
+                <li key={i}>{n}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {!contacts && (
         <Field label="שיוך כל הרשימה לצוות (לא חובה)">
           <Select className="select" value={teamId} onChange={(e) => setTeamId(e.target.value)} style={{ maxWidth: 260 }}>
             <option value="">לפי עמודת הצוות ברשימה</option>
@@ -499,7 +559,19 @@ export function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () =>
             ))}
           </Select>
         </Field>
-        <textarea className="textarea" style={{ minHeight: 220, fontFamily: 'var(--mono)' }} value={text} onChange={(e) => setText(e.target.value)} placeholder={'דניאל כהן, 8123456, 050-1234567, צוות 1\nמאיה לוי, 8123457, , צוות 2'} data-autofocus />
+        )}
+        <textarea
+          className="textarea"
+          style={{ minHeight: 220, fontFamily: 'var(--mono)' }}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setMissed([]);
+          }}
+          placeholder={contacts ? `${CONTACT_COLUMNS.join('\t')}\n1\tדניאל\tכהן\t050-1234567\tרות כהן\tאם\t052-7654321\tהרימון 4, עיר` : 'דניאל כהן, 8123456, 050-1234567, צוות 1\nמאיה לוי, 8123457, , צוות 2'}
+          aria-label={contacts ? 'רשימת הכתובות למקרה אסון' : 'רשימת הצוערים'}
+          data-autofocus
+        />
         <ErrorBox error={error} />
       </div>
     </Modal>

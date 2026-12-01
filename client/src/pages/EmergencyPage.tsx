@@ -91,7 +91,7 @@ export function EmergencyPage() {
         ))
       )}
       {editing && <EmergencyDialog cadet={editing} onClose={() => setEditing(null)} />}
-      {importing && <ImportCadets teams={teams} onClose={() => setImporting(false)} />}
+      {importing && <ImportCadets teams={teams} contacts onClose={() => setImporting(false)} />}
     </div>
   );
 }

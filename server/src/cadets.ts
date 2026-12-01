@@ -390,6 +390,8 @@ export function deleteCadet(id: number): void {
 export const importSchema = z.object({
   text: z.string().max(100_000),
   teamId: z.number().int().positive().nullable().optional(),
+  /** a list of contacts for an emergency (pages/EmergencyPage.tsx): it fills the cadets there are, and adds none */
+  contactsOnly: z.boolean().optional(),
 });
 
 const cleanNumber = (s: string) => s.replace(/\.0+$/, '').trim(); // 9397319.0 from a spreadsheet
@@ -412,7 +414,17 @@ export interface ImportResult {
   skipped: number;
   /** a row with no name whose phone or personal number is no cadet's: the contact it gave has no one to go to */
   unmatched: number;
+  /** a list of contacts only: the rows whose cadet was not found, as the list names them */
+  unmatchedNames: string[];
 }
+
+/** a name to compare: quotes, hyphens and spaces as one ("בן-דוד" and "בן דוד", "אבו ג'בל" and "אבו ג׳בל") */
+const nameKey = (s: string) =>
+  s
+    .replace(/["'״׳`]/g, '')
+    .replace(/[-־–]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /**
  * Paste a list, one cadet per line. With a header row (e.g. "שם פרטי, שם משפחה,
@@ -424,7 +436,7 @@ export interface ImportResult {
  * Each appended file may start a new header row with a different column order.
  */
 export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>): ImportResult {
-  const { text, teamId } = importSchema.parse(raw);
+  const { text, teamId, contactsOnly } = importSchema.parse(raw);
   const teams = new Map(listTeams().map((t) => [t.name.trim(), t.id]));
   type Existing = { id: number; first_name: string; last_name: string; personal_number: string; phone: string; team_id: number | null };
   const existing = db().all<Existing>('SELECT id, first_name, last_name, personal_number, phone, team_id FROM cadets');
@@ -435,6 +447,16 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
     return hits.length === 1 ? hits[0] : undefined;
   };
   const fullName = (first: string, last: string) => `${first} ${last}`.replace(/\s+/g, ' ').trim();
+  /**
+   * The cadet of a name: a row with a personal number finds by name only one listed without a number (the same
+   * name with another number is someone else); a row without one finds the one cadet of that name.
+   */
+  const byName = (name: string, pn: string) => {
+    const key = nameKey(name);
+    const hits = key ? existing.filter((c) => nameKey(fullName(c.first_name, c.last_name)) === key) : [];
+    if (pn) return hits.find((c) => !c.personal_number);
+    return hits.length === 1 ? hits[0] : undefined;
+  };
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   const split = (line: string) => line.split(line.includes('\t') ? '\t' : /;|,/).map((c) => c.trim());
 
@@ -442,7 +464,7 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
   let columns: (CadetColumn | null)[] | null = null;
   let previous: string[] | undefined;
 
-  const result: ImportResult = { imported: 0, updated: 0, skipped: 0, unmatched: 0 };
+  const result: ImportResult = { imported: 0, updated: 0, skipped: 0, unmatched: 0, unmatchedNames: [] };
   db().tx(() => {
     for (const line of lines) {
       const cols = split(line);
@@ -478,7 +500,15 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
       const emergency = { name: get('cName'), relation: get('cRelation'), phone: tidyPhone(get('cPhone')), address: get('cAddress') };
       const hasEmergency = Object.values(emergency).some(Boolean);
       const name = fullName(first, last);
-      const found = (pn && byPn.get(pn)) || (name ? existing.find((c) => !c.personal_number && fullName(c.first_name, c.last_name) === name) : undefined) || (phone ? byPhone(phone) : undefined);
+      const found = (pn && byPn.get(pn)) || (name ? byName(name, pn) : undefined) || (phone ? byPhone(phone) : undefined);
+
+      // a list of contacts adds no cadet: a row whose cadet is not here is said by its name, to be put right
+      if (contactsOnly && !found) {
+        if (!first && !hasEmergency) continue;
+        result.unmatched++;
+        if (result.unmatchedNames.length < 100) result.unmatchedNames.push(name || phone || pn);
+        continue;
+      }
 
       // a row of a contact only - no name: it goes to the cadet of that phone or personal number
       if (!first) {
@@ -489,8 +519,8 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
         }
       }
 
-      let team = teamId ?? null;
-      if (first && !team && teamName) {
+      let team = contactsOnly ? null : (teamId ?? null);
+      if (first && !team && teamName && !contactsOnly) {
         team = findTeam(teams, teamName);
         if (!team) {
           team = db().run('INSERT INTO teams(name, sort, created_at) VALUES (?, ?, ?)', teamName, newTeamNumber(teamName), nowIso()).id;
@@ -524,7 +554,13 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
       if (pn) byPn.set(pn, created);
       result.imported++;
     }
-    logActivity({ userId: actor.id, action: 'cadets_import', text: `${actor.display_name} ייבא רשימת צוערים: ${result.imported} חדשים, ${result.updated} עודכנו` });
+    logActivity({
+      userId: actor.id,
+      action: 'cadets_import',
+      text: contactsOnly
+        ? `${actor.display_name} ייבא כתובות למקרה אסון: ${result.updated} צוערים עודכנו`
+        : `${actor.display_name} ייבא רשימת צוערים: ${result.imported} חדשים, ${result.updated} עודכנו`,
+    });
   });
   changed('cadets');
   return result;

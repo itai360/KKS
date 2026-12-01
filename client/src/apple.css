@@ -1460,3 +1460,13 @@ input[type='radio'] {
     transform: none;
   }
 }
+
+/* a box that asks for something to be put right (the rows of an import with no cadet - pages/CadetsPage.tsx) */
+.info-box.warn {
+  background: var(--orange-bg);
+  color: var(--orange-ink);
+}
+.info-box.warn ul {
+  margin-block: 0;
+  padding-inline-start: 20px;
+}
