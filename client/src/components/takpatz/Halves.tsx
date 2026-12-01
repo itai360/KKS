@@ -3,6 +3,8 @@
 // shade, the experiences in its middle one, and under each the place the cadets go, in its light one; beside them
 // the broad roles of each half ("רוחב חציון א'"). Every experience and role is a slot: cadets are carried into it
 // (or tapped in), as many as weighed, in an order. The commander keeps the catalog from here: names, weeks, more.
+// Each half folds to its title (and its broad roles with it), remembered on this device, so the page is not one
+// long list.
 
 import { useState, type CSSProperties } from 'react';
 import {
@@ -20,6 +22,7 @@ import {
 } from '@shared/takpatz';
 import { ask } from '../Confirm';
 import { Icon } from '../Icon';
+import { Select } from '../ui';
 import { api } from '../../lib/api';
 import { Chip, inSlot, useBoard } from './boardCtx';
 import { catStyle, EditCell } from './common';
@@ -100,14 +103,14 @@ function Slot({ item, managing, mutate, row }: { item: TakpatzCatalogItem; manag
           {managing ? <EditCell value={item.name} label={`שם ${item.name}`} multiline={false} onSave={rename} /> : item.name}
         </span>
         {managing && item.kind !== 'role' ? (
-          <select className="tk-slot-weekpick" value={item.week ?? ''} onChange={(e) => void setWeek(e.target.value)} aria-label={`השבוע של ${item.name}`}>
+          <Select fit className="select tk-slot-weekpick" value={item.week ?? ''} onChange={(e) => void setWeek(e.target.value)} aria-label={`השבוע של ${item.name}`}>
             <option value="">ללא שבוע</option>
             {TAKPATZ_WEEKS.map((w) => (
               <option key={w.n} value={w.n}>
                 {weekName(w.n)}
               </option>
             ))}
-          </select>
+          </Select>
         ) : (
           item.week !== null && (
             <span className="tk-slot-week" title="משובץ כאן - משובץ גם בשבוע הזה בתקפ״צ">
@@ -128,18 +131,53 @@ function Slot({ item, managing, mutate, row }: { item: TakpatzCatalogItem; manag
   );
 }
 
+const FOLDED_KEY = 'kks.takpatz.folded';
+function readFolded(): TakpatzHalf[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]') as unknown;
+    return Array.isArray(v) ? TAKPATZ_HALVES.filter((h) => v.includes(h)) : [];
+  } catch {
+    return [];
+  }
+}
+function keepFolded(v: TakpatzHalf[]) {
+  try {
+    localStorage.setItem(FOLDED_KEY, JSON.stringify(v));
+  } catch {
+    /* a private window: folded for the visit */
+  }
+}
+
 export function Halves({ managing, mutate }: { managing: boolean; mutate: Mutate }) {
   const b = useBoard();
   const { view, filters } = b;
+  const [folded, setFolded] = useState<TakpatzHalf[]>(readFolded);
+  const fold = (h: TakpatzHalf) =>
+    setFolded((cur) => {
+      const next = cur.includes(h) ? cur.filter((x) => x !== h) : [...cur, h];
+      keepFolded(next);
+      return next;
+    });
+  const isOpen = (h: TakpatzHalf) => !folded.includes(h);
   // the week's filter: the experiences of that week alone
   const shown = (x: TakpatzCatalogItem) => filters.week === null || x.week === filters.week;
   const roles = (h: TakpatzHalf) => view.catalog.filter((x) => x.half === h && x.kind === 'role');
+  // a folded half still says how many are placed in it
+  const halfOf = new Map(view.catalog.map((x) => [x.id, x.half]));
+  const placedIn = (h: TakpatzHalf) => b.placements.filter((p) => p.catalogId !== null && halfOf.get(p.catalogId) === h).length;
+  const openHalves = TAKPATZ_HALVES.filter(isOpen);
   return (
     <section className="tk-halves2" aria-label="תכנון התנסויות צוותיות">
       {TAKPATZ_HALVES.map((h) => (
-        <div key={h} className="tk-hcol" aria-label={HALF_LABELS[h]}>
-          <h3 className="tk-hhead">{HALF_LABELS[h]}</h3>
-          {TAKPATZ_CATEGORIES.map((k) => {
+        <div key={h} className={`tk-hcol${isOpen(h) ? '' : ' is-folded'}`} aria-label={HALF_LABELS[h]}>
+          <h3 className="tk-hhead">
+            <button type="button" className="tk-hhead-btn" aria-expanded={isOpen(h)} onClick={() => fold(h)}>
+              <span>{HALF_LABELS[h]}</span>
+              {!isOpen(h) && <span className="tk-hhead-count">{placedIn(h)} שיבוצים</span>}
+              <Icon name="chevronDown" size={16} className="tk-hhead-chev" />
+            </button>
+          </h3>
+          {isOpen(h) && TAKPATZ_CATEGORIES.map((k) => {
             if (filters.category && filters.category !== k) return null;
             const items = view.catalog.filter((x) => x.half === h && x.kind === k && shown(x));
             if (!items.length && !managing) return null;
@@ -157,9 +195,9 @@ export function Halves({ managing, mutate }: { managing: boolean; mutate: Mutate
           })}
         </div>
       ))}
-      {(!filters.category || filters.category === 'broad_company') && filters.week === null && (
+      {(!filters.category || filters.category === 'broad_company') && filters.week === null && openHalves.length > 0 && (
         <div className="tk-hcol tk-roles2" aria-label="תפקידי רוחב לפי חציונים">
-          {TAKPATZ_HALVES.map((h) => (
+          {openHalves.map((h) => (
             <div key={h} className="tk-roles-half" style={catStyle('broad_company') as CSSProperties}>
               <div className="tk-hblock-title">רוחב {HALF_LABELS[h]}</div>
               {roles(h).map((r) => (

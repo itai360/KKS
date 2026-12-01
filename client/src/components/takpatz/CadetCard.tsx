@@ -15,7 +15,7 @@ import { formatAgo } from '@shared/dates';
 import { Icon } from '../Icon';
 import { Field, Modal } from '../ui';
 import { api } from '../../lib/api';
-import { catStyle, EditCell, OptionPick, StatusPill } from './common';
+import { catStyle, EditCell, OptionSelect, StatusPill } from './common';
 import type { PlacementDraft } from './PlacementEditor';
 
 type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
@@ -64,14 +64,18 @@ export function CadetCard({
         <div className="tk-cadet-grid">
           {/* as the course's document: the first mapping, and the third now */}
           <Field label="שליש">
-            <OptionPick options={view.thirdOptions} value={c.firstThird} label="שליש" onPick={(k) => void save({ firstThird: k })} />
+            <OptionSelect options={view.thirdOptions} value={c.firstThird} label="שליש" onChange={(k) => void save({ firstThird: k })} />
           </Field>
           <Field label="שליש עדכני">
-            <OptionPick options={view.thirdOptions} value={c.third} label="שליש עדכני" onPick={(k) => void save({ third: k })} />
+            <OptionSelect options={view.thirdOptions} value={c.third} label="שליש עדכני" onChange={(k) => void save({ third: k })} />
           </Field>
-          <Field label="דירוג בצוות">
-            <span className="strong">{c.rank ?? '-'}</span> <span className="muted tiny">(במיפוי השלישים)</span>
-          </Field>
+          <div className="field tk-cadet-rank">
+            <span>דירוג בצוות</span>
+            <div className="tk-cadet-rank-value">
+              <span className="strong">{c.rank ?? '-'}</span>
+              <span className="muted tiny">במיפוי השלישים</span>
+            </div>
+          </div>
         </div>
         {c.goals.map((g, i) => (
           <Field key={i} label={`יעד אישי ${i + 1}`}>

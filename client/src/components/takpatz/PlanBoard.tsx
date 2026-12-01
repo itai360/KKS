@@ -26,7 +26,7 @@ import {
 import { ask } from '../Confirm';
 import { Icon } from '../Icon';
 import { useToast } from '../Toasts';
-import { ErrorBox, Modal } from '../ui';
+import { ErrorBox, Modal, Select } from '../ui';
 import { api } from '../../lib/api';
 import { useMedia } from '../../lib/media';
 import { BoardContext, Chip, inSlot, NO_FILTERS, shownBy, useBoard, type BoardCtx, type Filters, type Picked } from './boardCtx';
@@ -210,7 +210,7 @@ function MainTable({ mode, onOpenCadet, onAdd, onFocus, onSaveProfile }: { mode:
                     const field = k === 'third1' ? 'firstThird' : 'third';
                     return (
                       <td key={k} className={`tk-mc tk-mc-third${frozenClass(k)}`} style={{ ...sticky(k), '--opt': optionOf(view.thirdOptions, c[field])?.color } as CSSProperties}>
-                        <OptionSelect options={view.thirdOptions} value={c[field]} label={`${k === 'third1' ? 'שליש' : 'שליש עדכני'} של ${c.name}`} disabled={b.readOnly} onChange={(v) => void onSaveProfile(c, { [field]: v })} />
+                        <OptionSelect options={view.thirdOptions} value={c[field]} label={`${k === 'third1' ? 'שליש' : 'שליש עדכני'} של ${c.name}`} disabled={b.readOnly} cell onChange={(v) => void onSaveProfile(c, { [field]: v })} />
                       </td>
                     );
                   }
@@ -921,46 +921,46 @@ export function PlanBoard({
     <BoardContext.Provider value={ctx}>
       <div ref={root} className={`tk-plan${panelOpen ? ' has-panel' : ''}${full ? ' is-full' : ''}${drag ? ' is-dragging' : ''}${focus !== null ? ' has-focus' : ''}`}>
         <div className="tk-plan-bar" role="toolbar" aria-label="סינון ופעולות">
-          <select className="select tk-filter" value={filters.cadet ?? ''} onChange={(e) => setF({ cadet: e.target.value ? Number(e.target.value) : null })} aria-label="סינון לפי צוער">
+          <Select fit className="select tk-filter" value={filters.cadet ?? ''} onChange={(e) => setF({ cadet: e.target.value ? Number(e.target.value) : null })} aria-label="סינון לפי צוער">
             <option value="">כל הצוערים</option>
             {view.cadets.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </select>
-          <select className="select tk-filter" value={filters.third ?? ''} onChange={(e) => setF({ third: e.target.value || null })} aria-label="סינון לפי שליש">
+          </Select>
+          <Select fit className="select tk-filter" value={filters.third ?? ''} onChange={(e) => setF({ third: e.target.value || null })} aria-label="סינון לפי שליש">
             <option value="">כל השלישים</option>
             {view.thirdOptions.map((o) => (
               <option key={o.key} value={o.key}>
                 {o.label}
               </option>
             ))}
-          </select>
-          <select className="select tk-filter" value={filters.week ?? ''} onChange={(e) => setF({ week: e.target.value === '' ? null : Number(e.target.value) })} aria-label="סינון לפי שבוע">
+          </Select>
+          <Select fit className="select tk-filter" value={filters.week ?? ''} onChange={(e) => setF({ week: e.target.value === '' ? null : Number(e.target.value) })} aria-label="סינון לפי שבוע">
             <option value="">כל השבועות</option>
             {view.weeks.map((w) => (
               <option key={w.n} value={w.n}>
                 שבוע {w.label} - {w.title}
               </option>
             ))}
-          </select>
-          <select className="select tk-filter" value={filters.category ?? ''} onChange={(e) => setF({ category: (e.target.value || null) as TakpatzCategory | null })} aria-label="סינון לפי סוג התנסות">
+          </Select>
+          <Select fit className="select tk-filter" value={filters.category ?? ''} onChange={(e) => setF({ category: (e.target.value || null) as TakpatzCategory | null })} aria-label="סינון לפי סוג התנסות">
             <option value="">כל הסוגים</option>
             {TAKPATZ_CATEGORIES.map((k) => (
               <option key={k} value={k}>
                 {CATEGORY_INFO[k].label}
               </option>
             ))}
-          </select>
-          <select className="select tk-filter" value={filters.status ?? ''} onChange={(e) => setF({ status: (e.target.value || null) as PlacementStatus | null })} aria-label="סינון לפי סטטוס שיבוץ">
+          </Select>
+          <Select fit className="select tk-filter" value={filters.status ?? ''} onChange={(e) => setF({ status: (e.target.value || null) as PlacementStatus | null })} aria-label="סינון לפי סטטוס שיבוץ">
             <option value="">כל הסטטוסים</option>
             {PLACEMENT_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {STATUS_NAMES[s]}
               </option>
             ))}
-          </select>
+          </Select>
           {filtered && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilters(NO_FILTERS)}>
               <Icon name="x" size={13} /> ניקוי סינון

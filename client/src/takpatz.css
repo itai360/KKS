@@ -418,38 +418,6 @@
   background: var(--orange-bg);
   color: var(--orange-ink);
 }
-.tk-third-pick {
-  display: inline-flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.tk-third-btn {
-  padding: 5px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--line-2);
-  background: var(--card);
-  color: var(--ink-2);
-  font-size: 13px;
-  cursor: pointer;
-}
-.tk-third-btn.on.t-upper {
-  background: var(--green-bg);
-  color: var(--green-ink);
-  border-color: currentColor;
-  font-weight: 600;
-}
-.tk-third-btn.on.t-middle {
-  background: var(--blue-bg);
-  color: var(--blue);
-  border-color: currentColor;
-  font-weight: 600;
-}
-.tk-third-btn.on.t-lower {
-  background: var(--orange-bg);
-  color: var(--orange-ink);
-  border-color: currentColor;
-  font-weight: 600;
-}
 .tk-third-counts {
   display: inline-flex;
   flex-wrap: wrap;
@@ -776,9 +744,23 @@
 }
 .tk-cadet-grid {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 12px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 16px;
   align-items: start;
+}
+.tk-cadet-grid > .field {
+  margin: 0;
+  min-width: 0;
+}
+.tk-cadet-rank-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 42px;
+  padding-top: 9px;
+}
+.tk-cadet-rank-value .strong {
+  font-size: 18px;
 }
 .tk-cadet-board {
   border-top: 1px solid var(--line);
@@ -973,11 +955,11 @@
   align-items: center;
   gap: 6px;
 }
-.tk-filter {
+.select.tk-filter {
   width: auto;
-  max-width: 170px;
-  height: 34px;
-  font-size: 13px;
+  max-width: 190px;
+  height: 36px;
+  font-size: 13.5px;
 }
 .tk-picked {
   position: sticky;
@@ -1062,6 +1044,15 @@
 .tk-frz {
   position: sticky;
   z-index: 2;
+}
+/* iPhone and iPad: a frozen cell left on the table's layer is at times not painted while the table glides
+   (the names went blank mid-scroll) - each one gets a layer of its own */
+.tk-frz,
+.tk-mh,
+.tk-board thead th,
+.tk-board .tk-sticky {
+  -webkit-transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0);
 }
 .tk-mh.tk-frz {
   z-index: 4;
@@ -1182,28 +1173,44 @@
   color: var(--muted);
 }
 /* the thirds: the course's options, each in its shade */
-.tk-opt-select {
-  width: 100%;
-  height: 32px;
-  padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--opt, transparent) 85%, var(--card));
+.select.tk-opt-select {
+  min-width: 0;
+  background-color: color-mix(in srgb, var(--opt, transparent) 85%, var(--card));
   color: #1d1d1f;
-  font: inherit;
-  font-size: 12.5px;
   font-weight: 600;
-  cursor: pointer;
 }
-.tk-opt-select.is-empty {
-  background: var(--card);
+.select.tk-opt-select.is-empty {
+  background-color: var(--field);
   color: var(--muted);
   font-weight: 400;
 }
-.tk-opt-select:disabled {
+/* in a table's cell: compact, the chevron close to the edge */
+.select.tk-opt-select.is-cell {
+  width: 100%;
+  height: 32px;
+  padding-inline: 8px 22px;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: 7px;
+  background-position: left 7px center;
+  font-size: 12.5px;
+}
+.select.tk-opt-select.is-cell.is-empty {
+  background-color: var(--card);
+}
+/* a narrow column: the whole word, no arrow beside it */
+.select.tk-opt-select.is-cell,
+.select.tk-opt-select.is-cell:focus {
+  padding-inline: 6px;
+  background-image: none;
+  text-align: center;
+}
+.select.tk-opt-select.is-cell .select-button-label {
+  text-align: center;
+}
+.select.tk-opt-select:disabled {
   cursor: default;
   opacity: 1;
-  appearance: none;
+  background-image: none;
 }
 .tk-opt {
   display: inline-flex;
@@ -1221,27 +1228,6 @@
   font-weight: 500;
   color: #555;
 }
-.tk-opt-btn {
-  padding: 5px 11px;
-  border: 1px solid color-mix(in srgb, var(--opt) 60%, var(--line));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--opt) 30%, var(--card));
-  color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: background-color 0.15s, transform 0.1s;
-}
-.tk-opt-btn.on {
-  background: var(--opt);
-  color: #1d1d1f;
-  font-weight: 700;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #000 35%, var(--opt));
-}
-.tk-opt-btn:active {
-  transform: scale(0.96);
-}
-
 /* ---------- a placement: a magnet in its kind's shade ---------- */
 .tk-mchip {
   position: relative;
@@ -1692,13 +1678,49 @@ body.tk-dragging * {
 }
 .tk-hhead {
   margin: 0;
-  padding: 7px 12px;
   border-radius: 8px;
   background: #434343;
   color: #fff;
   font-size: 14px;
   font-weight: 800;
-  text-align: center;
+}
+/* a half folds to its title, the count of what is placed in it beside it */
+.tk-hhead-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.tk-hhead-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tk-hhead-count {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #fff 18%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tk-hhead-chev {
+  transition: transform 0.28s var(--spring);
+}
+.tk-hcol.is-folded .tk-hhead-chev {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-hhead-chev {
+    transition: none;
+  }
 }
 .tk-hblock {
   border: 1px solid color-mix(in srgb, var(--cat-dark) 45%, var(--line));
@@ -1716,8 +1738,9 @@ body.tk-dragging * {
 }
 .tk-slots {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
   gap: 1px;
+  background: color-mix(in srgb, var(--cat-light) 45%, var(--card));
 }
 .tk-slot {
   display: flex;
@@ -1758,13 +1781,18 @@ body.tk-dragging * {
   font-weight: 700;
   white-space: nowrap;
 }
-.tk-slot-weekpick {
-  height: 24px;
+.select.tk-slot-weekpick {
+  width: auto;
+  max-width: 100%;
+  height: 26px;
+  padding-inline: 8px 22px;
   border: 0;
   border-radius: 6px;
-  background: color-mix(in srgb, #fff 60%, transparent);
-  font: inherit;
-  font-size: 11px;
+  background-color: color-mix(in srgb, #fff 60%, transparent);
+  background-position: left 6px center;
+  color: #1d1d1f;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 .tk-slot-body {
   display: flex;
@@ -1794,14 +1822,16 @@ body.tk-dragging * {
 .tk-slot-note.tk-edit,
 .tk-slot-note {
   min-height: 0;
-  padding: 2px 6px;
+  padding: 3px 8px;
   font-size: 11.5px;
   color: var(--muted);
-  background: var(--card);
+  background: color-mix(in srgb, var(--cat-light) 30%, var(--card));
+  border-top: 1px solid color-mix(in srgb, var(--cat-dark) 15%, var(--line));
 }
-.tk-slot-note .tk-placeholder {
+/* empty, it still says where a note goes - a phone has no hover to show it */
+.tk-slot-note.tk-edit.is-empty .tk-placeholder {
   font-size: 11px;
-  opacity: 0.55;
+  opacity: 0.85;
 }
 /* the roles of each half, a row each */
 .tk-roles-half {

@@ -8,7 +8,7 @@ import type { TakpatzCadet, TakpatzTeamView } from '@shared/takpatz';
 import { ask } from '../Confirm';
 import { Empty, Seg } from '../ui';
 import { api, ApiError } from '../../lib/api';
-import { OptionPick } from './common';
+import { OptionSelect } from './common';
 
 type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
 type Order = 'rank' | 'third' | 'name';
@@ -112,7 +112,7 @@ export function Thirds({ view, mutate }: { view: TakpatzTeamView; mutate: Mutate
               <tr key={c.id}>
                 <td className="strong">{c.name}</td>
                 <td>
-                  <OptionPick options={view.thirdOptions} value={c.third} label={`השליש של ${c.name}`} onPick={(k) => void save(c, { third: k })} />
+                  <OptionSelect options={view.thirdOptions} value={c.third} label={`השליש של ${c.name}`} onChange={(k) => void save(c, { third: k })} />
                 </td>
                 <td>
                   <RankInput c={c} onSave={(r) => saveRank(c, r)} />

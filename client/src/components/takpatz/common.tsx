@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { CATEGORY_INFO, STATUS_LABELS, type StageStatus, type TakpatzCategory, type TakpatzOption } from '@shared/takpatz';
 import { formatAgo } from '@shared/dates';
 import { Icon } from '../Icon';
+import { Select } from '../ui';
 
 /** a kind's three shades as CSS variables, for a chip, a bar or a block of the planning */
 export const catStyle = (c: TakpatzCategory): CSSProperties =>
@@ -153,57 +154,44 @@ export function OptionBadge({ options, value, empty = '-' }: { options: readonly
   );
 }
 
-/** a third picked from the course's options: the list in its order, the picked one in its shade */
+/**
+ * A third picked from the course's options, in the app's own list (ui Select): the list in its order, the
+ * field in the picked one's shade. `cell`: the compact one of a table's cell.
+ */
 export function OptionSelect({
   options,
   value,
   onChange,
   label,
   disabled,
+  cell,
 }: {
   options: readonly TakpatzOption[];
   value: string | null;
   onChange: (key: string | null) => void;
   label: string;
   disabled?: boolean;
+  cell?: boolean;
 }) {
   const o = optionOf(options, value);
   return (
-    <select
-      className={`tk-opt-select${o ? '' : ' is-empty'}`}
+    <Select
+      className={`select tk-opt-select${o ? '' : ' is-empty'}${cell ? ' is-cell' : ''}`}
       style={o ? ({ '--opt': o.color } as CSSProperties) : undefined}
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
       aria-label={label}
       disabled={disabled}
+      searchable={false}
     >
-      <option value="">-</option>
+      <option value="" data-shown={cell ? '-' : 'לא נקבע'}>
+        ללא
+      </option>
       {options.map((x) => (
         <option key={x.key} value={x.key}>
           {x.label}
         </option>
       ))}
-    </select>
-  );
-}
-
-/** the options as buttons, one picked (a second press clears it) */
-export function OptionPick({ options, value, onPick, label }: { options: readonly TakpatzOption[]; value: string | null; onPick: (key: string | null) => void; label: string }) {
-  return (
-    <div className="tk-third-pick" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          role="radio"
-          aria-checked={value === o.key}
-          className={`tk-opt-btn${value === o.key ? ' on' : ''}`}
-          style={{ '--opt': o.color } as CSSProperties}
-          onClick={() => onPick(value === o.key ? null : o.key)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    </Select>
   );
 }
