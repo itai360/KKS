@@ -19,6 +19,7 @@ import { addDays, isDateKey, localDateKey, zonedIso } from '../../shared/dates';
 import { byHe, byTeamAndName } from '../../shared/sort';
 import { axisTraits, FEEDBACK_POINTS, FEEDBACK_POINTS_MAX, feedbackMissing, feedbackText, pointProblem, pointName, pointsText, readFeedbackForm, SCORE_MAX, scoreText, tidyFeedback, type ExperienceFeedbackForm, type FeedbackPoint } from '../../shared/experienceFeedback';
 import { traitPlace } from '../../shared/evaluationTraits';
+import { phoneKey, resolveColumns, tidyPhone, type CadetColumn } from '../../shared/cadetColumns';
 import { DRESS_ITEMS, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview } from '../../shared/procedures';
 import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
@@ -103,6 +104,10 @@ export interface CadetRow {
   team_name: string | null;
   team_commander_id: number | null;
   phone: string;
+  emergency_name: string;
+  emergency_relation: string;
+  emergency_phone: string;
+  emergency_address: string;
   notes: string;
   status: CadetStatus;
 }
@@ -184,6 +189,7 @@ export function toCadet(actor: UserRow, c: CadetRow, records: RecordRow[]): Cade
     teamId: c.team_id,
     teamName: c.team_name,
     phone: c.phone,
+    emergency: { name: c.emergency_name ?? '', relation: c.emergency_relation ?? '', phone: c.emergency_phone ?? '', address: c.emergency_address ?? '' },
     notes: canManageCadet(actor, c) ? c.notes : '',
     status: c.status,
     recordCount: visible.length,
@@ -300,6 +306,14 @@ export const cadetSchema = z.object({
   personalNumber: z.string().trim().max(20).optional().default(''),
   teamId: z.number().int().positive().nullable().optional().default(null),
   phone: z.string().trim().max(30).optional().default(''),
+  emergency: z
+    .object({
+      name: z.string().trim().max(80).optional(),
+      relation: z.string().trim().max(40).optional(),
+      phone: z.string().trim().max(30).optional(),
+      address: z.string().trim().max(200).optional(),
+    })
+    .optional(),
   notes: z.string().max(4000).optional().default(''),
   status: z.enum(CADET_STATUSES).optional().default('active'),
 });
@@ -316,12 +330,16 @@ export function createCadet(actor: UserRow, raw: z.input<typeof cadetSchema>): n
   if (!may(actor, 'cadets') && teamCommander(c.teamId) !== actor.id) throw forbidden('ניתן להוסיף צוערים רק לצוות שבפיקודך');
   const at = nowIso();
   const id = db().run(
-    'INSERT INTO cadets(first_name, last_name, personal_number, team_id, phone, notes, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO cadets(first_name, last_name, personal_number, team_id, phone, emergency_name, emergency_relation, emergency_phone, emergency_address, notes, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     c.firstName,
     c.lastName,
     c.personalNumber,
     c.teamId,
     c.phone,
+    c.emergency?.name ?? '',
+    c.emergency?.relation ?? '',
+    c.emergency?.phone ?? '',
+    c.emergency?.address ?? '',
     c.notes,
     c.status,
     at,
@@ -341,12 +359,16 @@ export function updateCadet(actor: UserRow, id: number, raw: Partial<z.input<typ
   if (p.teamId !== undefined && p.teamId !== cur.team_id && !may(actor, 'cadets')) throw forbidden('העברת צוער בין צוותים שמורה למפקד הקורס');
   if (p.teamId) teamCommander(p.teamId);
   db().run(
-    'UPDATE cadets SET first_name = ?, last_name = ?, personal_number = ?, team_id = ?, phone = ?, notes = ?, status = ?, updated_at = ? WHERE id = ?',
+    'UPDATE cadets SET first_name = ?, last_name = ?, personal_number = ?, team_id = ?, phone = ?, emergency_name = ?, emergency_relation = ?, emergency_phone = ?, emergency_address = ?, notes = ?, status = ?, updated_at = ? WHERE id = ?',
     p.firstName ?? cur.first_name,
     p.lastName ?? cur.last_name,
     p.personalNumber ?? cur.personal_number,
     p.teamId !== undefined ? p.teamId : cur.team_id,
     p.phone ?? cur.phone,
+    p.emergency?.name ?? cur.emergency_name,
+    p.emergency?.relation ?? cur.emergency_relation,
+    p.emergency?.phone ?? cur.emergency_phone,
+    p.emergency?.address ?? cur.emergency_address,
     p.notes ?? cur.notes,
     p.status ?? cur.status,
     nowIso(),
@@ -369,16 +391,6 @@ export const importSchema = z.object({
   teamId: z.number().int().positive().nullable().optional(),
 });
 
-// column titles a pasted list may start with (as copied from Excel with its header row)
-const IMPORT_HEADERS: [RegExp, 'first' | 'last' | 'full' | 'pn' | 'phone' | 'team'][] = [
-  [/^שם פרטי$/, 'first'],
-  [/^שם משפחה$/, 'last'],
-  [/^(שם מלא|שם|name)$/i, 'full'],
-  [/^(מספר אישי|מ\.?\s?א\.?|מ"א)$/, 'pn'],
-  [/^(טלפון|נייד|פלאפון|מספר טלפון)$/, 'phone'],
-  [/^(צוות|team)$/i, 'team'],
-];
-
 const cleanNumber = (s: string) => s.replace(/\.0+$/, '').trim(); // 9397319.0 from a spreadsheet
 
 /** A team name as written in a list, against the teams that exist: "אלון" finds "צוות 1 - אלון" and the other way round. */
@@ -397,6 +409,8 @@ export interface ImportResult {
   updated: number;
   /** already listed as is */
   skipped: number;
+  /** a row with no name whose phone or personal number is no cadet's: the contact it gave has no one to go to */
+  unmatched: number;
 }
 
 /**
@@ -411,27 +425,33 @@ export interface ImportResult {
 export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>): ImportResult {
   const { text, teamId } = importSchema.parse(raw);
   const teams = new Map(listTeams().map((t) => [t.name.trim(), t.id]));
-  const existing = db().all<{ id: number; first_name: string; last_name: string; personal_number: string; phone: string; team_id: number | null }>(
-    'SELECT id, first_name, last_name, personal_number, phone, team_id FROM cadets',
-  );
+  type Existing = { id: number; first_name: string; last_name: string; personal_number: string; phone: string; team_id: number | null };
+  const existing = db().all<Existing>('SELECT id, first_name, last_name, personal_number, phone, team_id FROM cadets');
   const byPn = new Map(existing.filter((c) => c.personal_number).map((c) => [c.personal_number, c]));
+  const byPhone = (phone: string) => {
+    const key = phoneKey(phone);
+    const hits = key ? existing.filter((c) => phoneKey(c.phone) === key) : [];
+    return hits.length === 1 ? hits[0] : undefined;
+  };
   const fullName = (first: string, last: string) => `${first} ${last}`.replace(/\s+/g, ' ').trim();
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  const split = (line: string) => line.split(/\t|;|,/).map((c) => c.trim());
+  const split = (line: string) => line.split(line.includes('\t') ? '\t' : /;|,/).map((c) => c.trim());
 
-  // a header row: at least two cells are known column titles
-  let columns: (string | null)[] | null = null;
+  // a header row: at least two cells are known column titles (the contact's read around its "קרבה")
+  let columns: (CadetColumn | null)[] | null = null;
+  let previous: string[] | undefined;
 
-  const result: ImportResult = { imported: 0, updated: 0, skipped: 0 };
+  const result: ImportResult = { imported: 0, updated: 0, skipped: 0, unmatched: 0 };
   db().tx(() => {
     for (const line of lines) {
       const cols = split(line);
-      const titles = cols.map((cell) => IMPORT_HEADERS.find(([re]) => re.test(cell.replace(/\s+/g, ' ')))?.[1] ?? null);
+      const titles = resolveColumns(cols, previous);
+      previous = cols;
       if (titles.filter(Boolean).length >= 2) {
         columns = titles;
         continue;
       }
-      const get = (key: string) => (columns ? cols[columns.indexOf(key)] ?? '' : '');
+      const get = (key: CadetColumn) => (columns && columns.indexOf(key) >= 0 ? (cols[columns.indexOf(key)] ?? '') : '');
       let first: string;
       let last: string;
       let pn: string;
@@ -442,7 +462,7 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
         first = get('first') || full[0] || '';
         last = get('last') || (get('first') ? '' : full.slice(1).join(' '));
         pn = cleanNumber(get('pn'));
-        phone = get('phone');
+        phone = tidyPhone(get('phone'));
         teamName = get('team');
       } else {
         if (!cols[0] || /^(שם|name)/i.test(cols[0])) continue;
@@ -453,10 +473,23 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
         phone = cols[2] ?? '';
         teamName = cols[3] ?? '';
       }
-      if (!first) continue;
+      // the contact for an emergency, where the list has it
+      const emergency = { name: get('cName'), relation: get('cRelation'), phone: tidyPhone(get('cPhone')), address: get('cAddress') };
+      const hasEmergency = Object.values(emergency).some(Boolean);
+      const name = fullName(first, last);
+      const found = (pn && byPn.get(pn)) || (name ? existing.find((c) => !c.personal_number && fullName(c.first_name, c.last_name) === name) : undefined) || (phone ? byPhone(phone) : undefined);
+
+      // a row of a contact only - no name: it goes to the cadet of that phone or personal number
+      if (!first) {
+        if (!hasEmergency) continue;
+        if (!found) {
+          result.unmatched++;
+          continue;
+        }
+      }
 
       let team = teamId ?? null;
-      if (!team && teamName) {
+      if (first && !team && teamName) {
         team = findTeam(teams, teamName);
         if (!team) {
           team = db().run('INSERT INTO teams(name, sort, created_at) VALUES (?, ?, ?)', teamName, newTeamNumber(teamName), nowIso()).id;
@@ -464,14 +497,18 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
         }
       }
 
-      const name = fullName(first, last);
-      const found = (pn && byPn.get(pn)) || existing.find((c) => !c.personal_number && fullName(c.first_name, c.last_name) === name);
       if (found) {
         const changes: string[] = [];
         const values: (string | number | null)[] = [];
         if (team && !found.team_id) changes.push('team_id = ?'), values.push(team);
         if (pn && !found.personal_number) changes.push('personal_number = ?'), values.push(pn);
         if (phone && !found.phone) changes.push('phone = ?'), values.push(phone);
+        // the contact as the list has it now
+        if (hasEmergency) {
+          const now = db().get<Record<string, string>>('SELECT emergency_name, emergency_relation, emergency_phone, emergency_address FROM cadets WHERE id = ?', found.id)!;
+          for (const [k, v] of Object.entries(emergency))
+            if (v && now[`emergency_${k}`] !== v) changes.push(`emergency_${k} = ?`), values.push(v);
+        }
         if (changes.length) {
           db().run(`UPDATE cadets SET ${changes.join(', ')}, updated_at = ? WHERE id = ?`, ...values, nowIso(), found.id);
           Object.assign(found, { team_id: found.team_id ?? team, personal_number: found.personal_number || pn, phone: found.phone || phone });
@@ -480,7 +517,7 @@ export function importCadets(actor: UserRow, raw: z.input<typeof importSchema>):
         } else result.skipped++;
         continue;
       }
-      const id = createCadet(actor, { firstName: first, lastName: last, personalNumber: pn, phone, teamId: team });
+      const id = createCadet(actor, { firstName: first, lastName: last, personalNumber: pn, phone, teamId: team, emergency });
       const created = { id, first_name: first, last_name: last, personal_number: pn, phone, team_id: team };
       existing.push(created);
       if (pn) byPn.set(pn, created);

@@ -17200,3 +17200,28 @@ html:has(.subtask-fold) {
 .course-choice .badge {
   flex: none;
 }
+
+/* the contacts for an emergency: a cadet, their contact, the edit (pages/EmergencyPage.tsx) */
+.emergency-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.emergency-cadet {
+  flex: 0 0 150px;
+  color: inherit;
+}
+
+@media (max-width: 560px) {
+  .emergency-row {
+    flex-wrap: wrap;
+  }
+  .emergency-cadet {
+    flex-basis: 100%;
+  }
+}

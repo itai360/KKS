@@ -1157,6 +1157,15 @@ export interface Team {
   cadetCount: number;
 }
 
+/** a cadet's contact for an emergency (כתובת למקרה אסון) */
+export interface CadetEmergency {
+  name: string;
+  /** אמא, אבא, אחות... */
+  relation: string;
+  phone: string;
+  address: string;
+}
+
 export interface Cadet {
   id: number;
   firstName: string;
@@ -1166,6 +1175,8 @@ export interface Cadet {
   teamId: number | null;
   teamName: string | null;
   phone: string;
+  /** whom to reach, and where, in an emergency */
+  emergency: CadetEmergency;
   notes: string;
   status: CadetStatus;
   recordCount: number;

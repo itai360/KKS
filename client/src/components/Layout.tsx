@@ -225,7 +225,11 @@ export function useNavSections(): NavSection[] {
     label: 'צוערים',
     icon: 'cap',
     main: { to: '/cadets', label: 'צוערים', icon: 'cap', keywords: 'צוותים פטורים משמעת שיחות אישיות' },
-    items: [{ to: '/sociometric', label: 'סוציומטרי', icon: 'socio' }, procedures],
+    items: [
+      { to: '/sociometric', label: 'סוציומטרי', icon: 'socio' },
+      procedures,
+      { to: '/emergency', label: 'כתובת למקרה אסון', icon: 'home', keywords: 'כתובת אסון חירום איש קשר הורים קרבה טלפון הורה' },
+    ],
   };
   const cadets: NavSection = {
     title: 'סגל וצוערים',

@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cadetsFromSpreadsheet, googleDownloadUrls, readCsv, setSheetFetcher } from '../src/sheets';
 import { setup, staffMay, zip, type Ctx } from './helpers';
+import { phoneKey, resolveColumns } from '../../shared/cadetColumns';
+import type { Cadet } from '../../shared/types';
 
 /** A minimal .xlsx (stored zip entries): one sheet per array of rows. */
 function xlsx(sheets: Record<string, (string | number)[][]>): Buffer {
@@ -99,7 +101,7 @@ describe('importing cadets from a spreadsheet', () => {
     expect(res.body.cadets).toBe(3);
     await staffMay(c, { imports: false });
     expect((await c.s1.post('/api/cadets/import/file').set('content-type', 'application/octet-stream').send(gradeSheet)).status).toBe(403);
-    expect((await c.cmd.post('/api/cadets/import', { text: res.body.text })).body).toEqual({ imported: 3, updated: 0, skipped: 0 });
+    expect((await c.cmd.post('/api/cadets/import', { text: res.body.text })).body).toEqual({ imported: 3, updated: 0, skipped: 0, unmatched: 0 });
   });
 
   it('downloads a shared Google sheet; one that is not shared says how to share it', async () => {
@@ -125,7 +127,7 @@ describe('importing cadets from a spreadsheet', () => {
     await c.cmd.post('/api/cadets/import', { text: 'שם פרטי\tשם משפחה\tמספר אישי\tצוות\nיהב\tגור אריה\t9397319\tגיורא\nעמית\tשמש\t\tגיורא' });
     // Existing teams stay; עמית שמש gets his missing personal number.
     const r = await c.cmd.post('/api/cadets/import', { text: 'שם מלא\tמספר אישי\tצוות\nיהב גור אריה\t9397319\tאלון\nעמית שמש\t9198271\tגיורא\nסתיו שגב\t9416936\tאלון' });
-    expect(r.body).toEqual({ imported: 1, updated: 1, skipped: 1 });
+    expect(r.body).toEqual({ imported: 1, updated: 1, skipped: 1, unmatched: 0 });
     const cadets = (await c.cmd.get('/api/cadets')).body as { fullName: string; personalNumber: string; teamId: number }[];
     expect(cadets).toHaveLength(3);
     expect(cadets.find((x) => x.fullName === 'יהב גור אריה')?.teamId).not.toBe(team1);
@@ -143,11 +145,80 @@ describe('importing cadets from a spreadsheet', () => {
       'שם פרטי\tשם משפחה\tמספר אישי\tטלפון\tצוות\nיעל\tמקובץ\t9000002\t0502222222\tצוות קובץ\n' +
       'צוות,מספר אישי,שם מלא\nצוות נוסף,9000003,איתי מקובץ\n' +
       'שם מלא\tמספר אישי\tטלפון\tצוות\nנועם ידני\t9000001\t0509999999\tצוות קובץ';
-    expect((await c.cmd.post('/api/cadets/import', { text })).body).toEqual({ imported: 3, updated: 0, skipped: 1 });
+    expect((await c.cmd.post('/api/cadets/import', { text })).body).toEqual({ imported: 3, updated: 0, skipped: 1, unmatched: 0 });
     const cadets = (await c.cmd.get('/api/cadets')).body as { fullName: string; personalNumber: string; phone: string; teamName: string }[];
     expect(cadets).toHaveLength(3);
     expect(cadets.find((x) => x.personalNumber === '9000001')).toMatchObject({ fullName: 'נועם ידני', phone: '0501111111', teamName: 'צוות ידני' });
     expect(cadets.find((x) => x.personalNumber === '9000002')).toMatchObject({ fullName: 'יעל מקובץ', phone: '0502222222', teamName: 'צוות קובץ' });
     expect(cadets.find((x) => x.personalNumber === '9000003')).toMatchObject({ fullName: 'איתי מקובץ', teamName: 'צוות נוסף' });
+  });
+});
+
+describe('the contact for an emergency (כתובת למקרה אסון)', () => {
+  let c: Ctx;
+  beforeEach(async () => {
+    c = await setup();
+  });
+
+  // made-up people: the cadet's details under "פרטי הצוער", the contact under its own group
+  const grouped = xlsx({
+    רשימה: [
+      ['פרטי הצוער', '', '', '', 'כתובת למקרה אסון', '', '', ''],
+      ['שם פרטי', 'שם משפחה', 'צוות', 'פלאפון', 'שם', 'קרבה', 'מספר פלאפון', 'כתובת'],
+      ['דנה', 'לדוגמה', 'צוות א', '050-0000001', 'רות לדוגמה', 'אמא', '050-0000101', 'הדוגמה 1, עיר לדוגמה'],
+      ['יואב', 'בדיקה', 'צוות א', '050-0000002', 'משה בדיקה', 'אבא', '050-0000102', 'הניסיון 2 דירה 3'],
+    ],
+  });
+
+  it("reads the cadet's group and the contact's group apart - the contact's name is not the cadet's", async () => {
+    const r = cadetsFromSpreadsheet(grouped);
+    expect(r.cadets).toBe(2);
+    expect(r.text.split('\n')[0].split('\t')).toEqual(['שם פרטי', 'שם משפחה', 'מספר אישי', 'טלפון', 'צוות', 'שם איש קשר', 'קרבה', 'טלפון איש קשר', 'כתובת למקרה אסון']);
+    expect((await c.cmd.post('/api/cadets/import', { text: r.text })).body).toEqual({ imported: 2, updated: 0, skipped: 0, unmatched: 0 });
+    const cadets = (await c.cmd.get('/api/cadets')).body as Cadet[];
+    expect(cadets.find((x) => x.fullName === 'דנה לדוגמה')).toMatchObject({ phone: '050-0000001', teamName: 'צוות א', emergency: { name: 'רות לדוגמה', relation: 'אמא', phone: '050-0000101', address: 'הדוגמה 1, עיר לדוגמה' } });
+    expect(cadets.map((x) => x.fullName).sort()).toEqual(['דנה לדוגמה', 'יואב בדיקה'].sort());
+  });
+
+  it("a pasted table of contacts goes to the cadets by their phones - the rest are counted, not added", async () => {
+    const a = (await c.cmd.post('/api/cadets', { firstName: 'נועה', lastName: 'ניסוי', phone: '0500000003' })).body.cadet.id as number;
+    await c.cmd.post('/api/cadets', { firstName: 'עומר', lastName: 'ניסוי', phone: '050-0000004' });
+    // as copied from the sheet: the cadet's phone, then the contact - its name just before "קרבה"
+    const text = [
+      'פלאפון\tשם\tקרבה\tמספר פלאפון\tכתובת',
+      '050-0000003\tשרה ניסוי\tאמא\t050-0000103\tהשקד 5, עיר לדוגמה',
+      '+972 50-000-0004\tדוד ניסוי\tאבא\t500000104\tהתמר 6',
+      '050-0000099\tמישהו\tאח\t050-0000199\tלא ידוע 1',
+    ].join('\n');
+    expect((await c.cmd.post('/api/cadets/import', { text })).body).toEqual({ imported: 0, updated: 2, skipped: 0, unmatched: 1 });
+    const one = (await c.cmd.get(`/api/cadets/${a}`)).body.cadet as Cadet;
+    expect(one.emergency).toEqual({ name: 'שרה ניסוי', relation: 'אמא', phone: '050-0000103', address: 'השקד 5, עיר לדוגמה' });
+    expect(((await c.cmd.get('/api/cadets')).body as Cadet[]).length).toBe(2);
+    // a phone the sheet kept as a number gets its zero back
+    expect(((await c.cmd.get('/api/cadets')).body as Cadet[]).find((x) => x.firstName === 'עומר')!.emergency.phone).toBe('0500000104');
+    // the same again changes nothing
+    expect((await c.cmd.post('/api/cadets/import', { text })).body).toEqual({ imported: 0, updated: 0, skipped: 2, unmatched: 1 });
+  });
+
+  it('is written in the cadet\'s details, by whoever may edit them', async () => {
+    const id = (await c.cmd.post('/api/cadets', { firstName: 'גיל', lastName: 'דוגמה' })).body.cadet.id as number;
+    const res = await c.cmd.patch(`/api/cadets/${id}`, { emergency: { name: 'אורנה דוגמה', relation: 'אמא', phone: '050-0000105', address: 'הגפן 7' } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.cadet.emergency).toEqual({ name: 'אורנה דוגמה', relation: 'אמא', phone: '050-0000105', address: 'הגפן 7' });
+    // a part changed: the rest stays
+    expect((await c.cmd.patch(`/api/cadets/${id}`, { emergency: { address: 'הגפן 8' } })).body.cadet.emergency).toMatchObject({ name: 'אורנה דוגמה', address: 'הגפן 8' });
+  });
+});
+
+describe('the columns of a cadet list', () => {
+  it('finds the contact around its relation, and keeps each column once', () => {
+    expect(resolveColumns(['פלאפון', 'שם', 'קרבה', 'מספר פלאפון', 'כתובת'])).toEqual(['phone', 'cName', 'cRelation', 'cPhone', 'cAddress']);
+    expect(resolveColumns(['שם', 'מ"א', 'טלפון', 'טלפון'])).toEqual(['full', 'pn', 'phone', null]);
+    expect(resolveColumns(['שם', 'שם', 'קרבה'], ['פרטי הצוער', 'איש קשר לחירום', ''])).toEqual(['full', 'cName', 'cRelation']);
+    // only the cadet's group, when there is one: another group's columns are not read
+    expect(resolveColumns(['שם', 'טלפון', 'שם'], ['פרטי הצוער', '', 'פרטי המפקד'])).toEqual(['full', 'phone', null]);
+    expect(phoneKey('+972 54-123-4567')).toBe('0541234567');
+    expect(phoneKey('541234567')).toBe('0541234567');
+    expect(phoneKey('12')).toBe('');
   });
 });

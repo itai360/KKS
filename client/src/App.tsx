@@ -51,6 +51,7 @@ const WeeklyReportPage = lazyPage(() => import('./pages/ReportsPage'), 'WeeklyRe
 const RequestsPage = lazyPage(() => import('./pages/RequestsPage'), 'RequestsPage');
 const EntriesPage = lazyPage(() => import('./pages/EntriesPage'), 'EntriesPage');
 const ProceduresPage = lazyPage(() => import('./pages/ProceduresPage'), 'ProceduresPage');
+const EmergencyPage = lazyPage(() => import('./pages/EmergencyPage'), 'EmergencyPage');
 const DashboardPage = lazyPage(() => import('./pages/DashboardPage'), 'DashboardPage');
 const SearchPage = lazyPage(() => import('./pages/SearchPage'), 'SearchPage');
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
@@ -176,6 +177,7 @@ function AuthedRoutes() {
               <Route path="/staff-checks" element={<StaffChecksPage />} />
               <Route path="/activity-files" element={<ActivityFilesPage />} />
               <Route path="/procedures" element={<ProceduresPage />} />
+              <Route path="/emergency" element={<EmergencyPage />} />
               <Route path="/evaluations" element={<EvaluationsPage />} />
               <Route path="/sociometric" element={<SociometricPage />} />
               <Route path="/takpatz" element={<TakpatzHome />} />

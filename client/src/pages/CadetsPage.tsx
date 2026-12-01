@@ -28,6 +28,7 @@ import { DisciplineSummary, GuideModal, NotesBadge, timeLabel, useGuide } from '
 import { ContactButtons } from '../components/ContactButtons';
 import { DocPager, useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
+import { EmergencyCard } from '../components/EmergencyContact';
 import { Icon } from '../components/Icon';
 import { DateTimeInputs, useNewTask } from '../components/NewTask';
 import { unlessHeld, useRowMenu, type RowMenuItem } from '../components/RowMenu';
@@ -405,7 +406,7 @@ function CadetForm({ cadet, teams, defaultTeam, onClose }: { cadet?: Cadet; team
   );
 }
 
-function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }) {
+export function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const [teamId, setTeamId] = useState('');
@@ -433,8 +434,13 @@ function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }
   const submit = async () => {
     setError(null);
     try {
-      const r = await api.post<{ imported: number; updated: number; skipped: number }>('/api/cadets/import', { text, teamId: teamId ? Number(teamId) : null });
-      const parts = [`${r.imported} חדשים`, r.updated && `הושלמו פרטים חסרים ל-${r.updated}`, r.skipped && `${r.skipped} כבר היו ברשימה`].filter(Boolean);
+      const r = await api.post<{ imported: number; updated: number; skipped: number; unmatched: number }>('/api/cadets/import', { text, teamId: teamId ? Number(teamId) : null });
+      const parts = [
+        `${r.imported} חדשים`,
+        r.updated && `עודכנו פרטים ל-${r.updated}`,
+        r.skipped && `${r.skipped} כבר היו ברשימה`,
+        r.unmatched && `${r.unmatched === 1 ? 'שורה אחת' : `${r.unmatched} שורות`} בלי צוער עם אותו טלפון או מספר אישי`,
+      ].filter(Boolean);
       toast({ title: `ייבוא הצוערים הסתיים: ${parts.join(', ')}`, tone: 'green' });
       emitLocalChange('cadets');
       onClose();
@@ -481,7 +487,7 @@ function ImportCadets({ teams, onClose }: { teams: Team[]; onClose: () => void }
         </div>
         {found && <div className="info-box">{found}</div>}
         <div className="info-box">
-          אפשר גם להדביק רשימה או לכתוב שורה לכל צוער: <b>שם מלא, מספר אישי, טלפון, צוות</b>. רק השם חובה. כל קובץ נוסף לרשימה שכבר כתבתם, והעמודות מזוהות לפי הכותרות שלו. צוותים שלא קיימים ייווצרו. צוער שכבר ברשימה לא ייווסף שוב: רק פרטים חסרים יושלמו, והצוות והפרטים שכבר הוזנו יישמרו. קישור ל-Google צריך להיות משותף ל"כל מי שיש לו את הקישור".
+          אפשר גם להדביק רשימה או לכתוב שורה לכל צוער: <b>שם מלא, מספר אישי, טלפון, צוות</b>. רק השם חובה. עמודות של כתובת למקרה אסון (שם, קרבה, מספר פלאפון, כתובת) נקראות גם הן - בגיליון עם קבוצות, רק מה שתחת "פרטי הצוער" הוא של הצוער; וטבלה של אנשי קשר עם הטלפון של הצוער מתאימה כל שורה לצוער שלה. כל קובץ נוסף לרשימה שכבר כתבתם, והעמודות מזוהות לפי הכותרות שלו. צוותים שלא קיימים ייווצרו. צוער שכבר ברשימה לא ייווסף שוב: רק פרטים חסרים יושלמו, והצוות והפרטים שכבר הוזנו יישמרו. קישור ל-Google צריך להיות משותף ל"כל מי שיש לו את הקישור".
         </div>
         <Field label="שיוך כל הרשימה לצוות (לא חובה)">
           <Select className="select" value={teamId} onChange={(e) => setTeamId(e.target.value)} style={{ maxWidth: 260 }}>
@@ -777,6 +783,7 @@ export function CadetPage() {
           {data.weaponForms.length > 0 && <WeaponFormsCard cadetId={c.id} forms={data.weaponForms} onNew={viewing ? undefined : () => setDialog('weapon')} />}
           {(c.canEdit || data.exemptions.length > 0) && <ExemptionsCard cadet={c} exemptions={data.exemptions} />}
           {c.canManage && <SocioCard cadetId={c.id} />}
+          <EmergencyCard cadet={c} />
           <Development detail={data} />
           {c.notes && (
             <div className="card card-pad">

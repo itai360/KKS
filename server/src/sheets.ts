@@ -6,6 +6,7 @@
 import { inflateRawSync } from 'node:zlib';
 import { badRequest, HttpError } from './core';
 import { readLimited } from './netguard';
+import { COLUMN_TITLES, resolveColumns, type CadetColumn } from '../../shared/cadetColumns';
 
 type Table = string[][];
 
@@ -152,18 +153,11 @@ export function readSpreadsheet(buf: Buffer): { name: string; rows: Table }[] {
 
 // ---------------- finding the cadets in a sheet ----------------
 
-const TITLES: [RegExp, 'first' | 'last' | 'full' | 'pn' | 'phone' | 'team'][] = [
-  [/^שם פרטי$/, 'first'],
-  [/^שם משפחה$/, 'last'],
-  [/^(שם מלא|שם|שם הצוער|name)$/i, 'full'],
-  [/^(מספר אישי|מ\.?\s?א\.?|מ"א)$/, 'pn'],
-  [/^(טלפון|נייד|פלאפון|מספר טלפון)$/, 'phone'],
-  [/^(צוות|team)$/i, 'team'],
-];
-const titleOf = (cell: string) => TITLES.find(([re]) => re.test(cell.replace(/\s+/g, ' ').trim()))?.[1] ?? null;
 const isNumber = (s: string) => /^\d+(\.\d+)?$/.test(s.trim());
 const filled = (r: string[]) => r.filter((x) => x.trim() !== '');
 const clean = (s: string) => s.replace(/[\t;,]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** an address keeps its commas - the paste import splits a line by tabs when it has them */
+const cleanKeep = (s: string) => s.replace(/[\t\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 export interface SheetImport {
   text: string;
@@ -172,13 +166,20 @@ export interface SheetImport {
   teams: string[];
 }
 
-/** A header row with the columns we know, cadets under it, maybe in sections titled with the team. */
+const CONTACT: CadetColumn[] = ['cName', 'cRelation', 'cPhone', 'cAddress'];
+
+/**
+ * A header row with the columns we know, cadets under it, maybe in sections titled with the team. Where the row
+ * above it titles groups of columns ("פרטי הצוער", "כתובת למקרה אסון"), the cadet's details are those under the
+ * cadet's group, and the contact for an emergency those under its own (shared/cadetColumns.ts).
+ */
 function fromHeaderRow(rows: Table): Omit<SheetImport, 'sheet'> | null {
-  const h = rows.slice(0, 10).findIndex((r) => r.map(titleOf).filter(Boolean).length >= 2);
+  const h = rows.slice(0, 10).findIndex((r, i) => resolveColumns(r, rows[i - 1]).filter(Boolean).length >= 2);
   if (h < 0) return null;
-  const cols = rows[h].map(titleOf);
-  const at = (r: string[], key: string) => (cols.indexOf(key as never) >= 0 ? (r[cols.indexOf(key as never)] ?? '').trim() : '');
-  const out: string[][] = [];
+  const cols = resolveColumns(rows[h], rows[h - 1]);
+  const at = (r: string[], key: CadetColumn) => (cols.indexOf(key) >= 0 ? (r[cols.indexOf(key)] ?? '').trim() : '');
+  const contact = CONTACT.filter((k) => cols.includes(k));
+  const out: { first: string; last: string; full: string; pn: string; phone: string; team: string; contact: string[] }[] = [];
   let section = '';
   for (const r of rows.slice(h + 1)) {
     const cells = filled(r);
@@ -191,15 +192,19 @@ function fromHeaderRow(rows: Table): Omit<SheetImport, 'sheet'> | null {
     const first = at(r, 'first');
     const last = at(r, 'last');
     const full = at(r, 'full') || `${first} ${last}`.trim();
-    if (!full) continue;
+    const pn = at(r, 'pn').replace(/\.0+$/, '');
+    const phone = at(r, 'phone');
+    const theirs = contact.map((k) => at(r, k));
+    // no name: a contact for the cadet of that phone or number - or nothing
+    if (!full && !(theirs.some(Boolean) && (phone || pn))) continue;
     const team = at(r, 'team');
-    out.push([first, last, full, at(r, 'pn').replace(/\.0+$/, ''), at(r, 'phone'), team && !isNumber(team) ? team : section]);
+    out.push({ first, last, full, pn, phone, team: team && !isNumber(team) ? team : section, contact: theirs });
   }
   if (!out.length) return null;
   const split = cols.includes('first') || cols.includes('last');
-  const header = split ? ['שם פרטי', 'שם משפחה', 'מספר אישי', 'טלפון', 'צוות'] : ['שם מלא', 'מספר אישי', 'טלפון', 'צוות'];
-  const lines = out.map(([first, last, full, pn, phone, team]) => (split ? [first, last, pn, phone, team] : [full, pn, phone, team]).map(clean).join('\t'));
-  return { text: [header.join('\t'), ...lines].join('\n'), cadets: out.length, teams: [...new Set(out.map((o) => o[5]).filter(Boolean))] };
+  const header = [...(split ? ['first', 'last'] : ['full']), 'pn', 'phone', 'team', ...contact].map((k) => COLUMN_TITLES[k as CadetColumn]);
+  const lines = out.map((o) => [...(split ? [o.first, o.last] : [o.full]), o.pn, o.phone, o.team].map(clean).concat(o.contact.map(cleanKeep)).join('\t'));
+  return { text: [header.join('\t'), ...lines].join('\n'), cadets: out.filter((o) => o.full).length, teams: [...new Set(out.map((o) => o.team).filter(Boolean))] };
 }
 
 /** A column for each team: the team in the first row, its cadets' names under it. */
