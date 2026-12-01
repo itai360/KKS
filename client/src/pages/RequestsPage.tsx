@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { REQUEST_TYPE_LABELS } from '@shared/constants';
 import { diffDays } from '@shared/dates';
-import type { Task, TaskRequest } from '@shared/types';
+import type { ActivityFile, Task, TaskRequest } from '@shared/types';
+import { useAwaitingActivityFiles } from '../components/ActivityFiles';
 import { BulkCheck, BulkScope, BulkToggle } from '../components/Bulk';
 import { Decided, useDecision } from '../components/Decision';
 import { DoneDrawer } from '../components/DoneDrawer';
@@ -23,7 +24,7 @@ export function RequestsPage() {
   const history = useApi<TaskRequest[]>('/api/requests?status=all', ['requests', 'tasks', 'users']);
   const approvals = useApi<Task[]>('/api/tasks?status=pending_approval', ['tasks']);
   // decided while the page is open: each emptied list says how many of its own were handled
-  const [handled, setHandled] = useState({ approvals: 0, requests: 0 });
+  const [handled, setHandled] = useState({ approvals: 0, requests: 0, files: 0 });
   const decided = (k: keyof typeof handled) => () => setHandled((h) => ({ ...h, [k]: h[k] + 1 }));
 
   const toDecide = (pending.data ?? []).filter((r) => r.requestedBy !== user.id);
@@ -34,11 +35,13 @@ export function RequestsPage() {
   }, [history.data, user.id]);
   const leavingMine = useLeaving(myPending, (r) => r.id, (id) => myDecided.find((r) => r.id === id));
   const myApprovals = (approvals.data ?? []).filter((t) => isCommander || (t.createdBy === user.id && t.ownerId !== user.id));
+  // the activity files waiting for the company commander (the commander) to approve
+  const files = useAwaitingActivityFiles(!isCommander);
   const allClear = (n: number) => (n > 0 ? `טיפלת ב${n === 1 ? 'בקשה אחת' : `-${n} בקשות`} - אין עוד` : undefined);
 
   return (
     <div className="page narrow">
-      <PageHead title={isCommander ? 'אישורים ובקשות' : 'הבקשות שלי'} sub="בקשות סגירה, הארכת דד-ליין והעברת אחריות." />
+      <PageHead title={isCommander ? 'אישורים ובקשות' : 'הבקשות שלי'} sub={isCommander ? 'בקשות סגירה, הארכת דד-ליין, העברת אחריות ותיקי פעילות לאישור.' : 'בקשות סגירה, הארכת דד-ליין והעברת אחריות.'} />
       {(pending.loading && !pending.data) || (approvals.loading && !approvals.data) ? (
         <Loading rows={3} />
       ) : (
@@ -59,6 +62,21 @@ export function RequestsPage() {
               )}
             </section>
             </BulkScope>
+          )}
+
+          {isCommander && (
+            <section className="card">
+              <div className="card-head">
+                <Icon name="folder" />
+                <h3 className="grow">תיקי פעילות לאישור מ"פ</h3>
+                <span className="mono tiny muted">{files.length}</span>
+              </div>
+              {files.length === 0 ? (
+                <Empty title={allClear(handled.files) ?? 'אין תיקי פעילות שממתינים לאישור'} />
+              ) : (
+                files.map(({ file, week }) => <ActivityApprovalRow key={file.id} file={file} weekId={week.id} weekName={week.name} onDecided={decided('files')} />)
+              )}
+            </section>
           )}
 
           {(isCommander || toDecide.length > 0) && (
@@ -165,6 +183,60 @@ function ApprovalRow({ task: t, onDecided }: { task: Task; onDecided: () => void
           onSubmit={(note) => {
             setReturning(false);
             void d.decide('returned', () => api.post(`/api/tasks/${t.id}/transition`, { action: 'return', note }), 'הוחזר להשלמה');
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** an activity file waiting for the company commander: approved ("אושר ע"י המ"פ"), or back to be built - with what is missing */
+function ActivityApprovalRow({ file: f, weekId, weekName, onDecided }: { file: ActivityFile; weekId: number; weekName: string; onDecided: () => void }) {
+  const d = useDecision(onDecided);
+  const [returning, setReturning] = useState(false);
+  return (
+    <div className={`swipe-wrap decision${d.fold ? ' is-removing' : ''}`}>
+      <div className="swipe-row">
+        <div className="attn-item t-yellow" style={{ cursor: 'default' }}>
+          <span className="attn-bar" />
+          <div>
+            <Link to={`/weeks/${weekId}`} className="attn-title">
+              {f.title} - {weekName}
+            </Link>
+            <div className="attn-sub">
+              {f.statusByName ? `${f.statusByName} שלח לאישור` : 'ממתין לאישור'}
+              {f.statusAt && ` · ${fmtAgo(f.statusAt)}`}
+              {f.link && ` · ${f.link}`}
+            </div>
+            {f.note && <div className="tiny muted">{f.note}</div>}
+            {d.error && <div className="tiny text-red">{d.error}</div>}
+          </div>
+          {d.verdict ? (
+            <div className="request-actions">
+              <Decided verdict={d.verdict} />
+            </div>
+          ) : (
+            <div className="row gap-6 request-actions">
+              <button className="btn btn-sm btn-primary" onClick={() => void d.decide('approved', () => api.patch(`/api/activity-files/${f.id}`, { status: 'company_approved' }), 'תיק הפעילות אושר ע"י המ"פ')}>
+                אשר
+              </button>
+              <button className="btn btn-sm" onClick={() => setReturning(true)}>
+                החזר לבנייה
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      {returning && (
+        <NoteDialog
+          title="החזרה לבנייה"
+          label="מה חסר?"
+          submitLabel="החזר"
+          m={{ busy: false, error: null }}
+          onClose={() => setReturning(false)}
+          onSubmit={(note) => {
+            setReturning(false);
+            void d.decide('returned', () => api.patch(`/api/activity-files/${f.id}`, { status: 'building', ...(note.trim() ? { note: note.trim() } : {}) }), 'הוחזר לבנייה');
           }}
         />
       )}

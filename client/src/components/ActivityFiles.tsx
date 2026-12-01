@@ -257,3 +257,9 @@ export function TrackActivityFiles({ trackId, trackName }: { trackId: number; tr
     </section>
   );
 }
+
+/** the activity files waiting for the company commander's approval, with their weeks (none while `off`) */
+export function useAwaitingActivityFiles(off = false): { file: ActivityFile; week: ActivityFilesWeek }[] {
+  const { data } = useApi<ActivityFilesWeek[]>(off ? null : '/api/activity-files', ['weeks', 'settings', 'users']);
+  return (data ?? []).flatMap((week) => week.files.filter((f) => f.status === 'awaiting').map((file) => ({ file, week })));
+}

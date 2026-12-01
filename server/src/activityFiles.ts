@@ -190,7 +190,8 @@ function tell(actor: UserRow, f: FileRow, was: ActivityFileStatus, w: WeekRow): 
   const ref = `activity-file:${f.id}`;
   const people = ownersOf(w, keepers(), f).map((o) => o.id);
   if (f.status === 'awaiting') {
-    notify(commanderIds(), { type: 'activity_file', category: 'action', title: `${f.title} של ${w.name} ממתין לאישורך`, link, ref }, actor.id);
+    // to the commander's approvals and requests, where it is approved or sent back
+    notify(commanderIds(), { type: 'activity_file', category: 'action', title: `${f.title} של ${w.name} ממתין לאישורך`, body: 'באישורים ובקשות', link: '/requests', ref }, actor.id);
   } else if (f.status === 'company_approved') {
     notify(people, { type: 'approved', category: 'info', title: `${f.title} של ${w.name} אושר ע"י המ"פ`, link, ref }, actor.id);
   } else if (f.status === 'approved') {

@@ -12,6 +12,7 @@ import { fmtDeadline } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
+import { useAwaitingActivityFiles } from './ActivityFiles';
 import { longDay } from './ItemCard';
 import { TaskList } from './TaskRow';
 import { Empty, Loading, Ring } from './ui';
@@ -135,7 +136,8 @@ function TasksTab() {
 function ApprovalsTab() {
   const requests = useApi<TaskRequest[]>('/api/requests', ['requests', 'tasks']);
   const pending = useApi<Task[]>('/api/tasks?status=pending_approval', ['tasks']);
-  const n = (requests.data?.length ?? 0) + (pending.data?.length ?? 0);
+  const files = useAwaitingActivityFiles();
+  const n = (requests.data?.length ?? 0) + (pending.data?.length ?? 0) + files.length;
   return (
     <div className="cp-body">
       {requests.loading && !requests.data ? (
@@ -144,6 +146,15 @@ function ApprovalsTab() {
         <Empty icon="inbox" title="אין מה להחליט" text="אין בקשות ואין משימות שממתינות לאישור." />
       ) : (
         <>
+          {files.map(({ file, week }) => (
+            <Link key={`f${file.id}`} to="/requests" className="cp-item">
+              <span className="grow">
+                <span className="cp-item-title">{file.title} - {week.name}</span>
+                <span className="tiny muted">תיק פעילות · ממתין לאישור מ"פ</span>
+              </span>
+              <Icon name="chevronLeft" size={16} />
+            </Link>
+          ))}
           {(pending.data ?? []).map((t) => (
             <Link key={`t${t.id}`} to={`/tasks/${t.id}`} className="cp-item">
               <span className="grow">

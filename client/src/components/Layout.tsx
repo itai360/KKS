@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router';
 import type { EntryRequest, Task, TaskRequest } from '@shared/types';
 import { pendingRequests, reportIssue } from '../lib/api';
+import { useAwaitingActivityFiles } from './ActivityFiles';
 import { onNotification, onStatus } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { checkForUpdate, onUpdate, updateReady } from '../lib/update';
@@ -197,7 +198,9 @@ export function useNavSections(): NavSection[] {
   const { isCommander, can, user } = useSession();
   const requests = useApi<TaskRequest[]>(isCommander ? '/api/requests' : null, ['requests', 'tasks']);
   const approvals = useApi<Task[]>(isCommander ? '/api/tasks?status=pending_approval' : null, ['tasks']);
-  const pending = (requests.data?.length ?? 0) + (approvals.data?.length ?? 0);
+  // ...and the activity files waiting for the company commander
+  const awaitingFiles = useAwaitingActivityFiles(!isCommander).length;
+  const pending = (requests.data?.length ?? 0) + (approvals.data?.length ?? 0) + awaitingFiles;
   // visitors' entry still to send on to the base
   const entries = useApi<EntryRequest[]>(isCommander ? '/api/entries' : null, ['entries']).data?.filter((e) => e.status === 'pending').length ?? 0;
   // messages from the staff's WhatsApp group that came in since this person last looked

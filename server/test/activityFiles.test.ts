@@ -60,7 +60,7 @@ describe('activity files', () => {
 
     // waiting for approval: the commander hears, and it leaves the bell once it moves on
     expect((await c.s1.patch(`/api/activity-files/${file.id}`, { status: 'awaiting', note: 'חסר נספח בטיחות' })).status).toBe(200);
-    expect(notificationsOf(c.ids.cmd).at(-1)).toMatchObject({ type: 'activity_file', category: 'action', title: 'תיק פעילות של שבוע שטח ממתין לאישורך', link: `/weeks/${field}` });
+    expect(notificationsOf(c.ids.cmd).at(-1)).toMatchObject({ type: 'activity_file', category: 'action', title: 'תיק פעילות של שבוע שטח ממתין לאישורך', link: '/requests' });
     const bell = async () => ((await c.cmd.get('/api/notifications')).body as Notification[]).filter((n) => n.type === 'activity_file' && !n.finished).length;
     expect(await bell()).toBe(1);
     // sent back: its people hear, with what is missing
