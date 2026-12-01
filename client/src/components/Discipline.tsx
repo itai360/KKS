@@ -15,6 +15,8 @@ import { noteTone } from './DisciplineCard';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Modal } from './ui';
+import { useSession } from '../lib/session';
+import { isCaseOf } from '@shared/procedures';
 import { matchesSearch } from '@shared/search';
 import { ask } from './Confirm';
 import { SearchInput } from './SearchInput';
@@ -107,8 +109,32 @@ function OffenseSteps({ offense }: { offense: DisciplineOffense }) {
   );
 }
 
+/** the commander: a case not enforced (a class left messy - no cadet's) is not offered when reporting; and back */
+function EnforcedToggle({ offense, off }: { offense: DisciplineOffense; off: boolean }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const flip = async () => {
+    setBusy(true);
+    try {
+      await api.put('/api/discipline/guide/enforced', { key: offense.key, enforced: off });
+      emitLocalChange('settings');
+      toast({ title: off ? `"${offense.name}" חזר לאכיפה` : `"${offense.name}" סומן כלא נאכף - לא יוצע ברישום`, tone: 'green' });
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'red' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" className="btn btn-ghost btn-sm guide-enforce" disabled={busy} onClick={() => void flip()} title={off ? undefined : 'לא יוצע ברישום אי עמידה בנהלים ומשמעת'}>
+      {off ? 'החזרה לאכיפה' : 'סימון כלא נאכף'}
+    </button>
+  );
+}
+
 /** The ladder as staff read it: by category, what to do each time; and the wording of the notes. */
 export function GuideView({ guide }: { guide: DisciplineGuide }) {
+  const { isCommander, viewing } = useSession();
   const [q, setQ] = useState('');
   const term = q.trim();
   const offenses = guide.offenses.filter((o) => matchesSearch(term, o.key, o.category, ...o.definition));
@@ -122,10 +148,17 @@ export function GuideView({ guide }: { guide: DisciplineGuide }) {
           {offenses
             .filter((o) => o.category === cat)
             .map((o) => (
-              <div key={o.key} className="guide-offense">
-                <div className="strong">{o.name}</div>
+              <div key={o.key} className={`guide-offense${guide.unenforced.includes(o.key) ? ' is-off' : ''}`}>
+                <div className="row gap-8">
+                  <span className="strong grow">{o.name}</span>
+                  {guide.unenforced.includes(o.key) && <span className="badge t-gray">לא נאכף</span>}
+                  {isCommander && !viewing && <EnforcedToggle offense={o} off={guide.unenforced.includes(o.key)} />}
+                </div>
                 {o.definition.length > 0 && <div className="tiny muted">{o.definition.join(' · ')}</div>}
                 <OffenseSteps offense={o} />
+                {isCaseOf('weapon_left', o) && !o.steps[0]?.note && (
+                  <div className="tiny guide-rule">בפעם הראשונה מחוץ לשבוע סף - גם הערת משמעת. בשבוע סף - כמו בטבלה.</div>
+                )}
               </div>
             ))}
         </section>

@@ -204,7 +204,8 @@ describe('by the course’s enforcement ladder', () => {
     <tr><td>טלפונים בשבוע שטח</td><td>הערת משמעת</td><td></td><td></td></tr>
     <tr><td>זמנים</td><td>איחור לשיעור</td><td>הערה</td><td>הערה + שיחה</td><td></td></tr>
   </table>
-  <h3>הפקרת נשק - פעם שנייה</h3><p>1. חומרת המעשה: נשק שהופקר מסכן חיים.</p><p>2. הציפייה להמשך: לשמור על הנשק.</p>`;
+  <h3>הפקרת נשק - פעם שנייה</h3><p>1. חומרת המעשה: נשק שהופקר מסכן חיים.</p><p>2. הציפייה להמשך: לשמור על הנשק.</p>
+  <h3>הפקרת נשק - פעם ראשונה</h3><p>1. חומרת המעשה: גם בפעם הראשונה.</p>`;
   const paste = () => c.cmd.post('/api/discipline/guide/file').set('content-type', 'text/html').set('x-filename', 'ladder.html').send(ladder);
 
   it('a kind of the form finds its case - by name, or the general case of its category; any other case is “אחר” in its words', async () => {
@@ -223,10 +224,12 @@ describe('by the course’s enforcement ladder', () => {
 
   it('saved: which time it is - with the case’s own records - what the ladder says, written with it, and the note it calls for', async () => {
     await paste();
+    // the threshold week: a weapon left the first time as the table says
+    await c.cmd.post('/api/weeks', { name: 'שבוע סף', startDate: '2026-09-27', endDate: '2026-10-03' });
     const cadet = await cadetOfTeam1();
     const report = (extra: object) => c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', ...extra });
     const first = (await report({ details: 'השאיר בחדר האוכל' })).body as ProcedureSaved;
-    expect(first).toMatchObject({ occurrence: 1, offense: 'נשק · הפקרת נשק', step: { note: false, committee: false }, beyond: false, formal: false, notes: 0, committee: false });
+    expect(first).toMatchObject({ occurrence: 1, offense: 'נשק · הפקרת נשק', step: { note: false, committee: false }, beyond: false, why: 'בשבוע סף: בפעם הראשונה בלי הערת משמעת', formal: false, notes: 0, committee: false });
     const body = (await records(c.cmd, cadet)).find((r) => r.id === first.recordId)!.body;
     expect(body).toBe('השאיר בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): כתיבת תחקיר · שיחת מפק"צ');
     // the second time the ladder calls for a discipline note, with the course's wording
@@ -238,6 +241,39 @@ describe('by the course’s enforcement ladder', () => {
     // the case written in the cadet's file by its name counts too
     await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: 'נשק · הפקרת נשק', body: 'נרשם בתיק' });
     expect(((await report({})).body as ProcedureSaved).occurrence).toBe(4);
+  });
+
+  it('a weapon left the first time: outside the threshold week a discipline note with the rest, in the document’s wording', async () => {
+    await paste();
+    await c.cmd.post('/api/weeks', { name: 'שבוע סף', startDate: '2026-09-20', endDate: '2026-09-26' });
+    await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2026-09-27', endDate: '2026-10-03' });
+    const cadet = await cadetOfTeam1();
+    const ask = (date?: string) =>
+      c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_left' }), ladder: 'נשק · הפקרת נשק', ...(date ? { date } : {}) });
+    // today is in the field week
+    expect((await ask()).body).toMatchObject({ occurrence: 1, step: { text: 'כתיבת תחקיר\nשיחת מפק"צ\nהערת משמעת', note: true, letter: 1 }, why: 'מחוץ לשבוע סף: הערת משמעת כבר בפעם הראשונה' });
+    // a day of the threshold week: the table's step
+    expect((await ask('2026-09-22')).body).toMatchObject({ step: { note: false, letter: null }, why: 'בשבוע סף: בפעם הראשונה בלי הערת משמעת' });
+    const saved = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
+    expect(saved).toMatchObject({ occurrence: 1, step: { note: true, letter: 1 }, formal: true, notes: 1 });
+    // the second time is the table's, the week aside
+    expect((await ask()).body).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, why: null });
+    // another case the first time: the table's, in any week
+    expect((await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_back' }), ladder: 'נשק · נשק מאחור' })).body).toMatchObject({ step: { text: 'הערה במקום', note: false }, why: null });
+  });
+
+  it('a case the commander does not enforce is not reported by it - and stays so when the document is imported again', async () => {
+    await paste();
+    const cadet = await cadetOfTeam1();
+    expect((await c.s1.put('/api/discipline/guide/enforced', { key: 'זמנים · איחור לשיעור', enforced: false })).status).toBe(403);
+    const g = (await c.cmd.put('/api/discipline/guide/enforced', { key: 'זמנים · איחור לשיעור', enforced: false })).body as DisciplineGuide;
+    expect(g.unenforced).toEqual(['זמנים · איחור לשיעור']);
+    await paste();
+    expect(((await c.s1.get('/api/discipline/guide')).body as DisciplineGuide).unenforced).toEqual(['זמנים · איחור לשיעור']);
+    // reported with it all the same (an old screen): kept, without the ladder's word
+    expect((await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'other', other: 'איחור לשיעור', ladder: 'זמנים · איחור לשיעור' })).body).toMatchObject({ occurrence: 1, offense: null, step: null });
+    // enforced again
+    expect(((await c.cmd.put('/api/discipline/guide/enforced', { key: 'זמנים · איחור לשיעור', enforced: true })).body as DisciplineGuide).unenforced).toEqual([]);
   });
 
   it('a case with no kind of its own is kept as “אחר” in its words - counted on its own, past the ladder’s end its last step', async () => {

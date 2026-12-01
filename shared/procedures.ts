@@ -226,6 +226,9 @@ export function ladderCaseOf(kind: ProcedureKind, offenses: readonly DisciplineO
   return offenses.find((o) => (h.name ? h.name.test(flat(o.name)) : !!h.category && h.category.test(flat(o.category)))) ?? null;
 }
 
+/** the case is the one a kind of the form finds - by the kind's name or category alone, of any ladder */
+export const isCaseOf = (kind: ProcedureKind, o: DisciplineOffense) => ladderCaseOf(kind, [o])?.key === o.key;
+
 /** the kind a case of the ladder is reported as: its own kind, else "אחר" in its words */
 export function kindOfCase(o: DisciplineOffense, offenses: readonly DisciplineOffense[]): ProcedureKind {
   return PROCEDURE_KINDS.find((k) => k !== 'other' && ladderCaseOf(k, offenses)?.key === o.key) ?? 'other';
@@ -253,6 +256,8 @@ export interface ProcedureSaved {
   step: DisciplineStep | null;
   /** past the ladder's last step: its last step */
   beyond: boolean;
+  /** why the step is not the table's own (the course's rule for the week) */
+  why: string | null;
   /** saved as a discipline note */
   formal: boolean;
   /** the cadet's discipline notes now (with this one) */

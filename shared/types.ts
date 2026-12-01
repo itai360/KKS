@@ -1564,6 +1564,12 @@ export interface DisciplinePreview {
   notes: number;
   /** a discipline note now sends the cadet to an evaluation committee */
   refers: boolean;
+  /** asked with a case of the ladder: what it says for this time, on that day (null: nothing) */
+  step?: DisciplineStep | null;
+  /** past the ladder's last step: its last step */
+  beyond?: boolean;
+  /** why the step is not the table's own (the course's rule for the week) */
+  why?: string | null;
 }
 
 export interface CadetDetail {
@@ -1979,6 +1985,8 @@ export interface DisciplineOverview {
 export interface DisciplineGuide {
   offenses: DisciplineOffense[];
   letters: DisciplineLetter[];
+  /** the cases the commander does not enforce (their keys): not offered when reporting */
+  unenforced: string[];
   /** the link or file it came from */
   source: string;
   importedAt: string | null;

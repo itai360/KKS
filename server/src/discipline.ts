@@ -10,7 +10,10 @@
 // cover); a line starting with "*" and the list under it explains an offense;
 // each heading after the table with text under it is the wording of a note.
 
+import { z } from 'zod';
 import { localDateKey, startOfWeek } from '../../shared/dates';
+import { isCaseOf, ladderStep } from '../../shared/procedures';
+import { titleSays } from '../../shared/search';
 import type { Cadet, DisciplineGuide, DisciplineLetter, DisciplineLogEntry, DisciplineOffense, DisciplineOverview, DisciplineStep, DisciplineSummary } from '../../shared/types';
 import type { UserRow } from './auth';
 import { disciplineOrder, listCadets, RECORD_BASE, type RecordRow } from './cadets';
@@ -411,8 +414,53 @@ interface GuideRow {
 
 export function getGuide(): DisciplineGuide {
   const r = db().get<GuideRow>('SELECT g.*, u.display_name AS imported_by_name FROM discipline_guide g LEFT JOIN users u ON u.id = g.imported_by WHERE g.id = 1');
-  if (!r) return { offenses: [], letters: [], source: '', importedAt: null, importedByName: null };
-  return { offenses: JSON.parse(r.offenses), letters: JSON.parse(r.letters), source: r.source, importedAt: r.imported_at, importedByName: r.imported_by_name };
+  const unenforced = db()
+    .all<{ offense_key: string }>('SELECT offense_key FROM discipline_unenforced ORDER BY offense_key')
+    .map((x) => x.offense_key);
+  if (!r) return { offenses: [], letters: [], unenforced, source: '', importedAt: null, importedByName: null };
+  return { offenses: JSON.parse(r.offenses), letters: JSON.parse(r.letters), unenforced, source: r.source, importedAt: r.imported_at, importedByName: r.imported_by_name };
+}
+
+/** a case of the ladder the commander enforces, by its key (null: none, or not enforced) */
+export function enforcedCase(key: string | null | undefined): { offense: DisciplineOffense; letters: DisciplineLetter[] } | null {
+  if (!key) return null;
+  const g = getGuide();
+  const offense = g.unenforced.includes(key) ? undefined : g.offenses.find((o) => o.key === key);
+  return offense ? { offense, letters: g.letters } : null;
+}
+
+/** the commander marks a case as not enforced (a class left messy - no cadet's), or enforced again */
+export function setEnforced(actor: UserRow, raw: unknown): DisciplineGuide {
+  const r = z.object({ key: z.string().trim().min(1).max(300), enforced: z.boolean() }).parse(raw);
+  if (r.enforced) db().run('DELETE FROM discipline_unenforced WHERE offense_key = ?', r.key);
+  else db().run('INSERT INTO discipline_unenforced(offense_key, set_by, set_at) VALUES (?, ?, ?) ON CONFLICT(offense_key) DO NOTHING', r.key, actor.id, nowIso());
+  logActivity({ userId: actor.id, action: 'discipline_guide', text: `${actor.display_name} ${r.enforced ? 'החזיר לאכיפה' : 'סימן כלא נאכף'} את "${r.key}" במדרג האכיפה` });
+  changed('settings');
+  return getGuide();
+}
+
+// ---------------- what the ladder says, on a day ----------------
+// The table says what is done each time. One rule of the course's is not in it, for it is by the week (the
+// commander's word): a weapon left the first time is the table's step - without a discipline note - in the
+// threshold week (שבוע סף) alone; in any other week the first time is a discipline note with the rest, in the
+// document's wording for the first time.
+
+/** the threshold week (שבוע סף): the week the day falls in says so in its name or topic */
+function inThresholdWeek(day: string): boolean {
+  const w = db().get<{ name: string; topic: string }>('SELECT name, topic FROM weeks WHERE start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1', day, day);
+  return !!w && (titleSays('סף')(w.name) || titleSays('סף')(w.topic ?? ''));
+}
+
+/** what the ladder says for the n-th time of a case on a day - past its last step, the last step */
+export function ladderStepOn(o: DisciplineOffense, letters: DisciplineLetter[], n: number, day: string): { step: DisciplineStep | null; beyond: boolean; why: string | null } {
+  const { step, beyond } = ladderStep(o, n);
+  if (n !== 1 || !step || step.note || !isCaseOf('weapon_left', o)) return { step, beyond, why: null };
+  if (inThresholdWeek(day)) return { step, beyond, why: 'בשבוע סף: בפעם הראשונה בלי הערת משמעת' };
+  return {
+    step: { ...step, text: `${step.text}\nהערת משמעת`, note: true, letter: matchLetter(letters, o, 1) },
+    beyond,
+    why: 'מחוץ לשבוע סף: הערת משמעת כבר בפעם הראשונה',
+  };
 }
 
 export function saveGuide(actor: UserRow, guide: { offenses: DisciplineOffense[]; letters: DisciplineLetter[] }, source: string): DisciplineGuide {

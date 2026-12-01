@@ -68,7 +68,9 @@ export function smartContext(actor: UserRow): SmartContext {
   const staff = db()
     .all<{ id: number; display_name: string; title: string | null; username: string }>('SELECT id, display_name, title, username FROM users WHERE active = 1 ORDER BY id')
     .map((u) => ({ id: u.id, displayName: u.display_name, title: u.title ?? undefined, username: u.username }));
-  const offenses = getGuide().offenses.map((o) => ({ key: o.key, category: o.category, name: o.name, definition: o.definition }));
+  const g = getGuide();
+  // the cases the commander enforces
+  const offenses = g.offenses.filter((o) => !g.unenforced.includes(o.key)).map((o) => ({ key: o.key, category: o.category, name: o.name, definition: o.definition }));
   return { cadets, staff, me: actor.id, offenses, now: clock.now(), tz: tz() };
 }
 
@@ -294,9 +296,9 @@ export function enrich(actor: UserRow, item: SmartItem): SmartItem {
     if ((item.kind === 'discipline' || item.kind === 'procedure') && f.cadetId) {
       const offense = item.kind === 'discipline' ? f.offense : f.procedure ? procedureOffense({ kind: f.procedure, other: f.other }) : '';
       if (offense) {
-        const p = disciplinePreview(f.cadetId, offense);
-        const o = item.kind === 'discipline' ? getGuide().offenses.find((x) => x.key === offense) : null;
-        const step = o ? (o.steps[Math.min(p.occurrence, o.steps.length) - 1] ?? null) : null;
+        // a discipline item's offense is the ladder's case itself: what it says for this time, today
+        const p = disciplinePreview(f.cadetId, offense, item.kind === 'discipline' ? offense : undefined);
+        const step = p.step ?? null;
         out.ladder = { occurrence: p.occurrence, step: step?.text ?? null, note: !!step?.note, committee: !!step?.committee, notes: p.notes };
       }
     }

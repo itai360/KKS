@@ -1112,20 +1112,26 @@ function RecordForm({
   // what the user chose by hand; until then both follow the ladder for the current count
   const [formalSet, setFormalSet] = useState<boolean | null>(null);
   const [letterSet, setLetterSet] = useState<number | null | undefined>(undefined);
-  const offenses = guide.data?.offenses ?? [];
+  // the cases the commander enforces
+  const offenses = (guide.data?.offenses ?? []).filter((o) => !guide.data?.unenforced.includes(o.key));
   const letters = guide.data?.letters ?? [];
   const chosen = offenses.find((o) => o.key === offense) ?? null;
   const prior = offense ? records.filter((r) => r.kind === 'discipline' && r.offense === offense) : [];
   // the cadet's discipline is seen by the team commander and the course commander; anyone else recording it
   // is told by the server what the record shows once saved: which time this is, and the notes so far
-  const preview = useApi<DisciplinePreview>(kind === 'discipline' && !cadet.canManage ? `/api/cadets/${cadet.id}/discipline-preview${qs({ offense })}` : null, ['cadets']).data;
+  // and with a case of the ladder, what it says for this time on the record's day (the course's rule for the week)
+  const preview = useApi<DisciplinePreview>(
+    kind === 'discipline' && (!cadet.canManage || chosen) ? `/api/cadets/${cadet.id}/discipline-preview${qs({ offense, ladder: chosen?.key, date })}` : null,
+    ['cadets'],
+  ).data;
   const occurrence = cadet.canManage ? prior.length + 1 : (preview?.occurrence ?? 1);
   const notesSoFar = cadet.canManage ? cadet.disciplineNotes : preview?.notes;
   // a discipline note now sends the cadet to an evaluation committee
   const toCommittee = cadet.canManage ? cadet.status === 'active' && cadet.disciplineNotes + 1 >= DISCIPLINE_NOTE_LIMIT && cadet.notesCommittee?.decision !== null : !!preview?.refers;
   /** what the ladder says for this time; past its last step, the last step */
   const stepFor = (o: typeof chosen, n: number) => (o ? (o.steps[n - 1] ?? (n > o.steps.length ? ([...o.steps].reverse().find(Boolean) ?? null) : null)) : null);
-  const step = stepFor(chosen, occurrence);
+  const step = chosen && preview && preview.step !== undefined ? preview.step : stepFor(chosen, occurrence);
+  const why = chosen ? (preview?.why ?? null) : null;
   // an exemption on this subject: maybe it is allowed
   const exempted = chosen ? cadet.exemptions.find((x) => x === chosen.category || x === chosen.name || chosen.name.includes(x) || (chosen.category && x.includes(chosen.category))) : undefined;
   const beyond = !!chosen && occurrence > chosen.steps.length;
@@ -1242,6 +1248,7 @@ function RecordForm({
           ) : (
             <div>אין במדרג צעד לפעם הזו.</div>
           )}
+          {why && <div className="tiny">{why}</div>}
           {step?.committee && (
             <div>
               עולה לוועדת הערכה · <Link to={`/evaluations/${cadet.id}`}>לתיק ההערכה</Link>

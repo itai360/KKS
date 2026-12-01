@@ -91,7 +91,7 @@ import { getFile, sendStoredFile, uploadName } from './files';
 import { cadetsFromSpreadsheet, downloadGoogleSheet, downloadGoogleSheetNamed } from './sheets';
 import { deleteSocioRound, importSocio, previewSocio, readSocioSheets, socioOfCadet, socioRound, updateSocioRound } from './sociometric';
 import { addWeeklyItem, addWeeklyItems, deleteWeeklyItem, holdWeekly, reopenWeekly, updateWeeklyItem, weeklyTarget, weeklyView } from './weekly';
-import { deleteGuide, disciplineLog, disciplineOverview, fetchDocument, getGuide, guideFromFile, guideFromLink, saveGuide } from './discipline';
+import { deleteGuide, disciplineLog, disciplineOverview, fetchDocument, getGuide, guideFromFile, guideFromLink, saveGuide, setEnforced } from './discipline';
 import { importDocument } from './debriefTemplate';
 import { bulkSchema, runBulk } from './bulk';
 import { addAbsence, deleteAbsence, listAbsences, reasonSeenBy, staffLoad } from './absences';
@@ -192,7 +192,9 @@ export function v3Router(): Router {
     addRecord(me(req), id(req.params.id), req.body);
     res.json(cadetDetail(me(req), id(req.params.id)));
   });
-  r.get('/cadets/:id/discipline-preview', (req, res) => res.json(disciplinePreview(id(req.params.id), str(req.query.offense)?.slice(0, 300) ?? '', str(req.query.ladder)?.slice(0, 300))));
+  r.get('/cadets/:id/discipline-preview', (req, res) =>
+    res.json(disciplinePreview(id(req.params.id), str(req.query.offense)?.slice(0, 300) ?? '', str(req.query.ladder)?.slice(0, 300), isDateKey(req.query.date) ? req.query.date : undefined)),
+  );
   // not keeping to procedures (the "+"): into the cadet's discipline record
   r.post('/procedures', (req, res) => res.json(reportProcedure(me(req), req.body)));
   // every report the user may see, for the overview by cadet
@@ -256,6 +258,8 @@ export function v3Router(): Router {
     const name = req.headers['x-filename'] ? uploadName(req.headers['x-filename']) : '';
     res.json(saveGuide(me(req), guideFromFile(req.body), name && name !== 'pasted.html' ? `קובץ: ${name}` : 'הדבקה מהמסמך'));
   });
+  // a case the commander does not enforce (or enforces again)
+  r.put('/discipline/guide/enforced', requireCommander, (req, res) => res.json(setEnforced(me(req), req.body)));
   r.delete('/discipline/guide', requireCommander, (req, res) => {
     deleteGuide(me(req));
     res.json({ ok: true });

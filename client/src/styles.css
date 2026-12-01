@@ -18204,3 +18204,25 @@ span.mclock-part {
     animation: none;
   }
 }
+
+/* a case of the ladder the commander does not enforce: kept for reading, quieter */
+.guide-offense.is-off > :not(.row) {
+  opacity: 0.5;
+}
+.proc-why,
+.enf-why {
+  margin-top: 4px;
+  font-weight: 600;
+}
+.guide-enforce {
+  color: var(--muted);
+  font-weight: 500;
+}
+.guide-rule {
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--red-bg);
+  color: var(--red-ink);
+  font-weight: 600;
+}

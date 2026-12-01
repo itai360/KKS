@@ -18,7 +18,6 @@ import {
   PROCEDURE_SUBJECT,
   caseWords,
   kindOfCase,
-  ladderStep,
   procedureExemption,
   procedureMissing,
   procedureOffense,
@@ -106,7 +105,7 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
   const cadet = cadets.data?.find((c) => c.id === cadetId) ?? null;
 
   // the ladder's cases that say something, by category in the document's order
-  const offenses = useMemo(() => (guide.data?.offenses ?? []).filter((o) => o.steps.some(Boolean)), [guide.data]);
+  const offenses = useMemo(() => (guide.data?.offenses ?? []).filter((o) => o.steps.some(Boolean) && !guide.data?.unenforced.includes(o.key)), [guide.data]);
   const letters = guide.data?.letters ?? [];
   const ladder = offenses.length > 0;
   const categories = useMemo(() => [...new Set(offenses.map((o) => o.category || 'כללי'))], [offenses]);
@@ -132,7 +131,8 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
   const offense = cadet && theKind && (theKind !== 'other' || chosen) ? procedureOffense({ kind: theKind, other: theOther }) : null;
   const preview = useApi<DisciplinePreview>(cadet && offense ? `/api/cadets/${cadet.id}/discipline-preview${qs({ offense, ladder: chosen?.key })}` : null, ['cadets']).data;
   const exemption = cadet ? procedureExemption(theKind, cadet.exemptions) : undefined;
-  const said = chosen && preview ? ladderStep(chosen, preview.occurrence) : null;
+  // what the ladder says for this time, today - the server's word (the course's rule for the week in it)
+  const said = chosen && preview ? { step: preview.step ?? null, beyond: !!preview.beyond, why: preview.why ?? null } : null;
   const formal = formalSet ?? !!said?.step?.note;
 
   const toggleDress = (item: string) => setDress((d) => (d.includes(item) ? d.filter((x) => x !== item) : [...d, item]));
@@ -314,6 +314,7 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
             ) : (
               <div>אין במדרג צעד לפעם הזו.</div>
             )}
+            {said?.why && <div className="tiny proc-why">{said.why}</div>}
           </div>
         )}
         {cadet && theKind && preview && (!chosen || exemption) && (
@@ -476,9 +477,11 @@ function EnforcementModal({ saved, cadet, offense, letters, details, onClose }: 
             <Icon name="checks" size={16} /> הצעדים לפי מדרג האכיפה
           </h3>
           <ol className="enf-ladder">
-            {offense.steps.map((s, i) => {
+            {offense.steps.map((own, i) => {
               const k = i + 1;
               const state = k < at ? 'is-past' : k === at ? 'is-now' : k === at + 1 ? 'is-next' : 'is-later';
+              // this time: what was said for it (the course's rule for the week may add to the table's)
+              const s = k === at && step && !saved.beyond ? step : own;
               return (
                 <li key={k} className={`enf-step ${state}`} aria-current={k === at ? 'step' : undefined}>
                   <span className="enf-step-n mono" aria-hidden="true">
@@ -498,6 +501,7 @@ function EnforcementModal({ saved, cadet, offense, letters, details, onClose }: 
               );
             })}
           </ol>
+          {saved.why && <p className="tiny muted enf-why">{saved.why}</p>}
           {saved.beyond && <p className="tiny muted">זו {theTime(n)} - מעבר לשלבים שבמדרג, ולכן הצעד האחרון שבו.</p>}
         </section>
 
