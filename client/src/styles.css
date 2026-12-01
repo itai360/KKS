@@ -17255,3 +17255,43 @@ html:has(.subtask-fold) {
   padding: 8px 16px 0;
   font-weight: 600;
 }
+
+/* a plan's risks written in (components/PlanParts.tsx RisksDialog) */
+.risk-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+/* what was done with a lesson the plan brings: done, not done, otherwise - and the words */
+.plan-lesson + .plan-lesson {
+  margin-top: 6px;
+}
+.lesson-mark {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.lesson-mark .chip.on {
+  background: var(--tone-bg);
+  color: var(--tone-ink, var(--tone));
+  border-color: var(--tone);
+  font-weight: 600;
+}
+.lesson-mark-note {
+  height: 30px;
+  min-width: 200px;
+  max-width: 340px;
+  font-size: 13px;
+}
+.lesson-mark-said {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+}

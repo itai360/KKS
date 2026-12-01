@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { addDays, diffDays, isDateKey, localDateKey, shortDate, weekdayName } from '../../shared/dates';
 import { goalsFromText } from '../../shared/debriefForms';
-import type { Absence, BankLesson, ExternalEvent, PlanDocument, PlanEvent, PlanEventKind, PlanHorizonWeek, PlanListItem, PlanRisk, PlanSection, PlanSectionKey, PlanSignoff, PlansOverview, PlanStatus, ScheduleEvent, ThreeWeekPlan, Track, TrackPlanDocument, TrackPlanLesson, TrackPlanListItem, Week } from '../../shared/types';
+import type { Absence, BankLesson, ExternalEvent, PlanDocument, PlanEvent, PlanEventKind, PlanHorizonWeek, PlanListItem, PlanRisk, PlanSection, PlanLessonMark, PlanSectionKey, PlanSignoff, PlansOverview, PlanStatus, ScheduleEvent, ThreeWeekPlan, Track, TrackPlanDocument, TrackPlanLesson, TrackPlanListItem, Week } from '../../shared/types';
 import type { UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, tz } from './core';
 import { db } from './db';
@@ -20,7 +20,7 @@ import { changed } from './journal';
 import { listEvents } from './schedule';
 import { getCourseWeek, listCourseWeeks } from './weeks';
 import { getTrack, listTracks, trackDetail, trackWithPrevious } from './tracks';
-import { shorthand, titleSays } from '../../shared/search';
+import { searchKey, shorthand, titleSays } from '../../shared/search';
 import { isCommander } from './taskRepo';
 
 const SECTIONS: PlanSectionKey[] = ['goals', 'achievements', 'emphases', 'requests'];
@@ -433,6 +433,7 @@ interface DocRow {
   approved_on: string | null;
   approval_notes: string;
   signoff: string | null;
+  risks_mine: string | null;
   approved_events: string | null;
   updated_at: string;
   updated_by_name: string | null;
@@ -508,6 +509,7 @@ function composePlan(week: Week, weeks: Week[], events: PlanEvent[]): PlanDocume
   const key = all.filter(isKey);
   const absences = listAbsences({ from: week.startDate, to: week.endDate });
   const lessons = lessonBank({ weekId: week.id });
+  const weekMarks = marksOf(`w:${week.id}`);
   const cadets = cadetFacts();
   const now = today();
   const endDate = getSettings().endDate;
@@ -548,11 +550,12 @@ function composePlan(week: Week, weeks: Week[], events: PlanEvent[]): PlanDocume
     bluf: { text: row?.bluf ?? autoBluf, auto: autoBluf, edited: row?.bluf != null },
     horizon: ahead,
     sections,
-    risks,
+    risks: readRisks(row?.risks_mine) ?? risks,
+    risksEdited: readRisks(row?.risks_mine) !== null,
     visit,
     cadets,
     absences,
-    lessons,
+    lessons: lessons.map((l) => ({ ...l, mark: weekMarks.get(searchKey(l.body)) ?? null })),
     status: row?.status ?? 'draft',
     approval: row?.status === 'approved' && row.approved_on ? { by: row.approved_by, on: row.approved_on, notes: row.approval_notes } : null,
     signoff: readSignoff(row?.signoff),
@@ -611,6 +614,73 @@ const signoffSchema = z
   .nullable()
   .optional();
 
+// ---------------- the risks as the writer has them, and what was done with each lesson ----------------
+
+/** the risks and their answers, written in (null: back to the automatic draft; none: no risks) */
+const risksSchema = z
+  .array(
+    z.object({
+      level: z.enum(['high', 'medium']),
+      text: z.string().trim().min(1, 'חסרה נקודה').max(300),
+      answer: z.string().trim().max(500).default(''),
+    }),
+  )
+  .max(20)
+  .nullable()
+  .optional();
+
+const risksValue = (v: z.infer<typeof risksSchema>): string | null => (v === null || v === undefined ? null : JSON.stringify(v));
+
+function readRisks(raw: string | null | undefined): PlanRisk[] | null {
+  if (raw === null || raw === undefined) return null;
+  try {
+    const v = JSON.parse(raw) as PlanRisk[];
+    return Array.isArray(v) ? v.filter((r) => r && typeof r.text === 'string').map((r) => ({ level: r.level === 'high' ? 'high' : 'medium', text: r.text, answer: typeof r.answer === 'string' ? r.answer : '' })) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** what was done with the lessons of a week ("w:3") or a track ("t:2"), by the lesson's words */
+function marksOf(scope: string): Map<string, PlanLessonMark> {
+  return new Map(db().all<{ lesson_key: string; status: PlanLessonMark['status']; note: string }>('SELECT lesson_key, status, note FROM plan_lesson_marks WHERE scope = ?', scope).map((m) => [m.lesson_key, { status: m.status, note: m.note }]));
+}
+
+const markSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
+  status: z.enum(['done', 'not_done', 'other']).nullable(),
+  note: z.string().trim().max(500).default(''),
+});
+
+/** a lesson of a week's or a track's plan: done, not done, or otherwise (none: not said) - the same in every plan it is in */
+function setMark(actor: UserRow, scope: string, raw: unknown): void {
+  const p = markSchema.parse(raw);
+  const key = searchKey(p.body);
+  if (!p.status) db().run('DELETE FROM plan_lesson_marks WHERE scope = ? AND lesson_key = ?', scope, key);
+  else
+    db().run(
+      `INSERT INTO plan_lesson_marks(scope, lesson_key, status, note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(scope, lesson_key) DO UPDATE SET status = excluded.status, note = excluded.note, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+      scope,
+      key,
+      p.status,
+      p.note,
+      actor.id,
+      nowIso(),
+    );
+  changed('plans');
+}
+
+export function markWeekLesson(actor: UserRow, weekId: number, raw: unknown): void {
+  getCourseWeek(weekId);
+  setMark(actor, `w:${weekId}`, raw);
+}
+
+export function markTrackLesson(actor: UserRow, trackId: number, raw: unknown): void {
+  getTrack(trackId);
+  setMark(actor, `t:${trackId}`, raw);
+}
+
 /** as kept: nothing written is none */
 const signoffValue = (v: z.infer<typeof signoffSchema>): string | null => (v && (v.by || v.on || v.notes) ? JSON.stringify(v) : null);
 
@@ -632,6 +702,7 @@ const saveSchema = z.object({
   requests: lines,
   status: z.enum(['draft', 'ready']).optional(),
   signoff: signoffSchema,
+  risks: risksSchema,
 });
 
 function ensureRow(weekId: number, actor: UserRow): void {
@@ -650,6 +721,7 @@ export function savePlan(actor: UserRow, weekId: number, raw: unknown): void {
     ensureRow(weekId, actor);
     if (p.bluf !== undefined) db().run('UPDATE plan_docs SET bluf = ? WHERE week_id = ?', p.bluf, weekId);
     if (p.signoff !== undefined) db().run('UPDATE plan_docs SET signoff = ? WHERE week_id = ?', signoffValue(p.signoff), weekId);
+    if (p.risks !== undefined) db().run('UPDATE plan_docs SET risks_mine = ? WHERE week_id = ?', risksValue(p.risks), weekId);
     for (const k of SECTIONS) {
       const v = p[k];
       if (v === undefined) continue;
@@ -808,8 +880,9 @@ function trackRisks(track: Track, events: PlanEvent[], lessons: TrackPlanLesson[
 /** what the track's plan brings of its lessons: the previous cycle's first, then this course's debriefs' */
 async function trackLessons(actor: UserRow, trackId: number): Promise<TrackPlanLesson[]> {
   const detail = await trackWithPrevious(actor, trackId);
-  const prev = (detail.previous?.lessons ?? []).map((l): TrackPlanLesson => ({ body: l.body, from: 'מהמחזור הקודם', note: '' }));
+  const prev = (detail.previous?.lessons ?? []).map((l): TrackPlanLesson => ({ body: l.body, from: 'מהמחזור הקודם', note: '', mark: null }));
   const here = detail.lessons.map((l): TrackPlanLesson => ({
+    mark: null,
     body: l.body,
     from: l.debriefTitle,
     note: l.horizon === 'next' ? 'למחזור הבא' : l.taskStatus === 'done' ? 'בוצע' : l.taskId ? 'ממתין לביצוע' : '',
@@ -823,6 +896,7 @@ export async function trackPlanDocument(actor: UserRow, trackId: number): Promis
   const span = courseSpan();
   const events = ofTrack(await eventsBetween(span.from, span.to, true, true), track);
   const lessons = await trackLessons(actor, trackId);
+  const trackMarks = marksOf(`t:${trackId}`);
   const now = today();
   const cadets = cadetFacts();
   const risks = trackRisks(track, events, lessons, now);
@@ -852,9 +926,10 @@ export async function trackPlanDocument(actor: UserRow, trackId: number): Promis
     bluf: { text: row?.bluf ?? autoBluf, auto: autoBluf, edited: row?.bluf != null },
     events,
     sections,
-    risks,
+    risks: readRisks(row?.risks_mine) ?? risks,
+    risksEdited: readRisks(row?.risks_mine) !== null,
     cadets,
-    lessons,
+    lessons: lessons.map((l) => ({ ...l, mark: trackMarks.get(searchKey(l.body)) ?? null })),
     status: row?.status ?? 'draft',
     approval: row?.status === 'approved' && row.approved_on ? { by: row.approved_by, on: row.approved_on, notes: row.approval_notes } : null,
     signoff: readSignoff(row?.signoff),
@@ -900,6 +975,7 @@ export function saveTrackPlan(actor: UserRow, trackId: number, raw: unknown): vo
     ensureTrackRow(trackId, actor);
     if (p.bluf !== undefined) db().run('UPDATE track_plan_docs SET bluf = ? WHERE track_id = ?', p.bluf, trackId);
     if (p.signoff !== undefined) db().run('UPDATE track_plan_docs SET signoff = ? WHERE track_id = ?', signoffValue(p.signoff), trackId);
+    if (p.risks !== undefined) db().run('UPDATE track_plan_docs SET risks_mine = ? WHERE track_id = ?', risksValue(p.risks), trackId);
     for (const k of SECTIONS) {
       const v = p[k];
       if (v === undefined) continue;
@@ -953,6 +1029,7 @@ interface WindowRow {
   approved_on: string | null;
   approval_notes: string;
   signoff: string | null;
+  risks_mine: string | null;
   approved_events: string | null;
   updated_at: string;
   updated_by_name: string | null;
@@ -1054,11 +1131,13 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
       plan: { status: plan.status, approval: plan.approval ? { by: plan.approval.by, on: plan.approval.on } : null, changed: plan.changes.length > 0 },
       goals: plan.sections.goals,
       key: mine,
-      lessons: { total: plan.lessons.length, open: plan.lessons.filter((l) => !l.review).length, items: plan.lessons.slice(0, 3).map((l) => l.body) },
+      lessons: { total: plan.lessons.length, open: plan.lessons.filter((l) => !l.review).length, items: plan.lessons.slice(0, 3).map((l) => ({ body: l.body, mark: l.mark })) },
     })),
     milestones: key.filter((e) => e.weight >= MILESTONE_WEIGHT),
     readiness,
-    risks: risks.slice(0, 12),
+    // the four weeks' own (each as its plan has it), or the window's as its writer has them
+    risks: readRisks(row?.risks_mine)?.map((r) => ({ ...r, weekNumber: null })) ?? risks.slice(0, 12),
+    risksEdited: readRisks(row?.risks_mine) !== null,
     absences: listAbsences({ from: start.startDate, to: last.endDate }),
     cadets,
     requests: windowRequests(key, risks, cadets, written),
@@ -1079,6 +1158,7 @@ const windowSchema = z.object({
   bluf: z.string().trim().min(1).max(1500).nullable().optional(),
   status: z.enum(['draft', 'ready']).optional(),
   signoff: signoffSchema,
+  risks: risksSchema,
 });
 
 function ensureWindow(weekId: number, actor: UserRow): void {
@@ -1096,6 +1176,7 @@ export function saveThreeWeek(actor: UserRow, weekId: number, raw: unknown): voi
     ensureWindow(weekId, actor);
     if (p.bluf !== undefined) db().run('UPDATE plan_windows SET bluf = ? WHERE week_id = ?', p.bluf, weekId);
     if (p.signoff !== undefined) db().run('UPDATE plan_windows SET signoff = ? WHERE week_id = ?', signoffValue(p.signoff), weekId);
+    if (p.risks !== undefined) db().run('UPDATE plan_windows SET risks_mine = ? WHERE week_id = ?', risksValue(p.risks), weekId);
     if (p.status) db().run("UPDATE plan_windows SET status = ?, approved_by = '', approved_on = NULL, approval_notes = '', approved_events = NULL WHERE week_id = ?", p.status, weekId);
     db().run('UPDATE plan_windows SET updated_at = ?, updated_by = ? WHERE week_id = ?', nowIso(), actor.id, weekId);
   });

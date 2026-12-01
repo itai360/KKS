@@ -6,10 +6,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { shortDate } from '@shared/dates';
-import type { PlanSectionKey, TrackPlanDocument } from '@shared/types';
+import type { PlanLessonMark, PlanSectionKey, TrackPlanDocument } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { ApproveDialog, SignOff, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { TrackPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -37,7 +37,7 @@ export function TrackPlanPage() {
   const toast = useToast();
   const { settings, tracks, viewing, isCommander } = useSession();
   const { data: doc, error, status, loading, setData } = useApi<TrackPlanDocument>(`/api/plans/tracks/${trackId}`, TOPICS);
-  const [editing, setEditing] = useState<PlanSectionKey | 'bluf' | null>(null);
+  const [editing, setEditing] = useState<PlanSectionKey | 'bluf' | 'risks' | null>(null);
   const [approving, setApproving] = useState(false);
   const folds = useFolds();
   // the approval just recorded: its line at the foot of the document comes in, stamped
@@ -91,6 +91,15 @@ export function TrackPlanPage() {
     if (k === 'bluf') return save({ bluf: value === null ? null : value.trim() });
     const items = value === null ? null : value.split('\n').map((l) => l.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim()).filter(Boolean);
     return save({ [k]: items });
+  };
+  // what was done with a lesson: kept for the track, the same in every plan it is in
+  const markLesson = async (body: string, v: PlanLessonMark | null) => {
+    try {
+      setData(await api.put<TrackPlanDocument>(`/api/plans/tracks/${t.id}/lesson-mark`, { body, status: v?.status ?? null, note: v?.note ?? '' }));
+      emitLocalChange('plans');
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'red' });
+    }
   };
   const setStatus = (s: 'draft' | 'ready', done: string) => void save({ status: s }, done).catch((e: Error) => toast({ title: e.message, tone: 'red' }));
 
@@ -324,29 +333,12 @@ export function TrackPlanPage() {
         </section>
 
         <section id="plan-risks" className={folds.cls('plan-risks')}>
-          <FoldTitle folds={folds} id="plan-risks">7. סיכונים ומענה</FoldTitle>
-          {doc.risks.length ? (
-            <table className="doc-table plan-risks">
-              <thead>
-                <tr>
-                  <th>נקודה</th>
-                  <th style={{ width: '42%' }}>מענה</th>
-                </tr>
-              </thead>
-              <tbody>
-                {doc.risks.map((r, i) => (
-                  <tr key={i} className={r.level}>
-                    <td>
-                      <span className={`plan-level ${r.level}`}>{r.level === 'high' ? 'גבוה' : 'בינוני'}</span> {r.text}
-                    </td>
-                    <td>{r.answer}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted">לא זוהו נקודות שדורשות מענה מיוחד.</p>
-          )}
+          <div className="plan-h2">
+            <FoldTitle folds={folds} id="plan-risks">7. סיכונים ומענה</FoldTitle>
+            <Wording edited={doc.risksEdited} />
+            {canEdit && <EditButton label="סיכונים ומענה" onClick={() => setEditing('risks')} />}
+          </div>
+          <RisksTable risks={doc.risks} empty={doc.risksEdited ? 'אין נקודות.' : 'לא זוהו נקודות שדורשות מענה מיוחד.'} />
         </section>
 
         <section id="plan-picture" className={folds.cls('plan-picture')}>
@@ -389,13 +381,16 @@ export function TrackPlanPage() {
             <FoldTitle folds={folds} id="plan-lessons">9. לקחים לציר</FoldTitle>
             <ul className="doc-list">
               {doc.lessons.map((l, i) => (
-                <li key={i}>
+                <li key={i} className="plan-lesson">
                   {l.body}
                   <span className="muted small">
                     {' '}
                     · {l.from}
                     {l.note && ` · ${l.note}`}
                   </span>
+                  <div>
+                    <LessonMarkControl mark={l.mark} canEdit={canEdit} label={l.body} onSave={(v) => markLesson(l.body, v)} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -416,7 +411,8 @@ export function TrackPlanPage() {
       {editing === 'emphases' && (
         <EmphasesDialog items={doc.sections.emphases.items} edited={doc.sections.emphases.edited} areas={areas} onSave={(items) => save({ emphases: items })} onClose={() => setEditing(null)} />
       )}
-      {editing && editing !== 'emphases' && (
+      {editing === 'risks' && <RisksDialog risks={doc.risks} edited={doc.risksEdited} onSave={(v) => save({ risks: v })} onClose={() => setEditing(null)} />}
+      {editing && editing !== 'emphases' && editing !== 'risks' && (
         <EditDialog
           title={editing === 'bluf' ? 'השורה התחתונה' : SECTION_TITLES[editing]}
           initial={editing === 'bluf' ? doc.bluf.text : doc.sections[editing].items.join('\n')}

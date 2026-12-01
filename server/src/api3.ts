@@ -135,7 +135,7 @@ import { analyzeSmart, applySmart, checkSmart, smartStatus } from './smartEntry'
 import { SUGGEST_MAX_CHARS } from '../../shared/traitSuggest';
 import { TALK_TYPES } from '../../shared/constants';
 import { isDateKey, localDateKey } from '../../shared/dates';
-import { addKeyEvents, approvePlan, approveThreeWeek, approveTrackPlan, planDocument, plansOverview, removeKeyEvent, savePlan, saveThreeWeek, saveTrackPlan, threeWeekCandidates, threeWeekPlan, trackPlanDocument } from './plans';
+import { addKeyEvents, approvePlan, approveThreeWeek, approveTrackPlan, planDocument, plansOverview, removeKeyEvent, savePlan, saveThreeWeek, saveTrackPlan, threeWeekCandidates, threeWeekPlan, trackPlanDocument, markTrackLesson, markWeekLesson } from './plans';
 
 const id = (v: unknown): number => {
   const n = Number(v);
@@ -844,6 +844,15 @@ export function v3Router(): Router {
   r.patch('/plans/tracks/:trackId', requireAbility('plans'), async (req, res) => {
     saveTrackPlan(me(req), id(req.params.trackId), req.body);
     res.json(await trackPlanDocument(me(req), id(req.params.trackId)));
+  });
+  // what was done with a lesson the plan brings - kept for the track (or the week), the same in every plan it is in
+  r.put('/plans/tracks/:trackId/lesson-mark', requireAbility('plans'), async (req, res) => {
+    markTrackLesson(me(req), id(req.params.trackId), req.body);
+    res.json(await trackPlanDocument(me(req), id(req.params.trackId)));
+  });
+  r.put('/plans/:weekId/lesson-mark', requireAbility('plans'), async (req, res) => {
+    markWeekLesson(me(req), id(req.params.weekId), req.body);
+    res.json(await planDocument(id(req.params.weekId)));
   });
   r.post('/plans/tracks/:trackId/approve', requireCommander, async (req, res) => {
     await approveTrackPlan(me(req), id(req.params.trackId), req.body);

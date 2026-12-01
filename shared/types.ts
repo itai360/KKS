@@ -2040,6 +2040,12 @@ export interface PlanSection {
 
 export type PlanStatus = 'draft' | 'ready' | 'approved';
 
+/** what was done with a lesson the plan brings: done, not done, or otherwise - with the words */
+export interface PlanLessonMark {
+  status: 'done' | 'not_done' | 'other';
+  note: string;
+}
+
 export interface PlanRisk {
   level: 'high' | 'medium';
   text: string;
@@ -2070,7 +2076,9 @@ export interface PlanDocument {
   visit: PlanEvent | null;
   cadets: { active: number; dropped: number; watch: number; risk: number; committees: number; twoNotes: number };
   absences: Absence[];
-  lessons: BankLesson[];
+  lessons: (BankLesson & { mark: PlanLessonMark | null })[];
+  /** the risks are the writer's, not the automatic draft's */
+  risksEdited: boolean;
   status: PlanStatus;
   approval: { by: string; on: string; notes: string } | null;
   signoff: PlanSignoff | null;
@@ -2112,6 +2120,8 @@ export interface TrackPlanLesson {
   from: string;
   /** what was done with it, where known: a task, done or not */
   note: string;
+  /** what the plan says was done with it */
+  mark: PlanLessonMark | null;
 }
 
 /**
@@ -2130,6 +2140,7 @@ export interface TrackPlanDocument {
   risks: PlanRisk[];
   cadets: PlanDocument['cadets'];
   lessons: TrackPlanLesson[];
+  risksEdited: boolean;
   status: PlanStatus;
   approval: { by: string; on: string; notes: string } | null;
   signoff: PlanSignoff | null;
@@ -2149,7 +2160,7 @@ export interface ThreeWeekWeek {
   /** the week's main blocks - and those of the days after it, up to the next week - by date */
   key: PlanEvent[];
   /** the previous cycle's lessons for the week: how many, how many still without a decision, the first few */
-  lessons: { total: number; open: number; items: string[] };
+  lessons: { total: number; open: number; items: { body: string; mark: PlanLessonMark | null }[] };
 }
 
 /** the three-week plan (אישור תוכניות תלת שבועי): the week now and the three after it, in one document */
@@ -2183,6 +2194,7 @@ export interface ThreeWeekPlan {
   status: PlanStatus;
   approval: { by: string; on: string; notes: string } | null;
   signoff: PlanSignoff | null;
+  risksEdited: boolean;
   /** what changed in the four weeks' key activities since they were approved */
   changes: string[];
   updatedAt: string | null;

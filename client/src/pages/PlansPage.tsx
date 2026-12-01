@@ -6,10 +6,10 @@ import { weekNavigationLabel } from '@shared/sort';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { shortDate } from '@shared/dates';
-import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus, TrackPlanListItem } from '@shared/types';
+import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus, TrackPlanListItem, PlanLessonMark } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { ApproveDialog, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -284,7 +284,7 @@ export function PlanPage() {
   const toast = useToast();
   const { settings, weeks, viewing, isCommander } = useSession();
   const { data: doc, error, status, loading, setData } = useApi<PlanDocument>(`/api/plans/${id}`, TOPICS);
-  const [editing, setEditing] = useState<PlanSectionKey | 'bluf' | null>(null);
+  const [editing, setEditing] = useState<PlanSectionKey | 'bluf' | 'risks' | null>(null);
   const [approving, setApproving] = useState(false);
   // the parts closed to their headings on this device
   const folds = useFolds();
@@ -337,6 +337,15 @@ export function PlanPage() {
     if (k === 'bluf') return save({ bluf: value === null ? null : value.trim() });
     const items = value === null ? null : value.split('\n').map((l) => l.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim()).filter(Boolean);
     return save({ [k]: items });
+  };
+  // what was done with a lesson: kept for the week, the same in every plan it is in
+  const markLesson = async (body: string, v: PlanLessonMark | null) => {
+    try {
+      setData(await api.put<PlanDocument>(`/api/plans/${w.id}/lesson-mark`, { body, status: v?.status ?? null, note: v?.note ?? '' }));
+      emitLocalChange('plans');
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'red' });
+    }
   };
   const setStatus = (s: 'draft' | 'ready', done: string) => void save({ status: s }, done).catch((e: Error) => toast({ title: e.message, tone: 'red' }));
 
@@ -545,29 +554,12 @@ export function PlanPage() {
         </section>
 
         <section id="plan-risks" className={folds.cls('plan-risks')}>
-          <FoldTitle folds={folds} id="plan-risks">7. סיכונים ומענה</FoldTitle>
-          {doc.risks.length ? (
-            <table className="doc-table plan-risks">
-              <thead>
-                <tr>
-                  <th>נקודה</th>
-                  <th style={{ width: '42%' }}>מענה</th>
-                </tr>
-              </thead>
-              <tbody>
-                {doc.risks.map((r, i) => (
-                  <tr key={i} className={r.level}>
-                    <td>
-                      <span className={`plan-level ${r.level}`}>{r.level === 'high' ? 'גבוה' : 'בינוני'}</span> {r.text}
-                    </td>
-                    <td>{r.answer}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted">לא זוהו נקודות שדורשות מענה מיוחד.</p>
-          )}
+          <div className="plan-h2">
+            <FoldTitle folds={folds} id="plan-risks">7. סיכונים ומענה</FoldTitle>
+            <Wording edited={doc.risksEdited} />
+            {canEdit && <EditButton label="סיכונים ומענה" onClick={() => setEditing('risks')} />}
+          </div>
+          <RisksTable risks={doc.risks} empty={doc.risksEdited ? 'אין נקודות.' : 'לא זוהו נקודות שדורשות מענה מיוחד.'} />
         </section>
 
         <section id="plan-picture" className={folds.cls('plan-picture')}>
@@ -619,9 +611,12 @@ export function PlanPage() {
             <FoldTitle folds={folds} id="plan-lessons">{w.staffPrep ? '9. כל הלקחים שנשמרו למחזור הבא' : '9. לקחים מהמחזור הקודם לשבוע הזה'}</FoldTitle>
             <ul className="doc-list">
               {doc.lessons.map((l) => (
-                <li key={l.id}>
+                <li key={l.id} className="plan-lesson">
                   {l.body}
                   <span className="muted small"> · {l.review ? (l.review.decision === 'task' ? 'הפך למשימה' : l.review.decision === 'applied' ? 'יושם' : 'לא רלוונטי') : 'ממתין להחלטה'}</span>
+                  <div>
+                    <LessonMarkControl mark={l.mark} canEdit={canEdit} label={l.body} onSave={(v) => markLesson(l.body, v)} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -639,10 +634,11 @@ export function PlanPage() {
         </footer>
       </article>
 
+      {editing === 'risks' && <RisksDialog risks={doc.risks} edited={doc.risksEdited} onSave={(v) => save({ risks: v })} onClose={() => setEditing(null)} />}
       {editing === 'emphases' && (
         <EmphasesDialog items={doc.sections.emphases.items} edited={doc.sections.emphases.edited} areas={areas} onSave={(items) => save({ emphases: items })} onClose={() => setEditing(null)} />
       )}
-      {editing && editing !== 'emphases' && (
+      {editing && editing !== 'emphases' && editing !== 'risks' && (
         <EditDialog
           title={editing === 'bluf' ? 'השורה התחתונה' : SECTION_TITLES[editing]}
           initial={editing === 'bluf' ? doc.bluf.text : doc.sections[editing].items.join('\n')}

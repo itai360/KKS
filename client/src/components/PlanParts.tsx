@@ -4,7 +4,7 @@
 
 import { useId, useState } from 'react';
 import { shortDate, weekdayName } from '@shared/dates';
-import type { PlanEvent, PlanEventKind, PlanSignoff, PlanStatus } from '@shared/types';
+import type { PlanEvent, PlanEventKind, PlanLessonMark, PlanRisk, PlanSignoff, PlanStatus } from '@shared/types';
 import { api } from '../lib/api';
 import { todayKey } from '../lib/format';
 import { Icon } from './Icon';
@@ -309,6 +309,157 @@ function SignOffDialog({ signoff, onSave, onClose }: { signoff: PlanSignoff | nu
         <ErrorBox error={error} />
       </form>
     </Modal>
+  );
+}
+
+// ---------------- the risks and their answers (section 7) ----------------
+
+const LEVEL_LABELS: Record<PlanRisk['level'], string> = { high: 'גבוה', medium: 'בינוני' };
+
+/** the risks' table: each point, how high, and its answer - the automatic draft's, or the writer's */
+export function RisksTable({ risks, weekOf, empty }: { risks: (PlanRisk & { weekNumber?: number | null })[]; weekOf?: boolean; empty: string }) {
+  if (!risks.length) return <p className="muted">{empty}</p>;
+  return (
+    <table className="doc-table plan-risks">
+      <thead>
+        <tr>
+          <th>נקודה</th>
+          <th style={{ width: '42%' }}>מענה</th>
+        </tr>
+      </thead>
+      <tbody>
+        {risks.map((r, i) => (
+          <tr key={i} className={r.level}>
+            <td>
+              <span className={`plan-level ${r.level}`}>{LEVEL_LABELS[r.level]}</span>
+              {weekOf && r.weekNumber !== null && r.weekNumber !== undefined && <span className="tw-risk-week">שבוע {r.weekNumber}</span>} {r.text}
+            </td>
+            <td style={{ whiteSpace: 'pre-wrap' }}>{r.answer || <span className="muted">-</span>}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** the risks written in: a row for each - the point, how high, the answer; back to the automatic draft too */
+export function RisksDialog({ risks, edited, onSave, onClose }: { risks: PlanRisk[]; edited: boolean; onSave: (v: PlanRisk[] | null) => Promise<void>; onClose: () => void }) {
+  const [rows, setRows] = useState<PlanRisk[]>(() => (risks.length ? risks.map((r) => ({ level: r.level, text: r.text, answer: r.answer })) : [{ level: 'medium', text: '', answer: '' }]));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (i: number, patch: Partial<PlanRisk>) => setRows((list) => list.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  const save = async (v: PlanRisk[] | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(v);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  const filled = rows.filter((r) => r.text.trim()).map((r) => ({ level: r.level, text: r.text.trim(), answer: r.answer.trim() }));
+  return (
+    <Modal
+      title="סיכונים ומענה"
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          {edited && (
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save(null)}>
+              חזרה לנוסח האוטומטי
+            </button>
+          )}
+          <span className="grow" />
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save(filled)}>
+            {busy ? 'שומר...' : 'שמירה'}
+          </button>
+        </>
+      }
+    >
+      <div className="col gap-12">
+        <p className="small muted">לכל נקודה: מה הסיכון, עד כמה, ומה המענה. הנקודות שהמערכת זיהתה כבר כאן - עורכים, מוחקים ומוסיפים.</p>
+        {rows.map((r, i) => (
+          <div key={i} className="risk-edit">
+            <div className="row gap-8 wrap">
+              <select className="select" value={r.level} onChange={(e) => set(i, { level: e.target.value as PlanRisk['level'] })} aria-label={`רמת הסיכון ${i + 1}`} style={{ width: 110 }}>
+                <option value="high">גבוה</option>
+                <option value="medium">בינוני</option>
+              </select>
+              <input className="input grow" value={r.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="הנקודה - מה הסיכון" maxLength={300} aria-label={`הנקודה ${i + 1}`} data-autofocus={i === 0 || undefined} />
+              <button type="button" className="icon-btn" aria-label={`מחיקת נקודה ${i + 1}`} onClick={() => setRows((list) => list.filter((_, k) => k !== i))}>
+                <Icon name="trash" size={15} />
+              </button>
+            </div>
+            <textarea className="textarea" rows={2} value={r.answer} onChange={(e) => set(i, { answer: e.target.value })} placeholder="המענה" maxLength={500} aria-label={`המענה לנקודה ${i + 1}`} />
+          </div>
+        ))}
+        <div>
+          <button type="button" className="btn btn-sm" disabled={rows.length >= 20} onClick={() => setRows((list) => [...list, { level: 'medium', text: '', answer: '' }])}>
+            <Icon name="plus" size={14} /> נקודה
+          </button>
+        </div>
+        <ErrorBox error={error} />
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------- what was done with a lesson (section 9) ----------------
+
+export const MARK_LABELS: Record<PlanLessonMark['status'], string> = { done: 'בוצע', not_done: 'לא בוצע', other: 'אחר' };
+const MARK_TONES: Record<PlanLessonMark['status'], string> = { done: 't-green', not_done: 't-red', other: 't-yellow' };
+
+/** a lesson: done, not done, or otherwise, with the words - tapped where it stands; on paper, said */
+export function LessonMarkControl({ mark, canEdit, label, onSave }: { mark: PlanLessonMark | null; canEdit: boolean; label: string; onSave: (v: PlanLessonMark | null) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (v: PlanLessonMark | null) => {
+    setBusy(true);
+    try {
+      await onSave(v);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const said = mark ? (
+    <span className="lesson-mark-said">
+      <span className={`badge ${MARK_TONES[mark.status]}`}>{MARK_LABELS[mark.status]}</span>
+      {mark.note && <span className="small"> {mark.note}</span>}
+    </span>
+  ) : null;
+  if (!canEdit) return said;
+  return (
+    <>
+      <span className="lesson-mark no-print" role="radiogroup" aria-label={`מה נעשה עם הלקח: ${label}`}>
+        {(Object.keys(MARK_LABELS) as PlanLessonMark['status'][]).map((st) => (
+          <button
+            key={st}
+            type="button"
+            role="radio"
+            aria-checked={mark?.status === st}
+            className={`chip chip-sm${mark?.status === st ? ` on ${MARK_TONES[st]}` : ''}`}
+            disabled={busy}
+            onClick={() => void run(mark?.status === st ? null : { status: st, note: mark?.note ?? '' })}
+          >
+            {MARK_LABELS[st]}
+          </button>
+        ))}
+        {mark && (
+          <input
+            key={`${mark.status}:${mark.note}`}
+            className="input input-sm lesson-mark-note"
+            defaultValue={mark.note}
+            placeholder={mark.status === 'other' ? 'אחר: מה?' : 'פירוט'}
+            aria-label={`פירוט: ${label}`}
+            maxLength={500}
+            onBlur={(e) => e.target.value.trim() !== mark.note && void run({ status: mark.status, note: e.target.value.trim() })}
+          />
+        )}
+      </span>
+      <span className="print-only">{said}</span>
+    </>
   );
 }
 

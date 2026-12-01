@@ -8,13 +8,13 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties, type MouseEv
 import { Link, useParams } from 'react-router';
 import { ABSENCE_REASON_LABELS } from '@shared/constants';
 import { addDays, diffDays, shortDate, weekdayName } from '@shared/dates';
-import type { PlanEvent, PreviousWeekDebriefs, ThreeWeekPlan, ThreeWeekWeek, Week } from '@shared/types';
+import type { PlanEvent, PlanLessonMark, PreviousWeekDebriefs, ThreeWeekPlan, ThreeWeekWeek, Week } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { PlanCalendars, useReloadWhileLoading } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
 import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
-import { ApproveDialog, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording } from '../components/PlanParts';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
 import { Empty, Loading, Modal, PageError, PageHead } from '../components/ui';
@@ -374,6 +374,7 @@ export function ThreeWeekPage() {
   // a big Google calendar still on its way: the document asks again until its blocks are in
   useReloadWhileLoading(!!doc?.calendars.some((c) => c.loading), reload, doc);
   const [editing, setEditing] = useState(false);
+  const [editingRisks, setEditingRisks] = useState(false);
   const [approving, setApproving] = useState(false);
   const [calendars, setCalendars] = useState(false);
   // the parts closed to their headings on this device
@@ -468,6 +469,16 @@ export function ThreeWeekPage() {
     if (done) toast({ title: done, tone: 'green' });
   };
   const setStatus = (s: 'draft' | 'ready', done: string) => void save({ status: s }, done).catch((e: Error) => toast({ title: e.message, tone: 'red' }));
+  // what was done with a lesson: kept for its week - the week's own plan says the same
+  const markLesson = async (weekId: number, body: string, v: PlanLessonMark | null) => {
+    try {
+      await api.put(`/api/plans/${weekId}/lesson-mark`, { body, status: v?.status ?? null, note: v?.note ?? '' });
+      await reload();
+      emitLocalChange('plans');
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'red' });
+    }
+  };
 
   const parts: RailItem[] = [
     ['tw-bluf', 'השורה התחתונה'],
@@ -724,30 +735,13 @@ export function ThreeWeekPage() {
         </section>
 
         <section id="tw-risks" className={folds.cls('tw-risks')}>
-          <FoldTitle folds={folds} id="tw-risks">{n('tw-risks')}. סיכונים ומענה</FoldTitle>
-          {doc.risks.length ? (
-            <table className="doc-table plan-risks">
-              <thead>
-                <tr>
-                  <th>נקודה</th>
-                  <th style={{ width: '40%' }}>מענה</th>
-                </tr>
-              </thead>
-              <tbody>
-                {doc.risks.map((r, i) => (
-                  <tr key={i} className={r.level}>
-                    <td>
-                      <span className={`plan-level ${r.level}`}>{r.level === 'high' ? 'גבוה' : 'בינוני'}</span>
-                      {r.weekNumber !== null && <span className="tw-risk-week">שבוע {r.weekNumber}</span>} {r.text}
-                    </td>
-                    <td>{r.answer}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="muted">לא זוהו נקודות שדורשות מענה מיוחד.</p>
-          )}
+          <div className="plan-h2">
+            <FoldTitle folds={folds} id="tw-risks">{n('tw-risks')}. סיכונים ומענה</FoldTitle>
+            <Wording edited={doc.risksEdited} />
+            {canEdit && <EditButton label="סיכונים ומענה" onClick={() => setEditingRisks(true)} />}
+          </div>
+          {!doc.risksEdited && <p className="tiny muted no-print">מהתוכניות של ארבעת השבועות - כל שבוע כפי שנכתב בתוכנית שלו.</p>}
+          <RisksTable risks={doc.risks} weekOf empty={doc.risksEdited ? 'אין נקודות.' : 'לא זוהו נקודות שדורשות מענה מיוחד.'} />
         </section>
 
         <section id="tw-staff" className={folds.cls('tw-staff')}>
@@ -826,7 +820,12 @@ export function ThreeWeekPage() {
                 </h3>
                 <ul className="doc-list">
                   {p.lessons.items.map((l, i) => (
-                    <li key={i}>{l}</li>
+                    <li key={i} className="plan-lesson">
+                      {l.body}
+                      <div>
+                        <LessonMarkControl mark={l.mark} canEdit={canEdit} label={l.body} onSave={(v) => markLesson(p.week.id, l.body, v)} />
+                      </div>
+                    </li>
                   ))}
                   {p.lessons.total > p.lessons.items.length && <li className="muted">ועוד {p.lessons.total - p.lessons.items.length} בתוכנית השבוע</li>}
                 </ul>
@@ -868,6 +867,7 @@ export function ThreeWeekPage() {
         </footer>
       </article>
 
+      {editingRisks && <RisksDialog risks={doc.risks.map(({ level, text, answer }) => ({ level, text, answer }))} edited={doc.risksEdited} onSave={(v) => save({ risks: v })} onClose={() => setEditingRisks(false)} />}
       {editing && (
         <EditDialog
           title="השורה התחתונה"

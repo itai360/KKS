@@ -529,3 +529,51 @@ describe('the three-week plan', () => {
     expect(d).toMatchObject({ status: 'ready', approval: null, changes: [] });
   });
 });
+
+describe("the plan's risks and lessons, written in", () => {
+  it("risks: the writer's in place of the draft, in the four weeks too - and back to the draft", async () => {
+    const mine = [
+      { level: 'high', text: 'עומס בשבוע ההתקפה', answer: 'תגבור מפקדים' },
+      { level: 'medium', text: 'מזג אוויר', answer: '' },
+    ];
+    let d = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { risks: mine })).body as PlanDocument;
+    expect(d).toMatchObject({ risks: mine, risksEdited: true });
+    // the four weeks take each week's as its plan has it
+    let tw = (await c.cmd.get(`/api/three-week/${weekIds[0]}`)).body as ThreeWeekPlan;
+    expect(tw.risksEdited).toBe(false);
+    expect(tw.risks).toContainEqual({ ...mine[0], weekNumber: d.week.number });
+    // ...or their own, written in
+    tw = (await c.cmd.patch(`/api/three-week/${weekIds[0]}`, { risks: [{ level: 'medium', text: 'תקופה עמוסה', answer: 'פריסה מוקדמת' }] })).body as ThreeWeekPlan;
+    expect(tw).toMatchObject({ risks: [{ level: 'medium', text: 'תקופה עמוסה', answer: 'פריסה מוקדמת', weekNumber: null }], risksEdited: true });
+    expect((await c.cmd.patch(`/api/plans/${weekIds[0]}`, { risks: [{ level: 'urgent', text: 'x' }] })).status).toBe(400);
+    d = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { risks: null })).body as PlanDocument;
+    expect(d.risksEdited).toBe(false);
+    expect(d.risks.length).toBeGreaterThan(0);
+    // a track's too
+    const track = ((await c.cmd.get('/api/tracks')).body as { id: number }[])[0].id;
+    expect(((await c.cmd.patch(`/api/plans/tracks/${track}`, { risks: [] })).body as TrackPlanDocument)).toMatchObject({ risks: [], risksEdited: true });
+  });
+
+  it('lessons: done, not done or otherwise, with the words - kept for the week, the same in its four weeks', async () => {
+    // a lesson for "שבוע הגנה" from an earlier week of that name
+    const before = (await c.cmd.post('/api/weeks', { name: 'שבוע הגנה', startDate: '2026-09-20', endDate: '2026-09-24' })).body.id as number;
+    const debrief = (await c.cmd.post('/api/debriefs', { kind: 'weekly', weekId: before, title: 'תחקיר שבועי', occurredOn: '2026-09-24' })).body.debrief.id;
+    await c.cmd.post(`/api/debriefs/${debrief}/items`, { kind: 'lesson', horizon: 'next', body: 'להקדים את תרגיל ההגנה' });
+    expect((await doc(1)).lessons.map((l) => [l.body, l.mark])).toEqual([['להקדים את תרגיל ההגנה', null]]);
+
+    const marked = (await c.cmd.put(`/api/plans/${weekIds[1]}/lesson-mark`, { body: 'להקדים את תרגיל ההגנה', status: 'other', note: 'הוקדם ביום' })).body as PlanDocument;
+    expect(marked.lessons[0].mark).toEqual({ status: 'other', note: 'הוקדם ביום' });
+    const tw = (await c.cmd.get(`/api/three-week/${weekIds[0]}`)).body as ThreeWeekPlan;
+    expect(tw.weeks.find((p) => p.week.id === weekIds[1])!.lessons.items).toEqual([{ body: 'להקדים את תרגיל ההגנה', mark: { status: 'other', note: 'הוקדם ביום' } }]);
+    expect((await c.cmd.put(`/api/plans/${weekIds[1]}/lesson-mark`, { body: 'להקדים את תרגיל ההגנה', status: 'maybe' })).status).toBe(400);
+    expect(((await c.cmd.put(`/api/plans/${weekIds[1]}/lesson-mark`, { body: 'להקדים את תרגיל ההגנה', status: null })).body as PlanDocument).lessons[0].mark).toBeNull();
+
+    // a track's lesson, kept for the track
+    const tracks = (await c.cmd.get('/api/tracks')).body as { id: number; name: string }[];
+    const field = tracks.find((t) => t.name === 'שטח')!.id;
+    const td = (await c.cmd.post('/api/debriefs', { kind: 'track', trackId: field, title: 'תחקיר ציר שטח', occurredOn: '2026-10-08' })).body.debrief.id;
+    await c.cmd.post(`/api/debriefs/${td}/items`, { kind: 'lesson', horizon: 'next', body: 'מים בכל נקודה' });
+    const t = (await c.cmd.put(`/api/plans/tracks/${field}/lesson-mark`, { body: 'מים בכל נקודה', status: 'done', note: '' })).body as TrackPlanDocument;
+    expect(t.lessons.find((l) => l.body === 'מים בכל נקודה')!.mark).toEqual({ status: 'done', note: '' });
+  });
+});
