@@ -264,6 +264,23 @@ async function write(r: SheetRow, who: Who, column: string, value: number): Prom
 }
 
 /**
+ * Another file read with the account connected for the grade sheet (a takpatz kept in Google, takpatzSync.ts):
+ * an Excel file as it is, a Google Sheets file as Excel. Null when no account is connected; what goes wrong
+ * (the account has no access to it) is thrown.
+ */
+export async function downloadWithCourseDrive(link: string): Promise<Buffer | null> {
+  const r = row();
+  const id = fileIdOf(link);
+  if (!r?.refresh_token || !id) return null;
+  const m = (await (await google(r, `https://www.googleapis.com/drive/v3/files/${id}?fields=id,mimeType&supportsAllDrives=true`)).json()) as FileMeta;
+  const url =
+    m.mimeType === GSHEET
+      ? `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(XLSX)}`
+      : `https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`;
+  return Buffer.from(await (await google(r, url)).arrayBuffer());
+}
+
+/**
  * The cadet's grade into the course's grade sheet, when there is one connected: 'off' without it (or in a
  * course beside the current one); otherwise written, or what went wrong.
  */

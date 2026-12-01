@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 import { ADDED_DOMAINS, ADDED_TRACKS, COURSE_TRACKS, PT_KEYWORDS } from '../../shared/constants';
 import { courseIsoWeekNumber } from '../../shared/dates';
 import { byHe } from '../../shared/sort';
-import { DEFAULT_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
+import { DEFAULT_TAKPATZ_CATALOG, EARLIER_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
 
 export type Param = SQLInputValue | boolean | undefined;
 
@@ -2017,7 +2017,43 @@ function V82_CADET_EMERGENCY(db: Db): void {
     if (!have.has(col)) db.exec(`ALTER TABLE cadets ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`);
 }
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY];
+// a team's takpatz kept in a spreadsheet in Google (takpatzSync.ts): its link, what was last applied, what went wrong
+const SCHEMA_V83 = `
+CREATE TABLE IF NOT EXISTS takpatz_sources (
+  team_id INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+  link TEXT NOT NULL,
+  digest TEXT NOT NULL DEFAULT '',
+  synced_at TEXT,
+  error TEXT NOT NULL DEFAULT '',
+  missing TEXT NOT NULL DEFAULT '[]',
+  set_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  set_at TEXT NOT NULL
+);
+`;
+
+// the takpatz as the course's document has it now (shared/takpatz.ts): a first third and the third now ("שליש",
+// "שליש עדכני"), and the catalog of its planning sheet - an earlier item no longer in it goes, unless a plan has it
+function V84_TAKPATZ_DOCUMENT(db: Db): void {
+  if (!db.all<{ name: string }>('PRAGMA table_info(takpatz_profiles)').some((c) => c.name === 'first_third')) db.exec('ALTER TABLE takpatz_profiles ADD COLUMN first_third TEXT');
+  const same = (a: { half: number; kind: string; name: string }, b: { half: number; kind: string; name: string }) => a.half === b.half && a.kind === b.kind && a.name === b.name;
+  for (const old of EARLIER_TAKPATZ_CATALOG) {
+    if (DEFAULT_TAKPATZ_CATALOG.some((c) => same(c, old))) continue;
+    db.run(
+      'DELETE FROM takpatz_catalog WHERE half = ? AND kind = ? AND name = ? AND id NOT IN (SELECT catalog_id FROM takpatz_placements WHERE catalog_id IS NOT NULL)',
+      old.half,
+      old.kind,
+      old.name,
+    );
+  }
+  const now = new Date().toISOString();
+  DEFAULT_TAKPATZ_CATALOG.forEach((c, i) => {
+    const found = db.get<{ id: number }>('SELECT id FROM takpatz_catalog WHERE half = ? AND kind = ? AND name = ?', c.half, c.kind, c.name);
+    if (found) db.run('UPDATE takpatz_catalog SET sort = ? WHERE id = ?', i, found.id);
+    else db.run('INSERT INTO takpatz_catalog(half, kind, name, sort, created_at) VALUES (?, ?, ?, ?, ?)', c.half, c.kind, c.name, i, now);
+  });
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {

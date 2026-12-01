@@ -4,8 +4,9 @@
 // thirds after the ODT. The course's own spreadsheet is the model: its five sheets, their names and
 // colors, are what the export writes (server/src/takpatzXlsx.ts).
 
-/** the nine weeks of the plan, by the course's numbering, with their titles in the spreadsheet */
-export const TAKPATZ_WEEKS: readonly { n: number; title: string }[] = [
+/** the nine weeks of the plan, by the course's numbering, with their titles in the spreadsheet (the last is the
+ * course's 8th and 9th: "שבוע 8-9 מסכמים") */
+export const TAKPATZ_WEEKS: readonly { n: number; title: string; label?: string }[] = [
   { n: 0, title: 'סף' },
   { n: 1, title: 'לבנת היסוד' },
   { n: 2, title: 'המקצוע הצבאי' },
@@ -14,8 +15,11 @@ export const TAKPATZ_WEEKS: readonly { n: number; title: string }[] = [
   { n: 5, title: 'מנהיגות' },
   { n: 6, title: 'סד"ח' },
   { n: 7, title: 'זהות' },
-  { n: 8, title: 'מסכמים' },
+  { n: 8, title: 'מסכמים', label: '8-9' },
 ];
+
+/** a week as the spreadsheet names it: "שבוע 3", "שבוע 8-9" */
+export const weekName = (n: number): string => `שבוע ${TAKPATZ_WEEKS.find((w) => w.n === n)?.label ?? n}`;
 export const FIRST_WEEK = TAKPATZ_WEEKS[0].n;
 export const LAST_WEEK = TAKPATZ_WEEKS[TAKPATZ_WEEKS.length - 1].n;
 
@@ -53,7 +57,7 @@ export const TAKPATZ_BOARDS = ['main', 'alt'] as const;
 export type TakpatzBoard = (typeof TAKPATZ_BOARDS)[number];
 export const BOARD_LABELS: Record<TakpatzBoard, string> = { main: 'תכנון ראשי', alt: 'תכנון נוסף' };
 /** the sheets' names in the spreadsheet, kept as they are */
-export const BOARD_SHEET_NAMES: Record<TakpatzBoard, string> = { main: 'תקפץ א', alt: 'Sheet8' };
+export const BOARD_SHEET_NAMES: Record<TakpatzBoard, string> = { main: 'תקפצ א', alt: 'Sheet8' };
 
 /** the tracking's stages, by the spreadsheet's names */
 export const TRACK_STAGES = [
@@ -89,6 +93,9 @@ export interface TakpatzCadet {
   goals: [string, string, string];
   notes: string;
   ideas: string;
+  /** the first mapping into thirds (the spreadsheet's "שליש") */
+  firstThird: Third | null;
+  /** the third now (the spreadsheet's "שליש עדכני") - after the ODT, with the rank */
   third: Third | null;
   rank: number | null;
   thirdUpdatedAt: string | null;
@@ -157,9 +164,22 @@ export interface TakpatzHistoryItem {
 export interface TakpatzWeek {
   n: number;
   title: string;
+  /** "8-9" for the last, the course's 8th and 9th */
+  label: string;
   /** the course week with this number, where there is one */
   startDate: string | null;
   endDate: string | null;
+}
+
+/** a team's takpatz kept in a spreadsheet in Google: read from it, not changed here (server/src/takpatzSync.ts) */
+export interface TakpatzSource {
+  link: string;
+  /** when the file's takpatz was last applied */
+  syncedAt: string | null;
+  /** why the last read failed - the takpatz stays as it was */
+  error: string;
+  /** names in the file of no cadet of the team */
+  missing: string[];
 }
 
 export interface TakpatzTeamView {
@@ -176,6 +196,8 @@ export interface TakpatzTeamView {
   canManageCatalog: boolean;
   /** saving to Google Drive is set up on the server */
   driveAvailable: boolean;
+  /** kept in a spreadsheet in Google, and read from it */
+  source: TakpatzSource | null;
 }
 
 export interface TakpatzTeamSummary {
@@ -199,7 +221,7 @@ export const placementWeeks = (p: Pick<TakpatzPlacement, 'weekFrom' | 'weekTo'>)
   p.weekFrom === null || p.weekTo === null ? [] : Array.from({ length: p.weekTo - p.weekFrom + 1 }, (_, i) => p.weekFrom! + i);
 
 export const weekRange = (from: number | null, to: number | null): string =>
-  from === null || to === null ? 'מחוץ לשבועות' : from === to ? `שבוע ${from}` : `שבועות ${from}-${to}`;
+  from === null || to === null ? 'מחוץ לשבועות' : from === to ? weekName(from) : `שבועות ${from}-${TAKPATZ_WEEKS.find((w) => w.n === to)?.label ?? to}`;
 
 /** two experiences of a cadet in one plan that share a week: one cell of the sheet cannot hold both */
 export function overlapping<T extends Pick<TakpatzPlacement, 'id' | 'cadetId' | 'board' | 'weekFrom' | 'weekTo'>>(list: T[], p: Pick<TakpatzPlacement, 'cadetId' | 'board' | 'weekFrom' | 'weekTo'> & { id?: number }): T | undefined {

@@ -42,6 +42,7 @@ import { badRequest, forbidden, getSettings, HttpError, notFound, nowIso } from 
 import { db } from './db';
 import { driveAvailable } from './googleDrive';
 import { changed } from './journal';
+import { isSynced, takpatzSource } from './takpatzSync';
 import { isCommander } from './taskRepo';
 
 // ---------------- who may ----------------
@@ -90,7 +91,13 @@ function requireCadet(actor: UserRow, cadetId: number): CadetRef {
   if (!c) throw notFound('הצוער לא נמצא');
   if (c.team_id === null) throw isCommander(actor) ? badRequest('הצוער אינו משויך לצוות') : forbidden(NO_ACCESS);
   if (!canKeepTeam(actor, c.commander_id)) throw forbidden(NO_ACCESS);
+  requireKeptHere(c.team_id);
   return c;
+}
+
+/** a takpatz kept in a spreadsheet in Google is changed there: here it would be gone at the next read */
+function requireKeptHere(teamId: number | null): void {
+  if (isSynced(teamId)) throw new HttpError(409, 'התקפ"צ של הצוות מתעדכן מהגיליון המקושר - שינויים עושים בגיליון, והם יופיעו כאן תוך דקה');
 }
 
 // ---------------- history ----------------
@@ -113,6 +120,7 @@ interface ProfileRow {
   goal3: string | null;
   notes: string | null;
   ideas: string | null;
+  first_third: Third | null;
   third: Third | null;
   rank: number | null;
   third_updated_at: string | null;
@@ -151,7 +159,7 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 function teamCadets(teamId: number): TakpatzCadet[] {
   return db()
     .all<ProfileRow>(
-      `SELECT c.id, trim(c.first_name || ' ' || c.last_name) AS name, p.goal1, p.goal2, p.goal3, p.notes, p.ideas, p.third, p.rank,
+      `SELECT c.id, trim(c.first_name || ' ' || c.last_name) AS name, p.goal1, p.goal2, p.goal3, p.notes, p.ideas, p.first_third, p.third, p.rank,
               p.third_updated_at, tu.display_name AS third_by, p.updated_at, uu.display_name AS updated_by_name
          FROM cadets c
          LEFT JOIN takpatz_profiles p ON p.cadet_id = c.id
@@ -166,6 +174,7 @@ function teamCadets(teamId: number): TakpatzCadet[] {
       goals: [r.goal1 ?? '', r.goal2 ?? '', r.goal3 ?? ''] as [string, string, string],
       notes: r.notes ?? '',
       ideas: r.ideas ?? '',
+      firstThird: r.first_third,
       third: r.third,
       rank: r.rank,
       thirdUpdatedAt: r.third_updated_at,
@@ -292,7 +301,7 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
   return {
     team: { id: t.id, name: t.name, commanderId: t.commander_id, commanderName: t.commander_name },
     courseName: getSettings().courseName,
-    weeks: TAKPATZ_WEEKS.map((w) => ({ n: w.n, title: w.title, startDate: courseWeeks.get(w.n)?.start_date ?? null, endDate: courseWeeks.get(w.n)?.end_date ?? null })),
+    weeks: TAKPATZ_WEEKS.map((w) => ({ n: w.n, title: w.title, label: w.label ?? String(w.n), startDate: courseWeeks.get(w.n)?.start_date ?? null, endDate: courseWeeks.get(w.n)?.end_date ?? null })),
     catalog: catalog(),
     cadets,
     placements,
@@ -302,6 +311,7 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
     updatedAt: history[0]?.at ?? null,
     canManageCatalog: isCommander(actor),
     driveAvailable: driveAvailable(),
+    source: takpatzSource(t.id),
   };
 }
 
@@ -329,6 +339,7 @@ export const profileSchema = z
     goals: z.tuple([text(300), text(300), text(300)]).optional(),
     notes: text(2000).optional(),
     ideas: text(2000).optional(),
+    firstThird: z.enum(THIRDS).nullable().optional(),
     third: z.enum(THIRDS).nullable().optional(),
     rank: z.number().int().positive().max(999).nullable().optional(),
     /** a rank another cadet of the team holds: given anyway, once asked */
@@ -345,6 +356,7 @@ export function saveProfile(actor: UserRow, cadetId: number, raw: unknown): Takp
     goals: p.goals ?? cur.goals,
     notes: p.notes ?? cur.notes,
     ideas: p.ideas ?? cur.ideas,
+    firstThird: p.firstThird !== undefined ? p.firstThird : cur.firstThird,
     third: p.third !== undefined ? p.third : cur.third,
     rank: p.rank !== undefined ? p.rank : cur.rank,
   };
@@ -355,10 +367,10 @@ export function saveProfile(actor: UserRow, cadetId: number, raw: unknown): Takp
   const thirdChanged = next.third !== cur.third || next.rank !== cur.rank;
   const now = nowIso();
   db().run(
-    `INSERT INTO takpatz_profiles(cadet_id, goal1, goal2, goal3, notes, ideas, third, rank, third_updated_at, third_updated_by, updated_at, updated_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO takpatz_profiles(cadet_id, goal1, goal2, goal3, notes, ideas, first_third, third, rank, third_updated_at, third_updated_by, updated_at, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(cadet_id) DO UPDATE SET goal1 = excluded.goal1, goal2 = excluded.goal2, goal3 = excluded.goal3, notes = excluded.notes, ideas = excluded.ideas,
-       third = excluded.third, rank = excluded.rank,
+       first_third = excluded.first_third, third = excluded.third, rank = excluded.rank,
        third_updated_at = CASE WHEN ? THEN excluded.third_updated_at ELSE takpatz_profiles.third_updated_at END,
        third_updated_by = CASE WHEN ? THEN excluded.third_updated_by ELSE takpatz_profiles.third_updated_by END,
        updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
@@ -368,6 +380,7 @@ export function saveProfile(actor: UserRow, cadetId: number, raw: unknown): Takp
     next.goals[2],
     next.notes,
     next.ideas,
+    next.firstThird,
     next.third,
     next.rank,
     thirdChanged ? now : null,
@@ -381,7 +394,8 @@ export function saveProfile(actor: UserRow, cadetId: number, raw: unknown): Takp
   if (p.goals && p.goals.join('|') !== cur.goals.join('|')) what.push('יעדים אישיים');
   if (p.notes !== undefined && p.notes !== cur.notes) what.push('הערות');
   if (p.ideas !== undefined && p.ideas !== cur.ideas) what.push('רעיונות ומחשבות');
-  if (next.third !== cur.third) what.push(next.third ? `שליש ${THIRD_LABELS[next.third]}` : 'הסרת השליש');
+  if (next.firstThird !== cur.firstThird) what.push(next.firstThird ? `שליש ${THIRD_LABELS[next.firstThird]}` : 'הסרת השליש');
+  if (next.third !== cur.third) what.push(next.third ? `שליש עדכני ${THIRD_LABELS[next.third]}` : 'הסרת השליש העדכני');
   if (next.rank !== cur.rank) what.push(next.rank ? `דירוג ${next.rank}` : 'הסרת הדירוג');
   if (what.length) log(actor, c.team_id, c.id, `${c.name}: ${what.join(', ')}`);
   return teamCadets(c.team_id!).find((x) => x.id === c.id)!;
@@ -552,6 +566,7 @@ export function copyPlacement(actor: UserRow, id: number, to: TakpatzBoard): Tak
 /** one plan of the team becomes a copy of the other - the experiences in it before are removed */
 export function copyBoard(actor: UserRow, teamId: number, from: TakpatzBoard, to: TakpatzBoard): number {
   const t = requireTeam(actor, teamId);
+  requireKeptHere(t.id);
   if (from === to) throw badRequest('בחרו תכנון אחר להעתקה');
   return db().tx(() => {
     const cadetIds = teamCadets(t.id).map((c) => c.id);

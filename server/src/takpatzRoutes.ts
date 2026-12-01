@@ -26,6 +26,7 @@ import {
   updateTracking,
 } from './takpatz';
 import { exportProblems, takpatzXlsx, XLSX_TYPE } from './takpatzXlsx';
+import { setTakpatzSource, syncTakpatz } from './takpatzSync';
 import { getUserRow, type UserRow } from './auth';
 
 const id = (v: unknown): number => {
@@ -52,6 +53,19 @@ export function takpatzRouter(): Router {
   const r = Router();
   r.get('/takpatz', (req, res) => res.json(overview(me(req))));
   r.get('/takpatz/teams/:id', (req, res) => res.json(teamView(me(req), id(req.params.id))));
+  // a takpatz kept in a spreadsheet in Google: its link (none: kept here again), and reading it again - while the
+  // takpatz is open, at most once a minute (takpatzSync.ts)
+  r.put('/takpatz/teams/:id/source', async (req, res) => {
+    const teamId = id(req.params.id);
+    requireTeam(me(req), teamId);
+    await setTakpatzSource(me(req), teamId, req.body);
+    res.json(teamView(me(req), teamId));
+  });
+  r.post('/takpatz/teams/:id/sync', async (req, res) => {
+    const teamId = id(req.params.id);
+    requireTeam(me(req), teamId);
+    res.json({ changed: await syncTakpatz(teamId, req.body?.force === true) });
+  });
   r.patch('/takpatz/cadets/:id', (req, res) => res.json(saveProfile(me(req), id(req.params.id), req.body)));
 
   r.post('/takpatz/placements', (req, res) => res.json(createPlacement(me(req), req.body)));

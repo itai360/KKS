@@ -132,7 +132,7 @@ export function PlacementEditor({ view, draft, onClose, onSaved }: { view: Takpa
 
   const weekOptions = view.weeks.map((w) => (
     <option key={w.n} value={w.n}>
-      {`שבוע ${w.n} - ${w.title}`}
+      {`שבוע ${w.label} - ${w.title}`}
     </option>
   ));
 
@@ -253,7 +253,7 @@ export function PlacementEditor({ view, draft, onClose, onSaved }: { view: Takpa
               <Select value={Math.max(weekFrom, weekTo)} onChange={(e) => setWeekTo(Number(e.target.value))} aria-label="עד שבוע">
                 {view.weeks.filter((w) => w.n >= weekFrom).map((w) => (
                   <option key={w.n} value={w.n}>
-                    {`שבוע ${w.n} - ${w.title}`}
+                    {`שבוע ${w.label} - ${w.title}`}
                   </option>
                 ))}
               </Select>

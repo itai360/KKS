@@ -1,7 +1,8 @@
 // The takpatz (תקפ"צ) of a team (server/src/takpatz.ts): the team commander's work tool for the whole
 // course - goals, the plans week by week, the tracking of each experience, the team's planning by
 // halves and the thirds - and the course commander's view of every team. Everything is kept as it is
-// written; the spreadsheet is made from it on the way out ("ייצוא לאקסל"), or saved to Google Drive.
+// written; the spreadsheet is made from it on the way out ("ייצוא לאקסל"), or saved to Google Drive. Or the
+// takpatz is kept in a spreadsheet in Google, and read from it (components/takpatz/Source.tsx).
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -14,6 +15,7 @@ import { CadetCard } from '../components/takpatz/CadetCard';
 import { CategoryDot, SaveState } from '../components/takpatz/common';
 import { PlacementEditor, type PlacementDraft } from '../components/takpatz/PlacementEditor';
 import { Planning } from '../components/takpatz/Planning';
+import { SourceBar, SourceDialog, useTakpatzBreathing } from '../components/takpatz/Source';
 import { Thirds } from '../components/takpatz/Thirds';
 import { Tracking, type TrackFilter } from '../components/takpatz/Tracking';
 import { useToast } from '../components/Toasts';
@@ -171,6 +173,9 @@ export function TakpatzTeamPage() {
   const [cadetOpen, setCadetOpen] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
   const [driveInfo, setDriveInfo] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState(false);
+  // kept in a spreadsheet in Google: read again while open (components/takpatz/Source.tsx)
+  useTakpatzBreathing(id, !!view?.source, reload);
   const set = useCallback(
     (k: string, v: string | null) => {
       const next = new URLSearchParams(params);
@@ -301,6 +306,11 @@ export function TakpatzTeamPage() {
                 <Icon name="chart" /> כל הצוותים
               </Link>
             )}
+            {!view.source && (
+              <button type="button" className="btn" onClick={() => setSourceOpen(true)} title="התקפ״צ יתעדכן מגיליון ב-Google - כל שינוי בגיליון יופיע כאן">
+                <Icon name="link" /> קישור לגיליון
+              </button>
+            )}
             <button type="button" className="btn" onClick={() => void saveToDrive()}>
               <Icon name="upload" /> שמירה ב-Google Drive
             </button>
@@ -310,6 +320,7 @@ export function TakpatzTeamPage() {
           </>
         }
       />
+      <SourceBar view={view} onManage={() => setSourceOpen(true)} />
       <Metrics m={view.metrics} onOpen={openMetric} />
       <div className="tk-tabs">
         <Seg value={tab} onChange={(v) => set('tab', v === 'board' ? null : v)} options={TABS} />
@@ -338,12 +349,17 @@ export function TakpatzTeamPage() {
               />
             )}
             <span className="grow" />
-            <button type="button" className="btn btn-ghost" onClick={() => void copyBoard(board === 'main' ? 'main' : 'alt', board === 'main' ? 'alt' : 'main')}>
-              <Icon name="copy" /> {board === 'main' ? 'העתקה לתכנון הנוסף' : 'העתקה לתכנון הראשי'}
-            </button>
-            <button type="button" className="btn" onClick={() => setDraft({ board })}>
-              <Icon name="plus" /> שיבוץ
-            </button>
+            {/* kept in the spreadsheet: planned there */}
+            {!view.source && (
+              <>
+                <button type="button" className="btn btn-ghost" onClick={() => void copyBoard(board === 'main' ? 'main' : 'alt', board === 'main' ? 'alt' : 'main')}>
+                  <Icon name="copy" /> {board === 'main' ? 'העתקה לתכנון הנוסף' : 'העתקה לתכנון הראשי'}
+                </button>
+                <button type="button" className="btn" onClick={() => setDraft({ board })}>
+                  <Icon name="plus" /> שיבוץ
+                </button>
+              </>
+            )}
           </div>
           {board === 'alt' && <p className="muted small tk-note">תכנון נוסף לצד הראשי, עם אותם צוערים ויעדים. שינוי כאן לא משנה את התכנון הראשי, והמעקב נשאר על התכנון הראשי.</p>}
           {!view.cadets.length ? (
@@ -378,6 +394,15 @@ export function TakpatzTeamPage() {
         </div>
       )}
 
+      {sourceOpen && (
+        <SourceDialog
+          view={view}
+          onClose={() => setSourceOpen(false)}
+          onDone={() => {
+            void reload();
+          }}
+        />
+      )}
       {draft && <PlacementEditor view={view} draft={draft} onClose={() => setDraft(null)} onSaved={() => void mutate(async () => undefined)} />}
       {cadetOpen !== null && (
         <CadetCard

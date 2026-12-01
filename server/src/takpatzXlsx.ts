@@ -154,9 +154,10 @@ export function exportProblems(view: TakpatzTeamView): string[] {
   return out;
 }
 
-// ---------------- the two plans ("תקפץ א", "Sheet8") ----------------
+// ---------------- the two plans ("תקפצ א", "Sheet8") ----------------
 
-const PROFILE_HEAD = ['שם הצוער', 'שליש', 'יעד אישי 1', 'יעד אישי 2', 'יעד אישי 3', 'הערות', 'רעיונות ומחשבות'];
+// as the course's document has them now: the first third and the third now, then the cadet, the goals, the ideas
+const PROFILE_HEAD = ['שליש', 'שליש עדכני', 'שם הצוער', 'יעד אישי 1', 'יעד אישי 2', 'יעד אישי 3', 'רעיונות ומחשבות'];
 /** the head row's styles in the file, column by column (A..P) */
 const HEAD_STYLES = [1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 2, 2, 3];
 const WEEK_COL = 8; // H
@@ -175,10 +176,10 @@ function boardRows(g: Grid, view: TakpatzTeamView, board: TakpatzBoard, rowAttrs
   view.cadets.forEach((c, i) => {
     const r = 2 + i;
     g.rowAttrs(r, rowAttrs);
-    g.set(1, r, 4, c.name);
+    g.set(1, r, 5, c.firstThird ? THIRD_LABELS[c.firstThird] : null);
     g.set(2, r, 5, c.third ? THIRD_LABELS[c.third] : null);
-    c.goals.forEach((goal, k) => g.set(3 + k, r, 4, goal));
-    g.set(6, r, c.notes ? 34 : S.empty, c.notes);
+    g.set(3, r, 4, c.name);
+    c.goals.forEach((goal, k) => g.set(4 + k, r, 4, goal));
     g.set(7, r, c.ideas ? 31 : S.empty, c.ideas);
     for (let w = 0; w < weeks; w++) g.set(WEEK_COL + w, r, S.empty);
     const mine = view.placements.filter((p) => p.cadetId === c.id && p.board === board);
@@ -195,47 +196,34 @@ function boardHead(g: Grid, view: TakpatzTeamView): void {
   // two lines: the week's number over its title
   g.rowAttrs(1, ' ht="30" customHeight="1"');
   PROFILE_HEAD.forEach((h, i) => g.set(1 + i, 1, HEAD_STYLES[i], h));
-  view.weeks.forEach((w, i) => g.set(WEEK_COL + i, 1, HEAD_STYLES[WEEK_COL - 1 + i] ?? 2, `שבוע ${w.n}\n${w.title}`));
+  view.weeks.forEach((w, i) => g.set(WEEK_COL + i, 1, HEAD_STYLES[WEEK_COL - 1 + i] ?? 2, `שבוע ${w.label}\n${w.title}`));
 }
 
-/** the main plan's legends under the cadets, as the file has them (and its hidden list of optional ones) */
-function mainLegend(g: Grid, top: number): void {
-  const at = (col: string) => col.charCodeAt(0) - 64;
-  const ht = ' ht="14.25" customHeight="1"';
-  for (let r = top; r <= top + 5; r++) g.rowAttrs(r, ht);
-  g.span(at('C'), at('D'), top, 54, 'רוחב פלוגתי');
-  g.span(at('E'), at('H'), top, 23, 'רוחב צוותי');
-  g.set(at('I'), top, 52, 'הדרכתי - פלוגתי');
-  g.merges.push(`I${top}:K${top}`);
-  const items: [string, number, string?][] = [
-    ['C', 17, 'קל"ג '],
-    ['D', 17, 'קחו"ם'],
-    ['E', 25, 'קה"ד'],
-    ['F', 25, 'א. סימולציות'],
-    ['G', 56],
-    ['H', 25, 'קחו"ם'],
-    ['I', 53, 'סק"ם מלחמה'],
-    ['J', 53, "התנסות אוכ'"],
-    ['K', 53, 'קרוסלת כלים'],
-    ['L', 58, 'סיור סד"ח X4'],
-    ['N', 60, 'ממ"ש'],
-  ];
-  for (const [c, s, v] of items) g.set(at(c), top + 1, s, v);
-  for (const [c, s] of [['C', 62], ['D', 22], ['E', 35], ['F', 35], ['G', 35], ['H', 35], ['I', 55], ['J', 55], ['K', 55]] as const) g.set(at(c), top + 2, s);
-  g.set(at('C'), top + 3, 38, 'פיקודי - צוות');
-  for (const c of 'DEFGH') g.set(at(c), top + 3, 66);
-  g.set(at('I'), top + 3, 67);
-  ['ממ"ש היסוד', 'ממ"ש שטח', 'מ"כ שטח', 'ממ"ש המקצוע', 'ממ"ש מנהיגות + ניווטים', 'ממ"ש פרט', "א' צוות"].forEach((v, i) => g.set(at('C') + i, top + 4, 40, v));
-  for (let i = 0; i < 7; i++) g.set(at('C') + i, top + 5, 42);
-  const hidden = ' ht="14.25" hidden="1" customHeight="1"';
-  for (let r = top + 13; r <= top + 16; r++) g.rowAttrs(r, hidden);
-  g.set(at('H'), top + 13, 68, 'אופציונלי:');
-  g.set(at('I'), top + 13, 68, 'קמן');
-  g.set(at('I'), top + 14, 68, 'קאג צוותי');
+/**
+ * Under the cadets, as the course's document has it: the catalog by halves - each half six columns from E, a title
+ * row and a row of experiences for each kind, in its colors (the same as "תכנון התנסויות צוותיות").
+ */
+function mainLegend(g: Grid, view: TakpatzTeamView, top: number): void {
+  const E = 5;
+  const halfCol: Record<TakpatzHalf, number> = { 1: E, 2: E + 6 };
+  for (const h of TAKPATZ_HALVES) g.set(halfCol[h], top, 7, HALF_LABELS[h]);
+  let r = top + 1;
+  for (const k of TAKPATZ_CATEGORIES) {
+    const items = (h: TakpatzHalf) => view.catalog.filter((x) => x.half === h && x.kind === k);
+    if (!TAKPATZ_HALVES.some((h) => items(h).length)) continue;
+    const st = PLAN_STYLE[k];
+    for (const h of TAKPATZ_HALVES) {
+      g.set(halfCol[h], r, st.head, PLAN_TITLE[`${h}:${k}`] ?? CATEGORY_INFO[k].label);
+      items(h)
+        .slice(0, 6)
+        .forEach((x, i) => g.set(halfCol[h] + i, r + 1, st.item, x.name));
+    }
+    r += 2;
+  }
 }
 
 const MAIN_COLS =
-  '<cols><col customWidth="1" min="1" max="1" width="13.86"/><col customWidth="1" hidden="1" min="2" max="2" width="12.57"/><col customWidth="1" min="3" max="3" width="32.29"/><col customWidth="1" min="4" max="4" width="22.0"/><col customWidth="1" min="5" max="5" width="22.71"/><col customWidth="1" min="6" max="6" width="20.43"/><col customWidth="1" min="7" max="7" width="17.71"/><col customWidth="1" min="8" max="8" width="11.14"/><col customWidth="1" min="9" max="9" width="16.43"/><col customWidth="1" min="10" max="10" width="15.57"/><col customWidth="1" min="11" max="11" width="12.57"/><col customWidth="1" min="12" max="12" width="10.86"/><col customWidth="1" min="13" max="13" width="17.0"/><col customWidth="1" min="14" max="14" width="17.43"/><col customWidth="1" min="15" max="15" width="13.43"/><col customWidth="1" min="16" max="18" width="13.71"/><col customWidth="1" min="19" max="19" width="16.43"/><col customWidth="1" min="20" max="20" width="12.71"/><col customWidth="1" min="21" max="21" width="13.0"/><col customWidth="1" min="22" max="22" width="15.29"/><col customWidth="1" min="23" max="28" width="8.71"/></cols>';
+  '<cols><col customWidth="1" min="1" max="1" width="9.0"/><col customWidth="1" min="2" max="2" width="10.5"/><col customWidth="1" min="3" max="3" width="15.0"/><col customWidth="1" min="4" max="4" width="22.0"/><col customWidth="1" min="5" max="5" width="22.71"/><col customWidth="1" min="6" max="6" width="20.43"/><col customWidth="1" min="7" max="7" width="17.71"/><col customWidth="1" min="8" max="8" width="11.14"/><col customWidth="1" min="9" max="9" width="16.43"/><col customWidth="1" min="10" max="10" width="15.57"/><col customWidth="1" min="11" max="11" width="12.57"/><col customWidth="1" min="12" max="12" width="10.86"/><col customWidth="1" min="13" max="13" width="17.0"/><col customWidth="1" min="14" max="14" width="17.43"/><col customWidth="1" min="15" max="15" width="13.43"/><col customWidth="1" min="16" max="18" width="13.71"/><col customWidth="1" min="19" max="19" width="16.43"/><col customWidth="1" min="20" max="20" width="12.71"/><col customWidth="1" min="21" max="21" width="13.0"/><col customWidth="1" min="22" max="22" width="15.29"/><col customWidth="1" min="23" max="28" width="8.71"/></cols>';
 const FORMAT = '<sheetFormatPr customHeight="1" defaultColWidth="14.43" defaultRowHeight="15.0"/>';
 const PAGE = '<printOptions/><pageMargins bottom="0.75" footer="0.0" header="0.0" left="0.7" right="0.7" top="0.75"/><pageSetup orientation="portrait"/>';
 const OUTLINE = '<sheetPr><outlinePr summaryBelow="0" summaryRight="0"/></sheetPr>';
@@ -248,10 +236,10 @@ function mainSheet(view: TakpatzTeamView, strings: Strings): string {
   boardHead(g, view);
   boardRows(g, view, 'main', ' ht="14.25" customHeight="1"');
   const last = view.cadets.length + 1;
-  mainLegend(g, last + 4);
+  mainLegend(g, view, last + 2);
   return worksheet([
     '<sheetPr><pageSetUpPr/></sheetPr>',
-    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="1.0" ySplit="1.0" topLeftCell="B2" activePane="bottomRight" state="frozen"/><selection activeCell="B1" sqref="B1" pane="topRight"/><selection activeCell="A2" sqref="A2" pane="bottomLeft"/><selection activeCell="B2" sqref="B2" pane="bottomRight"/></sheetView></sheetViews>',
+    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="3.0" ySplit="1.0" topLeftCell="D2" activePane="bottomRight" state="frozen"/><selection activeCell="D1" sqref="D1" pane="topRight"/><selection activeCell="A2" sqref="A2" pane="bottomLeft"/><selection activeCell="D2" sqref="D2" pane="bottomRight"/></sheetView></sheetViews>',
     FORMAT,
     MAIN_COLS,
     g.data(),
@@ -267,7 +255,7 @@ function altSheet(view: TakpatzTeamView, strings: Strings): string {
   boardRows(g, view, 'alt', '');
   return worksheet([
     OUTLINE,
-    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="1.0" topLeftCell="B1" activePane="topRight" state="frozen"/><selection activeCell="C2" sqref="C2" pane="topRight"/></sheetView></sheetViews>',
+    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="3.0" topLeftCell="D1" activePane="topRight" state="frozen"/><selection activeCell="D2" sqref="D2" pane="topRight"/></sheetView></sheetViews>',
     FORMAT,
     g.data(),
     g.mergeXml(),

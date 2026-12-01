@@ -17225,3 +17225,25 @@ html:has(.subtask-fold) {
     flex-basis: 100%;
   }
 }
+
+/* a takpatz read from a spreadsheet in Google (components/takpatz/Source.tsx) */
+.tk-source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-size: 14px;
+}
+
+.tk-source.has-error {
+  border-color: var(--red, #c0392b);
+}
+
+.tk-source-error {
+  color: var(--red, #c0392b);
+}

@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BOARD_SHEET_NAMES } from '../../shared/takpatz';
 import { db } from '../src/db';
 import { setDriveFetch } from '../src/googleDrive';
+import { setSheetFetcher } from '../src/sheets';
+import { parseTakpatz, resetTakpatzSync } from '../src/takpatzSync';
 import { login, setup, staffMay, type Agent, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -222,14 +224,18 @@ describe('the spreadsheet', () => {
     const wb = files.get('xl/workbook.xml')!;
     expect([...wb.matchAll(/<sheet [^>]*name="([^"]+)"/g)].map((m) => m[1])).toEqual([BOARD_SHEET_NAMES.main, 'Sheet8', 'מעקב התנסויות ומשובים', 'תכנון התנסויות צוותיות', 'מיפוי שלישים לאחר ODT']);
     const s1 = files.get('xl/worksheets/sheet1.xml')!;
-    // right to left, the names and the head frozen, the third's column hidden, filters over the cadets
-    expect(s1).toContain('<sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="1.0" ySplit="1.0" topLeftCell="B2" activePane="bottomRight" state="frozen"/>');
-    expect(s1).toContain('<col customWidth="1" hidden="1" min="2" max="2" width="12.57"/>');
+    // right to left, the thirds, the names and the head frozen, filters over the cadets - the columns as the course's
+    // document has them: שליש, שליש עדכני, שם הצוער, the goals, the ideas, the weeks (the last "8-9")
+    expect(s1).toContain('<sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="3.0" ySplit="1.0" topLeftCell="D2" activePane="bottomRight" state="frozen"/>');
+    expect(s1).not.toContain('hidden="1" min="2"');
     expect(s1).toContain('<autoFilter ref="$A$1:$P$4"/>');
+    expect(['A1', 'B1', 'C1', 'D1', 'G1'].map((r) => cell(s1, files, r)!.v)).toEqual(['שליש', 'שליש עדכני', 'שם הצוער', 'יעד אישי 1', 'רעיונות ומחשבות']);
     expect(cell(s1, files, 'H1')!.v).toBe('שבוע 0\nסף');
-    expect(cell(s1, files, 'A2')).toEqual({ s: 4, v: 'אביב שקד' });
+    expect(cell(s1, files, 'P1')!.v).toBe('שבוע 8-9\nמסכמים');
+    expect(cell(s1, files, 'A2')).toEqual({ s: 5, v: null });
     expect(cell(s1, files, 'B2')).toEqual({ s: 5, v: 'אמצעי' });
-    expect(cell(s1, files, 'C2')).toEqual({ s: 4, v: 'קבלת החלטות' });
+    expect(cell(s1, files, 'C2')).toEqual({ s: 4, v: 'אביב שקד' });
+    expect(cell(s1, files, 'D2')).toEqual({ s: 4, v: 'קבלת החלטות' });
     // four weeks of a broad company experience: one green cell from week 1 (I) to week 4 (L)
     expect(cell(s1, files, 'I2')).toEqual({ s: 12, v: 'סמ"פ' });
     expect(cell(s1, files, 'J2')!.s).toBe(8);
@@ -241,16 +247,16 @@ describe('the spreadsheet', () => {
     // beside the weeks from R, three columns long
     expect(cell(s1, files, 'R3')).toEqual({ s: 50, v: 'מ"כ ניווטים' });
     expect(s1).toContain('<mergeCell ref="R3:T3"/>');
-    // the legends under the three cadets (row 4): from row 8, the optional ones hidden below
-    expect(cell(s1, files, 'C8')!.v).toBe('רוחב פלוגתי');
-    expect(s1).toContain('<mergeCell ref="C8:D8"/>');
-    expect(cell(s1, files, 'C11')!.v).toBe('פיקודי - צוות');
-    expect(s1).toMatch(/<row r="21" ht="14.25" hidden="1" customHeight="1">/);
+    // under the three cadets (row 4), as the document: the catalog by halves from E, a title and the experiences of each kind
+    expect([cell(s1, files, 'E6')!.v, cell(s1, files, 'K6')!.v]).toEqual(["חציון א'", "חציון ב'"]);
+    expect([cell(s1, files, 'E7')!.v, cell(s1, files, 'E8')!.v, cell(s1, files, 'F8')!.v]).toEqual(['רוחב פלוגתי', 'תפקידן רוחב X', 'תפקידן רוחב Y']);
+    expect([cell(s1, files, 'E11')!.v, cell(s1, files, 'E12')!.v, cell(s1, files, 'K12')!.v]).toEqual(['פיקודי - צוות', 'ממ"ש היסוד', 'ממ"ש מנהיגות']);
+    expect(cell(s1, files, 'K13')!.v).toBe('הדרכתי - צוותי');
     // the second plan: its own experiences, the same details
     const s2 = files.get('xl/worksheets/sheet2.xml')!;
     expect(cell(s2, files, 'I2')!.s).toBe(9);
     expect(cell(s2, files, 'N3')).toEqual({ s: 75, v: 'סיור הר הרצל' });
-    expect(cell(s2, files, 'C2')!.v).toBe('קבלת החלטות');
+    expect(cell(s2, files, 'D2')!.v).toBe('קבלת החלטות');
     // the tracking: a row for each experience of the main plan, a table over them, the list to choose from
     const s3 = files.get('xl/worksheets/sheet3.xml')!;
     expect(cell(s3, files, 'C1')!.v).toBe('הורדת התנסות');
@@ -270,7 +276,7 @@ describe('the spreadsheet', () => {
     expect(cell(s4, files, 'G1')!.v).toBe("חציון ב'");
     expect(cell(s4, files, 'A9')!.v).toBe('ממ"ש היסוד');
     expect(cell(s4, files, 'G11')!.v).toBe('הדרכתי - צוותי');
-    expect(cell(s4, files, 'L3')!.v).toBe('סמפ');
+    expect(cell(s4, files, 'L3')!.v).toBe('סמפ א');
     expect(s4).toContain('<col customWidth="1" min="8" max="8" width="18.43"/>');
     // the thirds by rank, numbered up to the team's size, the list to choose from
     const s5 = files.get('xl/worksheets/sheet5.xml')!;
@@ -286,9 +292,10 @@ describe('the spreadsheet', () => {
     for (let i = 0; i < 13; i++) await c.cmd.post('/api/cadets', { firstName: `צוער${i + 1}`, lastName: 'בדיקה', personalNumber: '', teamId: team1 });
     const files = readZip(binary(await exportOf(c.s1, team1)));
     const s1 = files.get('xl/worksheets/sheet1.xml')!;
-    // 16 cadets in rows 2-17: the legends from row 21
+    // 16 cadets in rows 2-17: the catalog under them from row 19
     expect(s1).toContain('<autoFilter ref="$A$1:$P$17"/>');
-    expect(cell(s1, files, 'C21')!.v).toBe('רוחב פלוגתי');
+    expect(cell(s1, files, 'E19')!.v).toBe("חציון א'");
+    expect(cell(s1, files, 'E20')!.v).toBe('רוחב פלוגתי');
     expect(cell(files.get('xl/worksheets/sheet5.xml')!, files, 'C1')!.v).toBe('מספור (1-16)');
     expect(files.get('xl/workbook.xml')).toContain("'מיפוי שלישים לאחר ODT'!$A$1:$C$17");
   });
@@ -368,5 +375,102 @@ describe('saving to Google Drive', () => {
     // Google saying no: back to the takpatz, nothing saved
     const third = new URL((await c.s1.post(`/api/takpatz/teams/${team1}/drive`)).body.url as string).searchParams.get('state')!;
     expect((await c.s1.get(`/api/google/drive/callback?state=${third}&error=access_denied`)).headers.location).toBe(`/takpatz/${team1}?drive=cancelled`);
+  });
+});
+
+describe('a takpatz kept in a spreadsheet in Google (תקפ"צ נושם)', () => {
+  afterEach(() => {
+    setSheetFetcher((url) => fetch(url));
+    resetTakpatzSync();
+  });
+
+  /** "Google": the file at its export address is whatever the test says now */
+  let file: Buffer = Buffer.alloc(0);
+  const serveFile = () =>
+    setSheetFetcher(async () => new Response(new Uint8Array(file), { status: 200, headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } }));
+  const LINK = 'https://docs.google.com/spreadsheets/d/AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit#gid=0';
+
+  async function fill() {
+    // an experience over two weeks, one in a week, one not in a week yet, one in the second plan; a stage; goals and a third
+    const long = (await place(c.s1, { cadetId: ids['אביב'], category: 'broad_company', label: 'קל"ג', weekFrom: 2, weekTo: 3 })).body;
+    await place(c.s1, { cadetId: ids['גלעד'], category: 'instruct_team', label: 'קה"ד', weekFrom: 5, weekTo: 5 });
+    await place(c.s1, { cadetId: ids['גלעד'], category: 'broad_team', label: 'סיור סד"ח', weekFrom: null, weekTo: null, span: 2 });
+    await place(c.s1, { cadetId: ids['דורית'], board: 'alt', category: 'command_team', label: 'ממ"ש פרט', weekFrom: 4, weekTo: 4 });
+    await c.s1.put('/api/takpatz/stages', { placementId: long.id, stage: 'exec', status: 'done' });
+    await c.s1.patch(`/api/takpatz/cadets/${ids['אביב']}`, { goals: ['קבלת החלטות', 'הקשבה', ''], notes: 'לחזק', ideas: 'מ"כ', firstThird: 'lower', third: 'upper', rank: 1 });
+  }
+
+  it('reads the course\'s file: the details, the experiences by their weeks and colors, the tracking and the thirds', async () => {
+    await fill();
+    const p = parseTakpatz(Buffer.from((await exportOf(c.s1, team1)).body as Buffer));
+    expect(p.boards).toEqual(['main', 'alt']);
+    // the document's columns: no notes column (left as it is), the first third and the third now
+    expect(p.cadets?.find((x) => x.name === 'אביב שקד')).toEqual({ name: 'אביב שקד', firstThird: 'lower', third: 'upper', goals: ['קבלת החלטות', 'הקשבה', ''], ideas: 'מ"כ' });
+    const byLabel = (l: string) => p.placements.find((x) => x.label === l);
+    expect(byLabel('קל"ג')).toMatchObject({ cadet: 'אביב שקד', board: 'main', category: 'broad_company', weekFrom: 2, weekTo: 3, span: 2 });
+    expect(byLabel('קה"ד')).toMatchObject({ category: 'instruct_team', weekFrom: 5, weekTo: 5 });
+    expect(byLabel('סיור סד"ח')).toMatchObject({ category: 'broad_team', weekFrom: null, weekTo: null, span: 2 });
+    expect(byLabel('ממ"ש פרט')).toMatchObject({ cadet: 'דורית אלה', board: 'alt', category: 'command_team', weekFrom: 4 });
+    expect(p.tracking?.find((t) => t.label === 'קל"ג')).toMatchObject({ cadet: 'אביב שקד', stages: { exec: 'done' } });
+    expect(p.thirds?.find((t) => t.name === 'אביב שקד')).toEqual({ name: 'אביב שקד', third: 'upper', rank: 1 });
+  });
+
+  it('linked: what the file says is the takpatz - read again when it changes, and changed only there', async () => {
+    await fill();
+    const before = Buffer.from((await exportOf(c.s1, team1)).body as Buffer);
+    // the file has one more experience than the app
+    await place(c.s1, { cadetId: ids['דורית'], category: 'command_team', label: 'מ"כ שטח', weekFrom: 6, weekTo: 6 });
+    file = Buffer.from((await exportOf(c.s1, team1)).body as Buffer);
+    serveFile();
+    const gone = (await c.s1.get(`/api/takpatz/teams/${team1}`)).body.placements.find((x: { label: string }) => x.label === 'מ"כ שטח').id;
+    await c.s1.del(`/api/takpatz/placements/${gone}`);
+
+    // someone else's team: not theirs to link
+    expect((await c.s2.put(`/api/takpatz/teams/${team1}/source`, { link: LINK })).status).toBe(403);
+    const linked = await c.s1.put(`/api/takpatz/teams/${team1}/source`, { link: LINK });
+    expect(linked.status, JSON.stringify(linked.body)).toBe(200);
+    expect(linked.body.source).toMatchObject({ link: LINK, error: '', missing: [] });
+    expect(linked.body.placements.map((x: { label: string }) => x.label).sort()).toEqual(['מ"כ שטח', 'ממ"ש פרט', 'סיור סד"ח', 'קה"ד', 'קל"ג'].sort());
+    // the stage stayed with its experience
+    expect(linked.body.tracking.find((t: { label: string }) => t.label === 'קל"ג').stages.exec.status).toBe('done');
+
+    // changed only in the file
+    expect((await c.s1.patch(`/api/takpatz/cadets/${ids['אביב']}`, { notes: 'x' })).status).toBe(409);
+    expect((await place(c.s1, { cadetId: ids['גלעד'], weekFrom: 7, weekTo: 7 })).status).toBe(409);
+    expect((await c.s1.post(`/api/takpatz/teams/${team1}/copy-board`, { from: 'main', to: 'alt' })).status).toBe(409);
+
+    // the file changes: the next read brings it - once
+    file = before;
+    expect((await c.s1.post(`/api/takpatz/teams/${team1}/sync`, {})).body).toEqual({ changed: false }); // read a moment ago
+    expect((await c.s1.post(`/api/takpatz/teams/${team1}/sync`, { force: true })).body).toEqual({ changed: true });
+    expect((await c.s1.get(`/api/takpatz/teams/${team1}`)).body.placements.map((x: { label: string }) => x.label)).not.toContain('מ"כ שטח');
+    expect((await c.s1.post(`/api/takpatz/teams/${team1}/sync`, { force: true })).body).toEqual({ changed: false });
+
+    // a name in the file of no cadet of the team is said
+    db().run("UPDATE cadets SET first_name = 'אביבה' WHERE id = ?", ids['אביב']);
+    await c.s1.post(`/api/takpatz/teams/${team1}/sync`, { force: true });
+    db().run('UPDATE takpatz_sources SET digest = ?', 'x');
+    await c.s1.post(`/api/takpatz/teams/${team1}/sync`, { force: true });
+    expect((await c.s1.get(`/api/takpatz/teams/${team1}`)).body.source.missing).toEqual(['אביב שקד']);
+
+    // the file cannot be read: said, and the takpatz stays
+    setSheetFetcher(async () => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html' } }));
+    await c.s1.post(`/api/takpatz/teams/${team1}/sync`, { force: true });
+    const view = (await c.s1.get(`/api/takpatz/teams/${team1}`)).body;
+    expect(view.source.error).toContain('לשתף');
+    expect(view.placements.length).toBeGreaterThan(0);
+
+    // unlinked: kept here again, as the file last had it
+    expect((await c.s1.put(`/api/takpatz/teams/${team1}/source`, { link: null })).body.source).toBeNull();
+    expect((await c.s1.patch(`/api/takpatz/cadets/${ids['גלעד']}`, { notes: 'שוב כאן' })).status).toBe(200);
+  });
+
+  it('a link that is no takpatz is said before it is kept', async () => {
+    file = Buffer.from('a,b\n1,2');
+    serveFile();
+    const r = await c.s1.put(`/api/takpatz/teams/${team1}/source`, { link: LINK });
+    expect(r.status).toBe(400);
+    expect((await c.s1.get(`/api/takpatz/teams/${team1}`)).body.source).toBeNull();
+    expect((await c.s1.put(`/api/takpatz/teams/${team1}/source`, { link: 'https://example.com/x' })).status).toBe(400);
   });
 });

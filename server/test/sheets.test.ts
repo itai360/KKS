@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cadetsFromSpreadsheet, googleDownloadUrls, readCsv, setSheetFetcher } from '../src/sheets';
 import { setup, staffMay, zip, type Ctx } from './helpers';
 import { phoneKey, resolveColumns } from '../../shared/cadetColumns';
+import { parseTakpatz } from '../src/takpatzSync';
 import type { Cadet } from '../../shared/types';
 
 /** A minimal .xlsx (stored zip entries): one sheet per array of rows. */
@@ -220,5 +221,35 @@ describe('the columns of a cadet list', () => {
     expect(phoneKey('+972 54-123-4567')).toBe('0541234567');
     expect(phoneKey('541234567')).toBe('0541234567');
     expect(phoneKey('12')).toBe('');
+  });
+});
+
+describe("the takpatz as the course's document has it", () => {
+  it('reads its two tabs: the thirds, the cadet, the goals, the ideas, the weeks to "8-9" - and stops at the catalog under them', () => {
+    const doc = xlsx({
+      'תקפצ א': [
+        ['שליש', 'שליש עדכני', 'שם הצוער', 'יעד אישי 1', 'יעד אישי 2', 'יעד אישי 3', 'רעיונות ומחשבות', 'שבוע 0\nסף', 'שבוע 1\nלבנת היסוד', 'שבוע 2\nהמקצוע הצבאי', 'שבוע 3\nפרט', 'שבוע 4\nשטח', 'שבוע 5\nמנהיגות', 'שבוע 6\nסד"ח', 'שבוע 7\nזהות', 'שבוע 8-9\nמסכמים'],
+        ['תחתון', 'אמצעי', 'רוני לדוגמה', 'הקשבה', '', '', 'לתת אתגר', '', '', 'ממ"ש', '', '', '', '', '', 'ממ"ש סיום'],
+        ['עליון', '', 'שחר בדיקה', '', '', '', '', '', '', '', '', 'קה"ד', '', '', '', ''],
+        [],
+        ['', '', '', '', "חציון א'", '', '', '', '', '', "חציון ב'"],
+        ['', '', '', '', 'רוחב פלוגתי', '', '', '', '', '', 'רוחב פלוגתי'],
+        ['', '', '', '', 'תפקידן רוחב X', 'תפקידן רוחב Y', '', '', '', '', '', '', '', '', 'מקום לדוגמה', 'הערה'],
+      ],
+      'תכנון התנסויות צוותיות': [["חציון א'", '', '', '', '', '', "חציון ב'"], ['רוחב פלוגתי']],
+    });
+    const p = parseTakpatz(doc, (label) => (label === 'קה"ד' ? 'broad_team' : 'command_team'));
+    expect(p.boards).toEqual(['main']);
+    expect(p.cadets).toEqual([
+      { name: 'רוני לדוגמה', firstThird: 'lower', third: 'middle', goals: ['הקשבה', '', ''], ideas: 'לתת אתגר' },
+      { name: 'שחר בדיקה', firstThird: 'upper', third: null, goals: ['', '', ''], ideas: '' },
+    ]);
+    expect(p.placements).toEqual([
+      { cadet: 'רוני לדוגמה', board: 'main', label: 'ממ"ש', category: 'command_team', weekFrom: 2, weekTo: 2, span: 1 },
+      { cadet: 'רוני לדוגמה', board: 'main', label: 'ממ"ש סיום', category: 'command_team', weekFrom: 8, weekTo: 8, span: 1 },
+      { cadet: 'שחר בדיקה', board: 'main', label: 'קה"ד', category: 'broad_team', weekFrom: 4, weekTo: 4, span: 1 },
+    ]);
+    expect(p.tracking).toBeNull();
+    expect(p.thirds).toBeNull();
   });
 });

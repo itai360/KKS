@@ -1,4 +1,5 @@
-// The takpatz itself: a row for each cadet - their goals, notes and ideas, written where they stand -
+// The takpatz itself: a row for each cadet - their thirds, goals and ideas, written where they stand (the columns
+// as the course's document has them; the notes are in the cadet's card) -
 // and the plan's experiences in the weeks, each one bar across its weeks in its kind's color; an empty
 // week is tapped to plan one there. The names stay in sight while the weeks scroll. On a phone each
 // cadet is a card with the weeks as a strip.
@@ -74,19 +75,26 @@ export function BoardTable({ view, board, mode, onOpenCadet, onAdd, onEdit, onSa
     <div className="tk-board-wrap" tabIndex={0} role="region" aria-label="התקפ״צ - צוערים ושבועות">
       <table className={`tk-board mode-${mode}`}>
         <thead>
+          {/* the columns as the course's document has them: the thirds, the cadet, the goals, the ideas, the weeks */}
           <tr>
-            <th scope="col" className="tk-sticky tk-name-col">
-              שם הצוער
-            </th>
             {showProfile && (
               <>
                 <th scope="col" className="tk-third-col">
                   שליש
                 </th>
+                <th scope="col" className="tk-third-col">
+                  שליש עדכני
+                </th>
+              </>
+            )}
+            <th scope="col" className="tk-sticky tk-name-col">
+              שם הצוער
+            </th>
+            {showProfile && (
+              <>
                 <th scope="col">יעד אישי 1</th>
                 <th scope="col">יעד אישי 2</th>
                 <th scope="col">יעד אישי 3</th>
-                <th scope="col">הערות</th>
                 <th scope="col">רעיונות ומחשבות</th>
               </>
             )}
@@ -94,7 +102,7 @@ export function BoardTable({ view, board, mode, onOpenCadet, onAdd, onEdit, onSa
               <>
                 {weeks.map((w) => (
                   <th key={w.n} scope="col" className="tk-week-h">
-                    <span className="tk-wn">שבוע {w.n}</span>
+                    <span className="tk-wn">שבוע {w.label}</span>
                     <span className="tk-wt">{w.title}</span>
                     {w.startDate && w.endDate && (
                       <span className="tk-wd">
@@ -140,6 +148,12 @@ export function BoardTable({ view, board, mode, onOpenCadet, onAdd, onEdit, onSa
             const aside = mine.filter((p) => p.weekFrom === null);
             return (
               <tr key={c.id}>
+                {showProfile && (
+                  <>
+                    <td className="tk-third-col">{c.firstThird ? <span className={`tk-third t-${c.firstThird}`}>{THIRD_LABELS[c.firstThird]}</span> : <span className="faint">-</span>}</td>
+                    <td className="tk-third-col">{c.third ? <span className={`tk-third t-${c.third}`}>{THIRD_LABELS[c.third]}</span> : <span className="faint">-</span>}</td>
+                  </>
+                )}
                 <th scope="row" className="tk-sticky tk-name-col">
                   <button type="button" className="tk-name" onClick={() => onOpenCadet(c.id)}>
                     {c.name}
@@ -147,7 +161,6 @@ export function BoardTable({ view, board, mode, onOpenCadet, onAdd, onEdit, onSa
                 </th>
                 {showProfile && (
                   <>
-                    <td className="tk-third-col">{c.third ? <span className={`tk-third t-${c.third}`}>{THIRD_LABELS[c.third]}</span> : <span className="faint">-</span>}</td>
                     {c.goals.map((g, i) => (
                       <td key={i} className="tk-text">
                         <EditCell
@@ -157,9 +170,6 @@ export function BoardTable({ view, board, mode, onOpenCadet, onAdd, onEdit, onSa
                         />
                       </td>
                     ))}
-                    <td className="tk-text">
-                      <EditCell value={c.notes} label={`הערות על ${c.name}`} onSave={(v) => onSaveProfile(c, { notes: v })} />
-                    </td>
                     <td className="tk-text">
                       <EditCell value={c.ideas} label={`רעיונות ומחשבות על ${c.name}`} onSave={(v) => onSaveProfile(c, { ideas: v })} />
                     </td>

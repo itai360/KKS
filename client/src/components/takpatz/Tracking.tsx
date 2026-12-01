@@ -145,7 +145,7 @@ function NewRow({ view, onClose, mutate }: { view: TakpatzTeamView; onClose: () 
             <option value="">ללא שבוע</option>
             {view.weeks.map((w) => (
               <option key={w.n} value={w.n}>
-                {`שבוע ${w.n} - ${w.title}`}
+                {`שבוע ${w.label} - ${w.title}`}
               </option>
             ))}
           </Select>
@@ -217,7 +217,7 @@ export function Tracking({ view, filter, setFilter, mutate }: { view: TakpatzTea
             <option value="">כל השבועות</option>
             {view.weeks.map((w) => (
               <option key={w.n} value={w.n}>
-                {`שבוע ${w.n}`}
+                {`שבוע ${w.label}`}
               </option>
             ))}
             <option value="none">מחוץ לשבועות</option>

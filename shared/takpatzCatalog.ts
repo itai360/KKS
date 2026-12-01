@@ -9,13 +9,21 @@ const of = (half: TakpatzHalf, kind: CatalogKind, names: string[]) => names.map(
 export const DEFAULT_TAKPATZ_CATALOG: { half: TakpatzHalf; kind: CatalogKind; name: string }[] = [
   ...of(1, 'broad_company', ['תפקידן רוחב X', 'תפקידן רוחב Y']),
   ...of(1, 'broad_team', ['קה"ד', 'א. סימולציות', 'קחו"ם']),
-  ...of(1, 'command_team', ['ממ"ש היסוד', 'ממ"ש שטח', 'מ"כ שטח', 'ממ"ש המקצוע', 'ממ"ש צה"ל']),
+  ...of(1, 'command_team', ['ממ"ש היסוד', 'ממ"ש שטח', 'מ"כ שטח', 'ממ"ש המקצוע', 'ממ"ש פרט']),
   ...of(1, 'instruct_team', ['סק"ן כוכבים', 'סק"ם מלחמה X', 'סק"ם מלחמה Y']),
   ...of(1, 'instruct_company', ['קרוסלת כלים', "התנסות אוכ'"]),
-  ...of(1, 'role', ['סמפ', 'קלג', 'קאג', 'קהד', 'ק. אקדמיה', 'קחום', 'ק שטח', 'ק ניווטים']),
+  ...of(1, 'role', ['סמפ א', 'קלג א', 'קאח א', 'קהד א', 'ק. אקדמיה', 'קחום א', 'קבט א', 'ק ניווטים', 'ק שטח', 'ק פרט']),
   ...of(2, 'broad_company', ['תפקידן רוחב X', 'תפקידן רוחב Y']),
   ...of(2, 'broad_team', ['קה"ד', 'א. סימולציות', 'קחו"ם']),
-  ...of(2, 'command_team', ['ממ"ש פרט', 'ממ"ש מנהיגות + זהות', 'ממ"ש סד"ח', 'ממ"ש סיום']),
+  ...of(2, 'command_team', ['ממ"ש מנהיגות', 'ממ"ש סד"ח', 'ממ"ש זהות', 'ממ"ש סיום']),
   ...of(2, 'instruct_team', ['סיור קריית הלאום', 'סיור הר הרצל', 'סיור הרובע היהודי']),
-  ...of(2, 'role', ['סמפ', 'קלג', 'קאג', 'קהד', 'ק. אקדמיה', 'קחום', 'ק פרט']),
+  ...of(2, 'role', ['סמפ ב', 'קלג ב', 'קאח ב', 'קהד ב', 'ק. אקדמיה', 'קחום ב', 'קבט ב', 'ק ניווטים']),
+];
+
+/** the catalog a course started with before (V84 in server/src/db.ts brings it to the one above) */
+export const EARLIER_TAKPATZ_CATALOG: { half: TakpatzHalf; kind: CatalogKind; name: string }[] = [
+  ...of(1, 'command_team', ['ממ"ש צה"ל']),
+  ...of(1, 'role', ['סמפ', 'קלג', 'קאג', 'קהד', 'קחום']),
+  ...of(2, 'command_team', ['ממ"ש פרט', 'ממ"ש מנהיגות + זהות']),
+  ...of(2, 'role', ['סמפ', 'קלג', 'קאג', 'קהד', 'קחום', 'ק פרט']),
 ];

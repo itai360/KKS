@@ -64,8 +64,18 @@ export function CadetCard({
           {c.updatedAt && ` · עודכן ${formatAgo(c.updatedAt)}${c.updatedByName ? ` על ידי ${c.updatedByName}` : ''}`}
         </div>
         <div className="tk-cadet-grid">
+          {/* as the course's document: the first mapping, and the third now */}
           <Field label="שליש">
             <div className="tk-third-pick" role="radiogroup" aria-label="שליש">
+              {THIRDS.map((t) => (
+                <button key={t} type="button" role="radio" aria-checked={c.firstThird === t} className={`tk-third-btn t-${t}${c.firstThird === t ? ' on' : ''}`} onClick={() => void save({ firstThird: c.firstThird === t ? null : t })}>
+                  {THIRD_LABELS[t]}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="שליש עדכני">
+            <div className="tk-third-pick" role="radiogroup" aria-label="שליש עדכני">
               {THIRDS.map((t) => (
                 <button key={t} type="button" role="radio" aria-checked={c.third === t} className={`tk-third-btn t-${t}${c.third === t ? ' on' : ''}`} onClick={() => void save({ third: c.third === t ? null : t })}>
                   {THIRD_LABELS[t]}
