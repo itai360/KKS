@@ -28,6 +28,7 @@ import { NOTIFICATION_ROWS, toNotification, unreadCount } from './journal';
 import { pushesSettled } from './push';
 import { setSnapshotProvider, storedSnapshots } from './snapshots';
 import { decodeDb, encodeDb } from './storedDb';
+import { storageRequest } from './storageTransport';
 
 const env = (k: string) => process.env[k] ?? '';
 process.env.KKS_REALTIME = 'poll';
@@ -46,26 +47,27 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 }
 
 async function rpcOnce<T>(fn: string, args: Record<string, unknown>): Promise<T> {
-  let res: Response;
   if (env('KKS_SECRET')) {
     const missing = ['SUPABASE_URL', 'SUPABASE_KEY'].filter((k) => !env(k));
     if (missing.length) throw new Error(`missing environment variables: ${missing.join(', ')}`);
     const key = env('SUPABASE_KEY');
     const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json', Accept: 'application/json' };
-    if (!key.startsWith('sb_')) headers.Authorization = `Bearer ${key}`; // legacy anon JWT
-    res = await fetch(`${env('SUPABASE_URL')}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify({ p_secret: env('KKS_SECRET'), ...args }) });
-  } else if (env('KKS_STORE_URL')) {
+    if (!key.startsWith('sb_')) headers.Authorization = `Bearer ${key}`;
+    return storageRequest<T>(
+      `${env('SUPABASE_URL')}/rest/v1/rpc/${fn}`, fn, headers,
+      JSON.stringify({ p_secret: env('KKS_SECRET'), ...args }),
+    );
+  }
+  if (env('KKS_STORE_URL')) {
     const token = identityToken || env('VERCEL_OIDC_TOKEN');
     if (!token) throw new Error('no Vercel identity token: enable OIDC for the project, or set KKS_SECRET');
-    res = await fetch(env('KKS_STORE_URL'), {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fn, args }),
-    });
-  } else throw new Error('storage is not configured: set KKS_STORE_URL, or SUPABASE_URL, SUPABASE_KEY and KKS_SECRET');
-  const text = await res.text();
-  if (!res.ok) throw new Error(`storage ${fn} failed (${res.status}): ${text.slice(0, 300)}`);
-  return (text ? JSON.parse(text) : null) as T;
+    return storageRequest<T>(
+      env('KKS_STORE_URL'), fn,
+      { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      JSON.stringify({ fn, args }),
+    );
+  }
+  throw new Error('storage is not configured: set KKS_STORE_URL, or SUPABASE_URL, SUPABASE_KEY and KKS_SECRET');
 }
 
 // ---------------- the database copy ----------------
