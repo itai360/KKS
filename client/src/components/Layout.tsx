@@ -11,6 +11,7 @@ import { usePresence } from '../lib/presence';
 import { slideTabIndicators } from '../lib/tabIndicator';
 import { Count } from './Count';
 import { Icon } from './Icon';
+import { RailShortcuts } from './RailShortcuts';
 import { BrandMark } from './BrandMark';
 import { TabIcon } from './TabIcon';
 import { useNewTask } from './NewTask';
@@ -37,7 +38,7 @@ import { NotificationsPanel } from './Notifications';
 import { noteScreen, screenOf } from '../lib/frequent';
 import { noteTopicScreen, screenAt, topicTarget } from '../lib/topics';
 import { SectionParts, SectionTabs } from './SectionTabs';
-import { BOTTOM_BAR_MEDIA } from '../lib/bottomBar';
+import { BOTTOM_BAR_MEDIA, BOTTOM_BAR_SCREENS } from '../lib/bottomBar';
 import { shortDate, weekdayName } from '@shared/dates';
 import { useDrawerSwipe } from '../lib/drawerSwipe';
 import { trapFocus } from '../lib/focusTrap';
@@ -863,6 +864,8 @@ export function Layout({ children }: { children: ReactNode }) {
         </span>
       </NavLink>
       {railLinks(sections.filter((s) => !s.title).flatMap((s) => s.items.filter((it) => it.to !== '/')))}
+      {/* the four screens used most, as tiles - before the calendar's own tools and the topics */}
+      <RailShortcuts sections={sections} />
       {onCalendar && !folded && (
         <div className="rail-cal-tools">
           <MiniMonth
@@ -915,6 +918,8 @@ export function Layout({ children }: { children: ReactNode }) {
   );
   const phoneMenu = (
     <div className="gside-panel">
+      {/* the screens used most, first - not those the bar below has */}
+      <RailShortcuts sections={sections} exclude={BOTTOM_BAR_SCREENS} />
       {tab === 'home' && (
         <>
           <div className="gside-head">
