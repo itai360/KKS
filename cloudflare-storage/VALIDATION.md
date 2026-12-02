@@ -8,11 +8,13 @@ This concise report was reconstructed from retained test results after the local
 
 ## Completed checks
 
+After code recovery, the full test suites, TypeScript checks and both builds passed again. The counts below reflect that verification.
+
 | Check | Observed result |
 |---|---|
 | Final full application test suite (`npm test`) | **804 tests passed, 0 failed, in 112 files** |
-| Separate storage test suite | **46 tests passed, 0 failed** |
-| Total across both suites | **850 tests passed** |
+| Separate storage test suite | **54 tests passed, 0 failed** |
+| Total across both suites | **858 tests passed** |
 | Full TypeScript checks (`npm run typecheck`) | **Passed, exit 0**, after the final test and demo changes |
 | Application production build (`npm run build:vercel`) | **Passed** |
 | Standalone demonstration build (`npm run build:demo`) | **Passed** after demo-only packaging corrections |
