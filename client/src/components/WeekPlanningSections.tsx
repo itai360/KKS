@@ -1,87 +1,110 @@
+import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { shortDate } from '@shared/dates';
-import type { PlanDocument } from '@shared/types';
+import type { ActivityFilesWeek, PlanDocument, Week } from '@shared/types';
 import type { WeeklyView } from '@shared/weekly';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
-import { WeekActivityFiles } from './ActivityFiles';
+import { ActivityFileItem, NewActivityFile } from './ActivityFiles';
 import { Icon } from './Icon';
 import { PLAN_STATUS } from './PlanParts';
+import { PlansReviewedRow } from './PlansReviewed';
 import { ErrorBox, Loading } from './ui';
+import './week-documents.css';
 
-/** The week's working documents stay together, with their current state and exact week links. */
-export function WeekPlanningSections({ weekId, inCourse = true }: { weekId: number; inCourse?: boolean }) {
-  const { can } = useSession();
+function DocumentRow({ title, icon, status, to, children }: {
+  title: string;
+  icon: string;
+  status?: ReactNode;
+  to?: string;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
   return (
-    <section className="mt-24" aria-label="ניהול ותכנון השבוע">
-      <div className="section-title mb-12"><h2>ניהול ותכנון השבוע</h2></div>
-      <div className="grid-3 week-planning-sections">
-        {inCourse && can('plans') ? <WeekPlanSummary weekId={weekId} /> : <section className="card card-pad"><h3>אישור תוכניות</h3><p className="small muted">{inCourse ? 'אישור התוכניות זמין לבעלי הרשאה.' : 'השבוע מחוץ לתקופת הקורס ולכן אינו נכלל באישור התוכניות.'}</p></section>}
-        <WeekActivityFiles weekId={weekId} />
-        <WeekMeetingSummary weekId={weekId} />
+    <section className="week-doc-row" aria-label={title}>
+      <div className="week-doc-head">
+        <button type="button" className="week-doc-toggle" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(!expanded)}>
+          <span className="week-doc-icon"><Icon name={icon} size={18} /></span>
+          <span className="week-doc-label"><strong>{title}</strong>{status}</span>
+          <Icon name="chevronDown" size={15} className="week-doc-chevron" />
+        </button>
+        {to && <Link className="week-doc-open" to={to} aria-label={`פתיחת ${title}`}>פתיחה <Icon name="chevronLeft" size={14} /></Link>}
       </div>
+      <div className="week-doc-body" id={detailsId} hidden={!expanded}>{children}</div>
     </section>
   );
 }
 
-function WeekPlanSummary({ weekId }: { weekId: number }) {
-  const { data, error, loading } = useApi<PlanDocument>(`/api/plans/${weekId}`, ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debriefs', 'settings']);
-  const state = data ? PLAN_STATUS[data.status] : null;
+export function WeekPlanningSections({ week, inCourse = true }: { week: Week; inCourse?: boolean }) {
   return (
-    <section className="card" aria-label="אישור תוכניות לשבוע">
-      <div className="card-head">
-        <Icon name="check" />
-        <h3 className="grow">אישור תוכניות</h3>
-        {state && <span className={`badge ${state.tone}`}>{state.label}</span>}
-      </div>
-      <div className="card-body col gap-12">
-        {loading && !data && <Loading rows={2} />}
-        <ErrorBox error={error} />
-        {data && (
-          <>
-            <p className="small week-document-summary">{data.bluf.text}</p>
-            {data.approval && <div className="tiny muted">אושר ע״י {data.approval.by} · {shortDate(data.approval.on)}</div>}
-            {data.changes.length > 0 && <div className="small text-orange">התוכנית השתנתה מאז האישור</div>}
-          </>
-        )}
-        <Link to={`/plans/${weekId}`} className="btn btn-sm">
-          <Icon name="file" size={14} /> פתיחת אישור התוכניות
-        </Link>
-      </div>
+    <section className="week-documents card" aria-label="מסמכי השבוע">
+      <div className="card-head"><h2>מסמכי השבוע</h2></div>
+      <WeekPlanSummary week={week} inCourse={inCourse} />
+      <WeekFilesSummary weekId={week.id} />
+      <WeekMeetingSummary weekId={week.id} />
+      <Link to={`/weeks/${week.id}/order`} className="week-doc-order">
+        <span className="week-doc-icon"><Icon name="file" size={18} /></span>
+        <strong>פקודת שבוע</strong><Icon name="chevronLeft" size={15} />
+      </Link>
     </section>
+  );
+}
+
+function WeekPlanSummary({ week, inCourse }: { week: Week; inCourse: boolean }) {
+  const { can } = useSession();
+  const available = inCourse && can('plans');
+  const { data, error, loading } = useApi<PlanDocument>(available ? `/api/plans/${week.id}` : null, ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debriefs', 'settings']);
+  const state = data && available ? PLAN_STATUS[data.status] : null;
+  return (
+    <DocumentRow title="אישור תוכניות" icon="plan" to={available ? `/plans/${week.id}` : undefined}
+      status={state ? <span className={`badge ${state.tone}`}>{state.label}</span> : !available ? <small className="muted">{inCourse ? 'גישה מוגבלת' : 'מחוץ לתקופת הקורס'}</small> : undefined}>
+      {available ? (
+        <>
+          {loading && !data && <Loading rows={1} />}
+          <ErrorBox error={error} />
+          {data?.bluf.text && <p className="week-document-summary small">{data.bluf.text}</p>}
+          {data?.approval && <p className="tiny muted">אושר ע״י {data.approval.by} · {shortDate(data.approval.on)}</p>}
+          {!!data?.changes.length && <p className="small text-orange">התוכנית השתנתה מאז האישור</p>}
+        </>
+      ) : <p className="small muted">{inCourse ? 'אישור התוכניות זמין לבעלי הרשאה.' : 'השבוע מחוץ לתקופת הקורס ולכן אינו נכלל באישור התוכניות.'}</p>}
+      <PlansReviewedRow of="weeks" id={week.id} leadId={week.leadId} value={week.plansReviewed} />
+    </DocumentRow>
+  );
+}
+
+function WeekFilesSummary({ weekId }: { weekId: number }) {
+  const { data, error, loading } = useApi<ActivityFilesWeek[]>(`/api/activity-files?week=${weekId}`, ['weeks', 'settings', 'users']);
+  const week = data?.find((item) => item.id === weekId);
+  const count = week?.files.length;
+  return (
+    <DocumentRow title="תיקי פעילות" icon="folder" status={count !== undefined && <small className="muted">{count === 1 ? 'תיק אחד' : count ? `${count} תיקים` : 'טרם נפתח תיק'}</small>}>
+      {loading && !data && <Loading rows={1} />}
+      <ErrorBox error={error} />
+      {week?.files.map((file) => <ActivityFileItem key={file.id} file={file} />)}
+      <div className="row wrap gap-8">
+        {week?.canAdd && <NewActivityFile weekId={weekId} more={!!count} />}
+        <Link to="/activity-files" className="btn btn-ghost btn-sm">כל התיקים</Link>
+      </div>
+    </DocumentRow>
   );
 }
 
 function WeekMeetingSummary({ weekId }: { weekId: number }) {
   const { data, error, loading } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'weeks', 'tasks', 'events', 'settings', 'users']);
-  // The commander's personal points stay in the weekly itself, out of the shared preview.
+  // Personal points belong in the meeting, not in its shared preview.
   const items = data?.items.filter((item) => item.kind !== 'point') ?? [];
   const pending = items.filter((item) => !item.done);
   return (
-    <section className="card" aria-label="שבועי לשבוע">
-      <div className="card-head">
-        <Icon name="weekly" />
-        <h3 className="grow">שבועי</h3>
-        {data && <span className={`badge ${data.heldAt ? 't-green' : 't-gray'}`}>{data.heldAt ? 'התקיים' : 'לקראת השבועי'}</span>}
-      </div>
-      <div className="card-body col gap-12">
-        {loading && !data && <Loading rows={2} />}
-        <ErrorBox error={error} />
-        {data && (
-          <>
-            {data.heldAt && <div className="tiny muted">התקיים ב־{shortDate(data.heldAt)}{data.heldByName ? ` · ${data.heldByName}` : ''}</div>}
-            <div className="small muted">{items.length ? `${pending.length} מתוך ${items.length} נושאים עדיין פתוחים` : 'עדיין לא נוספו נושאים לשבועי הזה.'}</div>
-            {pending.length > 0 && (
-              <ul className="week-meeting-preview small">
-                {pending.slice(0, 3).map((item) => <li key={item.id}>{item.title}</li>)}
-              </ul>
-            )}
-          </>
-        )}
-        <Link to={`/weekly/${weekId}`} className="btn btn-sm">
-          <Icon name="weekly" size={14} /> פתיחת השבועי
-        </Link>
-      </div>
-    </section>
+    <DocumentRow title="שבועי" icon="weekly" to={`/weekly/${weekId}`}
+      status={data && <span className={`badge ${data.heldAt ? 't-green' : 't-gray'}`}>{data.heldAt ? 'התקיים' : 'לקראת השבועי'}</span>}>
+      {loading && !data && <Loading rows={1} />}
+      <ErrorBox error={error} />
+      {data && <>
+        {data.heldAt && <p className="tiny muted">התקיים ב־{shortDate(data.heldAt)}{data.heldByName ? ` · ${data.heldByName}` : ''}</p>}
+        <p className="small muted">{items.length ? `${pending.length} מתוך ${items.length} נושאים עדיין פתוחים` : 'עדיין לא נוספו נושאים לשבועי הזה.'}</p>
+        {!!pending.length && <ul className="week-meeting-preview small">{pending.slice(0, 3).map((item) => <li key={item.id}>{item.title}</li>)}</ul>}
+      </>}
+    </DocumentRow>
   );
 }

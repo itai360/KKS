@@ -179,43 +179,6 @@ export function NewActivityFile({ weekId, more }: { weekId: number; more?: boole
   );
 }
 
-/** the week's activity file, in the week's page */
-export function WeekActivityFiles({ weekId }: { weekId: number }) {
-  const { data, error, loading } = useApi<ActivityFilesWeek[]>(`/api/activity-files?week=${weekId}`, ['weeks', 'settings', 'users']);
-  const week = data?.[0];
-  return (
-    <section className="card" aria-label="תיקי פעילות לשבוע">
-      <div className="card-head">
-        <Icon name="folder" />
-        <h3 className="grow">תיקי פעילות</h3>
-        <Link to="/activity-files" className="btn btn-ghost btn-sm">
-          כל התיקים
-        </Link>
-      </div>
-      {loading && !week && <div className="card-body"><Loading rows={2} /></div>}
-      {error && <div className="card-body"><ErrorBox error={error} /></div>}
-      {week?.files.map((f) => (
-        <ActivityFileItem key={f.id} file={f} />
-      ))}
-      {week && !week.files.length && (
-        <div className="card-body col gap-8">
-          <span className="small muted">עוד לא נפתח תיק פעילות לשבוע הזה.</span>
-          {week.canAdd && (
-            <div>
-              <NewActivityFile weekId={week.id} />
-            </div>
-          )}
-        </div>
-      )}
-      {week && week.files.length > 0 && week.canAdd && (
-        <div className="af-more">
-          <NewActivityFile weekId={week.id} more />
-        </div>
-      )}
-    </section>
-  );
-}
-
 /**
  * A track's activity files, in the track's page: the files of the weeks whose title says the track's name or one of
  * its words ("כש\"ג סף" in א"ג, "שטח" in שטח) - the same files the weeks have, changed in either place.

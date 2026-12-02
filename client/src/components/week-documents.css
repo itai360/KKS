@@ -1,0 +1,31 @@
+.week-documents { min-width: 0; }
+.week-documents > .card-head h2 { margin: 0; font-size: 1.05rem; }
+.week-doc-row + .week-doc-row, .week-doc-order { border-block-start: 1px solid var(--line); }
+.week-doc-head { display: flex; align-items: center; padding-inline: 14px; gap: 12px; }
+.week-doc-toggle, .week-doc-order {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 54px;
+  padding-block: 8px;
+  color: var(--ink);
+  text-align: start;
+}
+.week-doc-toggle { flex: 1; background: transparent; border: 0; padding-inline: 0; cursor: pointer; font: inherit; }
+.week-doc-order { padding-inline: 14px; text-decoration: none; }
+.week-doc-icon { display: grid; place-items: center; flex: 0 0 32px; height: 32px; background: var(--card-2); border-radius: 9px; color: var(--ink-2); }
+.week-doc-label { flex: 1; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; min-width: 0; }
+.week-doc-label strong, .week-doc-order strong { font-size: .95rem; }
+.week-doc-chevron, .week-doc-order > svg { color: var(--muted); flex: none; }
+.week-doc-order > svg { margin-inline-start: auto; }
+.week-doc-toggle[aria-expanded="true"] .week-doc-chevron { transform: rotate(180deg); }
+.week-doc-open { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font-size: .83rem; font-weight: 600; color: var(--ink-2); }
+.week-doc-body:not([hidden]) { display: grid; gap: 10px; padding: 0 16px 14px; }
+.week-doc-body p, .week-doc-body .plans-reviewed { margin: 0; }
+.week-doc-body .af-item { min-width: 0; }
+.week-doc-order:hover strong, .week-doc-toggle:hover strong { text-decoration: underline; }
+@media (max-width: 540px) {
+  .week-doc-head, .week-doc-order { padding-inline: 12px; }
+  .week-doc-label { align-items: start; flex-direction: column; }
+}

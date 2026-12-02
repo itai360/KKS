@@ -1,8 +1,8 @@
 // Sections 13-14, 37-38, 53-56, 70, 76: the course weeks.
 
-import { sortCourseWeeks, weekWithinCourse } from '@shared/sort';
-import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { courseWeeksWithin, sortCourseWeeks, weekWithinCourse } from '@shared/sort';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { CARRY_ACTION_LABELS, LESSON_KIND_LABELS, LESSON_KINDS, WEEK_STATUS_LABELS, type CarryAction, type LessonKind } from '@shared/constants';
 import { addDays, diffDays, shortDate, weekdayName, weekdayOf } from '@shared/dates';
 import type { CarryDecision, CloseCheck, PreviousCycleWeek, PreviousWeekDebriefs, Task, Template, Week, WeekDetail, WeekRenumber } from '@shared/types';
@@ -16,15 +16,16 @@ import { DateTimeInputs, UserPicker, useNewTask } from '../components/NewTask';
 import { BulkCheck, bulkClick, BulkScope, BulkToggle, SwipeRow, useBulk } from '../components/Bulk';
 import { byOpenStatus, GroupedTaskList, TaskBulkScope, TaskRowsAround } from '../components/TaskRow';
 import { useToast } from '../components/Toasts';
-import { Bar, DateInput, Empty, ErrorBox, Field, Loading, Modal, openable, PageError, PageHead, readinessTone, Ring, Seg, Select } from '../components/ui';
+import { Bar, DateInput, Empty, ErrorBox, Field, Loading, Modal, MoreMenu, openable, PageError, PageHead, readinessTone, Ring, Seg, Select } from '../components/ui';
 import { api, changedFields } from '../lib/api';
 import { dateKeyOf, fmtDeadline, fmtTime, isoAt, todayKey } from '../lib/format';
 import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { prefetch, useApi } from '../lib/useApi';
+import '../week-detail.css';
 import { WeekPlanningSections } from '../components/WeekPlanningSections';
-import { PlansReviewedBadge, PlansReviewedRow } from '../components/PlansReviewed';
+import { PlansReviewedBadge } from '../components/PlansReviewed';
 
 export function WeeksPage() {
   const { weeks, isCommander, can, staff } = useSession();
@@ -634,8 +635,31 @@ function PreviousCycle({ week: w, canCopy }: { week: Week; canCopy: boolean }) {
 
 export function WeekPage() {
   const { id } = useParams();
+  return <WeekWorkspace key={id} id={Number(id)} />;
+}
+
+const WEEK_SECTIONS = [
+  { key: 'overview', label: 'סקירה' },
+  { key: 'tasks', label: 'משימות' },
+  { key: 'review', label: 'תחקירים ולקחים' },
+] as const;
+
+// Keep a draft when switching sections within the week. Open other sections on demand.
+function WeekPanel({ active, children }: { active: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(active);
+  useEffect(() => { if (active) setVisited(true); }, [active]);
+  if (!active && !visited) return null;
+  return <section className="week-panel" hidden={!active}>{children}</section>;
+}
+
+function WeekWorkspace({ id }: { id: number }) {
+  const { search, hash } = useLocation();
+  const requested = new URLSearchParams(search).get('section');
+  const section = hash === '#prior' || hash === '#prev-debriefs'
+    ? 'review'
+    : WEEK_SECTIONS.find((s) => s.key === requested)?.key ?? 'overview';
   const { data, error, loading, status } = useApi<WeekDetail>(`/api/weeks/${id}`, ['weeks', 'tasks', 'events', 'debriefs', 'cadets', 'templates', 'users', 'settings']);
-  const { isCommander, can, user, settings } = useSession();
+  const { isCommander, can, user, settings, weeks } = useSession();
   const newTask = useNewTask();
   const toast = useToast();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -658,6 +682,11 @@ export function WeekPage() {
   const today = todayKey();
   const until = diffDays(w.startDate, today);
 
+  const timeline = courseWeeksWithin(weeks, settings);
+  const index = timeline.findIndex((week) => week.id === w.id);
+  const previous = index > 0 ? timeline[index - 1] : undefined;
+  const next = index >= 0 ? timeline[index + 1] : undefined;
+  const weekPath = (weekId: number) => `/weeks/${weekId}${section === 'overview' ? '' : `?section=${section}`}`;
   const approve = async () => {
     try {
       await api.post(`/api/weeks/${w.id}/approve`);
@@ -670,204 +699,75 @@ export function WeekPage() {
 
   return (
     <TaskBulkScope tasks={data.tasks}>
-    <div className="page">
+    <div className="page week-workspace">
       <PageHead
-        eyebrow={
-          <Link to="/weeks" className="muted">
-            שבועות הקורס · שבוע {w.number}
-          </Link>
-        }
+        eyebrow={<Link className="week-index-link" to="/weeks"><Icon name="layers" size={14} /> שבועות הקורס</Link>}
         title={w.name}
-        tags={w.staffPrep ? <PrepBadge prep={w.staffPrep} /> : undefined}
-        sub={
-          <>
-            <span className="mono">
-              {shortDate(w.startDate)}-{shortDate(w.endDate)}
-            </span>
-            {' · '}
-            {w.leadName ? `אחראי: ${w.leadName}` : 'בלי אחראי שבוע'}
-            {' · '}
-            {WEEK_STATUS_LABELS[w.status]}
-            {w.approvedAt && ` · אושר ע"י ${w.approvedByName}`}
-          </>
-        }
-        actions={
-          <>
-            <BulkToggle />
-            {canManage && w.status !== 'closed' && (
-              <button className="btn" onClick={() => setDialog('open')}>
-                <Icon name="template" /> פתיחת שבוע
-              </button>
-            )}
-            {isCommander && w.status !== 'closed' && (
-              <button className="btn" onClick={() => void approve()}>
-                <Icon name="check" /> {w.approvedAt ? 'אשר מחדש' : 'אשר שבוע'}
-              </button>
-            )}
-            {canManage && w.status !== 'closed' && (
-              <button className="btn" onClick={() => setDialog('close')}>
-                <Icon name="lock" /> סגור שבוע
-              </button>
-            )}
-            {canManage && (
-              <button className="btn btn-ghost" onClick={() => setDialog('edit')}>
-                <Icon name="edit" /> עריכה
-              </button>
-            )}
-            <Link to={`/weekly/${w.id}`} className="btn btn-ghost">
-              <Icon name="weekly" /> שבועי
-            </Link>
-            <Link to={`/weeks/${w.id}/order`} className="btn btn-ghost">
-              <Icon name="file" /> פקודת שבוע
-            </Link>
+        tags={<><span className={`badge t-${w.status === 'closed' ? 'green' : w.status === 'open' ? 'blue' : 'gray'}`}>{WEEK_STATUS_LABELS[w.status]}</span>{w.staffPrep && <PrepBadge prep={w.staffPrep} />}</>}
+        sub={<span className="week-byline">
+          {w.name.trim() !== `שבוע ${w.number}` && <span>שבוע {w.number}</span>}
+          <span><Icon name="calendar" size={14} /><bdi>{shortDate(w.startDate)} – {shortDate(w.endDate)}</bdi></span>
+          <span><Icon name="users" size={14} />{w.leadName ? `אחראי השבוע · ${w.leadName}` : 'טרם נקבע אחראי'}</span>
+          {w.approvedAt && <span><Icon name="check" size={14} />{w.approvedByName ? `אושר ע״י ${w.approvedByName}` : 'השבוע אושר'}</span>}
+        </span>}
+        actions={<>
             <button className="btn btn-primary" onClick={() => newTask({ weekId: w.id, deadline: isoAt(w.startDate < today ? today : addDays(w.startDate, -1), '18:00') })}>
               <Icon name="plus" /> משימה לשבוע
             </button>
-          </>
-        }
-      />
-
-      <PlansReviewedRow of="weeks" id={w.id} leadId={w.leadId} value={w.plansReviewed} />
-
-      <div className="grid-3 fade-in">
-        <div className="card card-pad row">
-          <Ring value={w.readiness} size={104} tone={w.totalTasks === 0 ? 'gray' : undefined} />
-          <div>
-            <div className="label-caps">מוכנות</div>
-            <div className="strong" style={{ fontSize: 18 }}>
-              {w.doneTasks} מתוך {w.totalTasks} הושלמו
-            </div>
-            {w.overdueTasks > 0 && <div className="small text-red strong">{w.overdueTasks} באיחור</div>}
-            <div className="tiny muted">{until > 0 ? `מתחיל בעוד ${until} ימים` : w.endDate >= today ? 'השבוע מתקיים עכשיו' : 'השבוע הסתיים'}</div>
-          </div>
-        </div>
-        <div className="card card-pad grid-span-2">
-          <div className="label-caps mb-12">מוכנות לפי תחום</div>
-          {data.byDomain.length === 0 ? (
-            <p className="small muted">אין עדיין משימות לשבוע. השתמשו ב"פתיחת שבוע" כדי לפתוח את רשימת התיוג הקבועה.</p>
-          ) : (
-            <div className="col gap-6">
-              {/* a line opens the week's tasks of that domain */}
-              {data.byDomain.map((d) => (
-                <Link key={d.domain} to={`/tasks?week=${data.week.id}&scope=all${d.domain === 'ללא תחום' ? '' : `&domain=${encodeURIComponent(d.domain)}`}`} className="row small domain-line">
-                  <span style={{ width: 110 }} className="strong">
-                    {d.domain}
-                  </span>
-                  <div className="grow">
-                    <Bar value={d.readiness} label={`מוכנות ${d.domain}`} />
-                  </div>
-                  <span className="mono" style={{ width: 90, textAlign: 'left' }}>
-                    {d.readiness}% · {d.done}/{d.total}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* a week of the staff's preparation after the closing week: every lesson kept for the next cycle, before the tasks */}
-      {w.staffPrep && (
-        <div className="mt-16">
-          <PriorLessons title="כל הלקחים למחזור הבא" prep={w.staffPrep} context={{ weekId: w.id, canDecide: isCommander || w.leadId === user.id, owner: w.leadId, due: w.endDate < today ? today : w.endDate }} />
-        </div>
-      )}
-
-      <WeekPlanningSections key={w.id} weekId={w.id} inCourse={weekWithinCourse(w, settings)} />
-
-      <div className="split mt-16">
-        <div>
-          <div className="row wrap list-head">
-            <div className="section-title grow" style={{ margin: '6px 0' }}>
-              <h2>משימות השבוע</h2>
-              <span className="count-pill">{data.tasks.length}</span>
-            </div>
-            <Seg
-              value={groupBy}
-              onChange={setGroupBy}
-              options={[
-                { value: 'domain', label: 'לפי תחום' },
-                { value: 'status', label: 'לפי מצב' },
-                { value: 'owner', label: 'לפי אחראי' },
-              ]}
-            />
-          </div>
-          <TaskRowsAround weekId={w.id}>
-            <GroupedTasks tasks={data.tasks} by={groupBy} />
-          </TaskRowsAround>
-        </div>
-        <div className="col gap-16 sticky-side">
-          <LeadWorkflow week={w} />
-          <Remarks subject="week" id={w.id} />
-          <PreviousWeekDebrief week={w} />
-          {!w.staffPrep && <PriorLessons title="לקחים מהמחזור הקודם לשבוע הזה" context={{ weekId: w.id, canDecide: isCommander || w.leadId === user.id, owner: w.leadId, due: addDays(w.startDate, -2) }} />}
-          <PreviousCycle week={w} canCopy={canManage} />
-          {(w.topic || w.goals) && (
-            <div className="card card-pad">
-              <div className="label-caps">נושא ומטרות</div>
-              {w.topic && <div className="strong mt-8">{w.topic}</div>}
-              {w.goals && <p className="small mt-8" style={{ whiteSpace: 'pre-wrap' }}>{w.goals}</p>}
-            </div>
-          )}
-          <div className="card">
-            <div className="card-head">
-              <h3 className="grow">אירועים מרכזיים</h3>
-              <Link to={`/schedule?date=${w.startDate}&view=week`} className="btn btn-ghost btn-sm">
-                ללו"ז
-              </Link>
-            </div>
-            {data.events.length === 0 && <div className="card-body small muted">אין אירועים בלו"ז לשבוע זה.</div>}
-            {data.events
-              .filter((e) => !e.cancelled)
-              .slice(0, 12)
-              .map((e) => (
-                <Link key={e.id} to={`/schedule?date=${e.date}&event=${e.id}`} className="health">
-                  <span className="mono tiny" style={{ width: 74 }}>
-                    {weekdayName(e.date)} {e.startTime}
-                  </span>
-                  <span className="grow small">{e.title}</span>
-                  {e.taskTotal > 0 && (
-                    <span className="tiny mono muted">
-                      {e.taskDone}/{e.taskTotal}
-                    </span>
-                  )}
-                </Link>
-              ))}
-          </div>
-          <div className="card">
-            <div className="card-head">
-              <Icon name="lightbulb" />
-              <h3 className="grow">תחקירים</h3>
-              <Link to="/debriefs?new=1" className="btn btn-ghost btn-sm">
-                <Icon name="plus" /> תחקיר
-              </Link>
-            </div>
-            {/* the weekly debrief: one per week, about this week and the same week next cycle */}
-            {!data.debriefs.some((d) => d.kind === 'weekly') && (
-              <div className="card-body">
-                <Link to={`/debriefs?new=weekly&week=${w.id}`} className="btn btn-sm">
-                  <Icon name="calendar" /> פתיחת תחקיר שבועי
-                </Link>
-                <div className="tiny muted mt-8">מה הושג, מה לשמר ומה לשפר - ולקחים עם אחראי, להמשך המחזור ולשבוע הזה במחזור הבא.</div>
-                {/* what the staff added on the way (the "+"): it goes in once the debrief is opened */}
-                {data.debriefNotesWaiting > 0 && (
-                  <div className="week-notes-waiting small mt-8">
-                    <Icon name="lightbulb" size={14} /> {data.debriefNotesWaiting === 1 ? 'פריט אחד מחכה' : `${data.debriefNotesWaiting} פריטים מחכים`} לתחקיר - ייכנסו אליו כשייפתח
-                  </div>
-                )}
-              </div>
+            {canManage && (
+              <MoreMenu title="פעולות לשבוע">
+                <button className="btn" onClick={() => setDialog('edit')}>
+                  <Icon name="edit" /> עריכת השבוע
+                </button>
+                {w.status !== 'closed' && <>
+                  <button className="btn" onClick={() => setDialog('open')}>
+                    <Icon name="template" /> פתיחת שבוע
+                  </button>
+                  {isCommander && <button className="btn" onClick={() => void approve()}>
+                    <Icon name="check" /> {w.approvedAt ? 'אשר מחדש' : 'אשר שבוע'}
+                  </button>}
+                  <button className="btn" onClick={() => setDialog('close')}>
+                    <Icon name="lock" /> סגור שבוע
+                  </button>
+                </>}
+              </MoreMenu>
             )}
-            {data.debriefs.length === 0 && <div className="card-body small muted">לא נפתחו תחקירים בשבוע זה.</div>}
-            {[...data.debriefs].sort((a, b) => Number(b.kind === 'weekly') - Number(a.kind === 'weekly')).map((d) => (
-              <Link key={d.id} to={`/debriefs/${d.id}`} className="health">
-                <span className="grow small strong">{d.title}</span>
-                <KindBadge kind={d.kind} />
-                <span className="tiny muted">{d.itemCounts.lesson === 1 ? 'לקח אחד' : `${d.itemCounts.lesson} לקחים`}</span>
-                {d.kind !== 'general' && <span className={`badge ${d.status === 'final' ? 't-green' : 't-yellow'}`}>{d.status === 'final' ? 'סוכם' : 'טיוטה'}</span>}
-                {d.openTasks > 0 && <span className="badge t-orange">{d.openTasks}</span>}
-              </Link>
-            ))}
+        </>}
+      />
+      <div className="week-nav-bar">
+        <nav className="week-section-nav" aria-label="חלקי השבוע">
+          {WEEK_SECTIONS.map(({ key, label }) => (
+            <Link key={key} to={key === 'overview' ? `/weeks/${w.id}` : `/weeks/${w.id}?section=${key}`}
+              preventScrollReset aria-current={section === key ? 'page' : undefined}>
+              {label}
+            </Link>
+          ))}
+        </nav>
+        {(previous || next) && <nav className="week-siblings" aria-label="מעבר בין שבועות">
+          {previous && <Link to={weekPath(previous.id)} aria-label={`השבוע הקודם · ${previous.name}`} title={previous.name}><Icon name="chevronRight" size={16} /><span>הקודם</span></Link>}
+          {next && <Link to={weekPath(next.id)} aria-label={`השבוע הבא · ${next.name}`} title={next.name}><span>הבא</span><Icon name="chevronLeft" size={16} /></Link>}
+        </nav>}
+      </div>
+      <WeekPanel active={section === 'overview'}>
+        <div className="week-overview-summary card">
+          <div className="week-overview-readiness">
+            {w.totalTasks > 0 && <Ring value={w.readiness} size={64} />}
+            <div>
+              <h2>מוכנות השבוע</h2>
+              <Link to="?section=tasks">{w.totalTasks ? `${w.doneTasks} מתוך ${w.totalTasks} משימות הושלמו` : 'עדיין אין משימות לשבוע'} <Icon name="chevronLeft" size={13} /></Link>
+              {w.overdueTasks > 0 && <div className="small text-red">{w.overdueTasks} באיחור</div>}
+            </div>
           </div>
+          <div className="week-brief">
+            {w.topic && <strong>{w.topic}</strong>}
+            <span className="small muted">{until > 0 ? (until === 1 ? 'מתחיל מחר' : `מתחיל בעוד ${until} ימים`) : w.endDate >= today ? 'השבוע מתקיים עכשיו' : 'השבוע הסתיים'}</span>
+            {w.goals && <details><summary>מטרות השבוע</summary><p className="small prewrap">{w.goals}</p></details>}
+          </div>
+        </div>
+        <WeekPlanningSections week={w} inCourse={weekWithinCourse(w, settings)} />
+        {w.staffPrep && <Link className="btn" to={`/weeks/${w.id}#prior`}><Icon name="lightbulb" /> לקחים להכנת הסגל</Link>}
+        <div className="week-secondary-grid">
+          <WeekEvents detail={data} />
           {data.experiences.length > 0 && (
             <div className="card">
               <div className="card-head">
@@ -886,15 +786,149 @@ export function WeekPage() {
               ))}
             </div>
           )}
-          <Lessons detail={data} />
         </div>
-      </div>
+      </WeekPanel>
+      <WeekPanel active={section === 'tasks'}>
+        <div className="week-task-layout">
+          <div>
+            <div className="row wrap list-head">
+              <div className="section-title grow" style={{ margin: '6px 0' }}>
+                <h2>משימות השבוע</h2>
+                <span className="count-pill">{data.tasks.length}</span>
+              </div>
+              <BulkToggle />
+              <Seg
+                value={groupBy}
+                onChange={setGroupBy}
+                options={[
+                  { value: 'domain', label: 'לפי תחום' },
+                  { value: 'status', label: 'לפי מצב' },
+                  { value: 'owner', label: 'לפי אחראי' },
+                ]}
+              />
+            </div>
+            <TaskRowsAround weekId={w.id}>
+              <GroupedTasks tasks={data.tasks} by={groupBy} />
+            </TaskRowsAround>
+          </div>
+          <aside className="week-side-stack">
+            <section className="card card-pad week-domains">
+              <h2>מוכנות לפי תחום</h2>
+              {data.byDomain.length === 0 ? (
+                <p className="small muted">אין עדיין משימות לשבוע. השתמשו ב"פתיחת שבוע" כדי לפתוח את רשימת התיוג הקבועה.</p>
+              ) : (
+                <div className="col gap-6">
+                  {/* a line opens the week's tasks of that domain */}
+                  {data.byDomain.map((d) => (
+                    <Link key={d.domain} to={`/tasks?week=${data.week.id}&scope=all${d.domain === 'ללא תחום' ? '' : `&domain=${encodeURIComponent(d.domain)}`}`} className="row small domain-line">
+                      <span style={{ width: 110 }} className="strong">
+                        {d.domain}
+                      </span>
+                      <div className="grow">
+                        <Bar value={d.readiness} label={`מוכנות ${d.domain}`} />
+                      </div>
+                      <span className="mono" style={{ width: 90, textAlign: 'left' }}>
+                        {d.readiness}% · {d.done}/{d.total}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+            <details className="card week-disclosure"><summary>מסלול אחראי השבוע</summary><LeadWorkflow week={w} /></details>
+            <Remarks subject="week" id={w.id} />
+          </aside>
+        </div>
+      </WeekPanel>
+      <WeekPanel active={section === 'review'}>
+        <div className="week-review-layout">
+          <div className="week-side-stack">
+            <WeekDebriefs detail={data} />
+            <Lessons detail={data} />
+          </div>
+          <div className="week-side-stack">
+            <PreviousWeekDebrief week={w} />
+            <PriorLessons title={w.staffPrep ? 'כל הלקחים למחזור הבא' : 'לקחים מהמחזור הקודם לשבוע הזה'} prep={w.staffPrep}
+              context={{ weekId: w.id, canDecide: isCommander || w.leadId === user.id, owner: w.leadId, due: w.staffPrep ? (w.endDate < today ? today : w.endDate) : addDays(w.startDate, -2) }} />
+            <PreviousCycle week={w} canCopy={canManage} />
+          </div>
+        </div>
+      </WeekPanel>
 
       {dialog === 'edit' && <WeekForm week={w} onClose={() => setDialog(null)} />}
       {dialog === 'open' && <OpenWeek detail={data} onClose={() => setDialog(null)} />}
       {dialog === 'close' && <CloseWeek detail={data} onClose={() => setDialog(null)} />}
     </div>
     </TaskBulkScope>
+  );
+}
+
+function WeekEvents({ detail }: { detail: WeekDetail }) {
+  const w = detail.week;
+  const upcoming = detail.events.filter((event) => !event.cancelled);
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3 className="grow">אירועים מרכזיים</h3>
+        <Link to={`/schedule?date=${w.startDate}&view=week`} className="btn btn-ghost btn-sm">
+          ללו"ז
+        </Link>
+      </div>
+      {upcoming.length === 0 && <div className="card-body small muted">אין אירועים בלו"ז לשבוע זה.</div>}
+      {upcoming
+        .slice(0, 12)
+        .map((e) => (
+          <Link key={e.id} to={`/schedule?date=${e.date}&event=${e.id}`} className="health">
+            <span className="mono tiny" style={{ width: 74 }}>
+              {weekdayName(e.date)} {e.startTime}
+            </span>
+            <span className="grow small">{e.title}</span>
+            {e.taskTotal > 0 && (
+              <span className="tiny mono muted">
+                {e.taskDone}/{e.taskTotal}
+              </span>
+            )}
+          </Link>
+        ))}
+    </div>
+  );
+}
+
+function WeekDebriefs({ detail }: { detail: WeekDetail }) {
+  const w = detail.week;
+  return (
+    <div className="card">
+      <div className="card-head">
+        <Icon name="lightbulb" />
+        <h3 className="grow">תחקירים</h3>
+        <Link to={`/debriefs?new=1&week=${w.id}`} className="btn btn-ghost btn-sm">
+          <Icon name="plus" /> תחקיר
+        </Link>
+      </div>
+      {/* the weekly debrief: one per week, about this week and the same week next cycle */}
+      {!detail.debriefs.some((d) => d.kind === 'weekly') && (
+        <div className="card-body">
+          <Link to={`/debriefs?new=weekly&week=${w.id}`} className="btn btn-sm">
+            <Icon name="calendar" /> פתיחת תחקיר שבועי
+          </Link>
+          {/* what the staff added on the way (the "+"): it goes in once the debrief is opened */}
+          {detail.debriefNotesWaiting > 0 && (
+            <div className="week-notes-waiting small mt-8">
+              <Icon name="lightbulb" size={14} /> {detail.debriefNotesWaiting === 1 ? 'פריט אחד מחכה' : `${detail.debriefNotesWaiting} פריטים מחכים`} לתחקיר - ייכנסו אליו כשייפתח
+            </div>
+          )}
+        </div>
+      )}
+      {[...detail.debriefs].sort((a, b) => Number(b.kind === 'weekly') - Number(a.kind === 'weekly')).map((d) => (
+        <Link key={d.id} to={`/debriefs/${d.id}`} className="health">
+          <span className="grow small strong">{d.title}</span>
+          <KindBadge kind={d.kind} />
+          <span className="tiny muted">{d.itemCounts.lesson === 1 ? 'לקח אחד' : `${d.itemCounts.lesson} לקחים`}</span>
+          {d.kind !== 'general' && <span className={`badge ${d.status === 'final' ? 't-green' : 't-yellow'}`}>{d.status === 'final' ? 'סוכם' : 'טיוטה'}</span>}
+          {d.openTasks > 0 && <span className="badge t-orange">{d.openTasks}</span>}
+        </Link>
+      ))}
+    </div>
   );
 }
 
@@ -921,23 +955,16 @@ function LeadWorkflow({ week }: { week: Week }) {
     { key: 'end', label: 'בסוף השבוע', items: ['סגירת משימות', 'תחקיר שבועי', 'לקחים להמשך ולמחזור הבא', 'העברת משימות המשך'], active: diffDays(week.endDate, today) <= 1 && week.endDate >= today },
   ];
   return (
-    <div className="card">
-      <div className="card-head">
-        <h3>מסלול אחראי השבוע</h3>
-      </div>
-      <div className="card-body">
-        <div className="timeline">
-          {phases.map((p) => (
-            <div key={p.key} className="tl-item" style={p.active ? { fontWeight: 600 } : undefined}>
-              <div className="row gap-6">
-                {p.label}
-                {p.active && <span className="badge t-orange">עכשיו</span>}
-              </div>
-              <div className="tiny muted">{p.items.join(' · ')}</div>
-            </div>
-          ))}
+    <div className="timeline">
+      {phases.map((p) => (
+        <div key={p.key} className="tl-item" style={p.active ? { fontWeight: 600 } : undefined}>
+          <div className="row gap-6">
+            {p.label}
+            {p.active && <span className="badge t-orange">עכשיו</span>}
+          </div>
+          <div className="tiny muted">{p.items.join(' · ')}</div>
         </div>
-      </div>
+      ))}
     </div>
   );
 }
@@ -1194,7 +1221,7 @@ function CloseWeek({ detail, onClose }: { detail: WeekDetail; onClose: () => voi
               })}
             </div>
           )}
-          {check.lessonsCount === 0 && <div className="info-box">מומלץ להזין לקחים לפני הסגירה (בצד ימין של עמוד השבוע): מה עבד טוב, מה לא, מה לשנות.</div>}
+          {check.lessonsCount === 0 && <div className="info-box">אפשר להוסיף לקח לפני הסגירה בלשונית ״תחקירים ולקחים״ של השבוע.</div>}
           <ErrorBox error={error} />
         </div>
       )}
@@ -1267,7 +1294,7 @@ function Lessons({ detail }: { detail: WeekDetail }) {
           );
         })}
         <div className="divider" />
-        <Seg value={kind} onChange={setKind} options={LESSON_KINDS.map((k) => ({ value: k, label: LESSON_KIND_LABELS[k] }))} />
+        <Seg wrap value={kind} onChange={setKind} options={LESSON_KINDS.map((k) => ({ value: k, label: LESSON_KIND_LABELS[k] }))} />
         <textarea className="textarea" placeholder="לדוגמה: יש לסגור מדריכים מוקדם יותר" value={body} onChange={(e) => setBody(e.target.value)} style={{ minHeight: 60 }} />
         <label className="check small">
           <input type="checkbox" checked={withTask} onChange={(e) => setWithTask(e.target.checked)} />
