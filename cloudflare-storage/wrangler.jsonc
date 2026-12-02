@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/",
+  "name": "kks-store",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "VERCEL_TEAM_SLUG": "itais-projects-603c58d7",
+    "VERCEL_TEAM_ID": "team_Jw27U4jTQuFt07RXg5GQd0y8",
+    "VERCEL_PROJECT_ID": "prj_DmKG343Z44xA1dJHbNqmVNjxIS1c"
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  },
+  "r2_buckets": [
+    { "binding": "KKS_BUCKET", "bucket_name": "kks-private-storage" }
+  ],
+  "env": {
+    "staging": {
+      "name": "kks-store-staging",
+      "vars": {
+        "VERCEL_TEAM_SLUG": "itais-projects-603c58d7",
+        "VERCEL_TEAM_ID": "team_Jw27U4jTQuFt07RXg5GQd0y8",
+        "VERCEL_PROJECT_ID": "prj_DmKG343Z44xA1dJHbNqmVNjxIS1c",
+        "KKS_VERCEL_ENVIRONMENT": "preview"
+      },
+      "r2_buckets": [
+        { "binding": "KKS_BUCKET", "bucket_name": "kks-storage-staging" }
+      ]
+    }
+  }
+}

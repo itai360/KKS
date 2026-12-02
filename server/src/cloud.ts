@@ -1,13 +1,14 @@
 // Serverless deployment (Vercel). Every instance keeps a copy of the SQLite
-// database in /tmp; the shared copy lives in Supabase (Postgres). A request
+// database in /tmp; the shared copy lives in a private Cloudflare R2 bucket. A request
 // that changes data is saved with a version check; if another instance saved
 // first, the request is replayed on the newer data, so concurrent edits are
 // never lost.
 //
 // Storage is reached one of two ways:
-// - KKS_STORE_URL: the kks-store Supabase function, which trusts the identity
+// - KKS_STORE_URL: the kks-store Cloudflare Worker, which trusts the identity
 //   token Vercel gives this function (OIDC). No secret to configure.
-// - SUPABASE_URL + SUPABASE_KEY + KKS_SECRET: the database functions directly,
+// - Legacy self-hosted option: SUPABASE_URL + SUPABASE_KEY + KKS_SECRET,
+//   the original database functions directly,
 //   with a shared secret (supabase/migrations/0001_kks_storage.sql).
 // Also: DATA_DIR, ADMIN_USERNAME / ADMIN_PASSWORD (first start only).
 

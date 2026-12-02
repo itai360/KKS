@@ -1,121 +1,168 @@
-// Storage gateway for the Vercel deployment (see server/src/cloud.ts).
-// No shared secret: the caller proves who it is with the identity token
-// Vercel issues to every function of the project (OIDC). The token's
-// signature is checked against Vercel's published keys, and it must belong
-// to this team, the kks project and the production environment.
-// Deployed with verify_jwt off because the token is Vercel's, not Supabase's.
+// Compatibility endpoint for Vercel deployments that still contain the old
+// Supabase URL. Cloudflare is the only live store after the cutover.
+// Deploy with verify_jwt=false: the caller has a Vercel OIDC token, verified
+// here and again by the fixed Cloudflare destination. No database access.
 
-import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6';
-import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'npm:jose@5.9.6';
 
 const TEAM_SLUG = 'itais-projects-603c58d7';
 const TEAM_ID = 'team_Jw27U4jTQuFt07RXg5GQd0y8';
 const PROJECT_ID = 'prj_DmKG343Z44xA1dJHbNqmVNjxIS1c';
 const ISSUER = `https://oidc.vercel.com/${TEAM_SLUG}`;
+const DESTINATION = 'https://kks-store.ccon-app.workers.dev';
+// Match cloudflare-storage/store.mjs, including its JSON envelope allowance.
+const MAX_BODY_BYTES = 8 * 1024 * 1024 + 16 * 1024;
+const jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`), { timeoutDuration: 5000 });
 
-const jwks = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`));
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const json = (status: number, message: string, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify({ message }), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...extra,
+    },
+  });
 
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+class InvalidBodyError extends Error {}
+class BodyTooLargeError extends Error {}
 
-// tokens already verified by this instance, until they expire
-const verified = new Map<string, number>();
+function deadline(parent: AbortSignal, milliseconds: number) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  parent.addEventListener('abort', abort, { once: true });
+  if (parent.aborted) abort();
+  const timer = setTimeout(abort, milliseconds);
+  return {
+    signal: controller.signal,
+    close() {
+      clearTimeout(timer);
+      parent.removeEventListener('abort', abort);
+    },
+  };
+}
 
-async function authorized(req: Request): Promise<boolean> {
-  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-  if (!token) return false;
-  const until = verified.get(token);
-  if (until && until > Date.now()) return true;
+// Count bytes as they arrive, including chunked bodies and misleading length
+// headers. Buffer only the bounded raw bytes; never parse or reserialize RPCs.
+async function readBody(
+  body: ReadableStream<Uint8Array> | null,
+  length: string | null,
+  signal: AbortSignal,
+): Promise<ArrayBuffer | null> {
+  if (length !== null && (!/^\d+$/.test(length) || !Number.isSafeInteger(Number(length)))) {
+    void body?.cancel().catch(() => {});
+    throw new InvalidBodyError();
+  }
+  if (length !== null && Number(length) > MAX_BODY_BYTES) {
+    void body?.cancel().catch(() => {});
+    throw new BodyTooLargeError();
+  }
+  if (!body) return null;
+  const reader = body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener('abort', cancel, { once: true });
+  let size = 0;
+  const chunks: Uint8Array[] = [];
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: ISSUER, audience: `https://vercel.com/${TEAM_SLUG}` });
-    const ok = payload.owner_id === TEAM_ID && payload.project_id === PROJECT_ID && payload.environment === 'production';
-    if (ok && payload.exp) {
-      if (verified.size > 100) verified.clear();
-      verified.set(token, payload.exp * 1000);
+    for (;;) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) throw new BodyTooLargeError();
+      chunks.push(value);
     }
-    return ok;
-  } catch {
-    return false;
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return bytes.buffer;
+  } catch (error) {
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    reader.releaseLock();
   }
 }
 
-type Args = Record<string, unknown>;
-const ops: Record<string, (a: Args) => Promise<unknown>> = {
-  async kks_version() {
-    const { data, error } = await db.from('kks_state').select('version').eq('id', 1).maybeSingle();
-    if (error) throw error;
-    return data ? Number(data.version) : null;
-  },
-  async kks_load() {
-    const { data, error } = await db.from('kks_state').select('version, data').eq('id', 1);
-    if (error) throw error;
-    return data ?? [];
-  },
-  // the version, plus the data only when it differs from the caller's copy (p_have)
-  async kks_fetch({ p_have }) {
-    const { data, error } = await db.from('kks_state').select('version').eq('id', 1).maybeSingle();
-    if (error) throw error;
-    if (!data) return { version: null };
-    const version = Number(data.version);
-    if (version === Number(p_have)) return { version };
-    const full = await db.from('kks_state').select('version, data').eq('id', 1).maybeSingle();
-    if (full.error) throw full.error;
-    return full.data ? { version: Number(full.data.version), data: full.data.data } : { version: null };
-  },
-  // saves only if nobody saved since p_expected (0: the first save)
-  async kks_save({ p_expected, p_data }) {
-    const expected = Number(p_expected);
-    if (expected === 0) {
-      const { data, error } = await db.from('kks_state').upsert({ id: 1, version: 1, data: String(p_data) }, { onConflict: 'id', ignoreDuplicates: true }).select('id');
-      if (error) throw error;
-      return (data ?? []).length === 1;
-    }
-    const { data, error } = await db
-      .from('kks_state')
-      .update({ version: expected + 1, data: String(p_data), updated_at: new Date().toISOString() })
-      .eq('id', 1)
-      .eq('version', expected)
-      .select('id');
-    if (error) throw error;
-    return (data ?? []).length === 1;
-  },
-  async kks_put_file({ p_name, p_data }) {
-    const { error } = await db.from('kks_files').upsert({ name: String(p_name), data: String(p_data), size: String(p_data).length }, { onConflict: 'name' });
-    if (error) throw error;
-    return null;
-  },
-  async kks_get_file({ p_name }) {
-    const { data, error } = await db.from('kks_files').select('data').eq('name', String(p_name)).maybeSingle();
-    if (error) throw error;
-    return data?.data || null;
-  },
-  // the row stays as a tombstone; its contents are released
-  async kks_delete_file({ p_name }) {
-    const { error } = await db.from('kks_files').update({ data: '', size: 0 }).eq('name', String(p_name));
-    if (error) throw error;
-    return null;
-  },
+type ForwarderOptions = {
+  verificationKey?: JWTVerifyGetKey;
+  fetcher?: typeof fetch;
+  requestTimeoutMs?: number;
+  upstreamTimeoutMs?: number;
 };
 
-Deno.serve(async (req) => {
-  if (req.method !== 'POST') return json(405, { message: 'method not allowed' });
-  const t0 = performance.now();
-  if (!(await authorized(req))) return json(401, { message: 'unauthorized' });
-  const t1 = performance.now();
-  let body: { fn?: string; args?: Args };
-  try {
-    body = await req.json();
-  } catch {
-    return json(400, { message: 'bad request' });
-  }
-  const op = body.fn ? ops[body.fn] : undefined;
-  if (!op) return json(404, { message: 'unknown operation' });
-  try {
-    const out = await op(body.args ?? {});
-    console.log(`${body.fn} auth=${Math.round(t1 - t0)}ms op=${Math.round(performance.now() - t1)}ms`);
-    return json(200, out);
-  } catch (e) {
-    console.error(body.fn, e);
-    return json(500, { message: 'storage error' });
-  }
-});
+// Injection is used only by offline tests. The deployed handler below always
+// uses the pinned Vercel JWKS, fixed destination and the standard fetch API.
+export function createForwarder({
+  verificationKey = jwks,
+  fetcher = fetch,
+  requestTimeoutMs = 10_000,
+  // A save can retry HEAD, PUT and ambiguous-write readback in sequence.
+  // Their combined waits can approach 50 seconds; allow response margin.
+  upstreamTimeoutMs = 60_000,
+}: ForwarderOptions = {}) {
+  return async (req: Request): Promise<Response> => {
+    if (req.method !== 'POST') return json(405, 'method not allowed', { Allow: 'POST' });
+    const authorization = req.headers.get('authorization') ?? '';
+    const match = authorization.length <= 16384 ? /^Bearer\s+(\S+)$/i.exec(authorization) : null;
+    if (!match) return json(401, 'unauthorized');
+    try {
+      const { payload } = await jwtVerify(match[1], verificationKey, {
+        issuer: ISSUER,
+        audience: `https://vercel.com/${TEAM_SLUG}`,
+        algorithms: ['RS256'],
+        requiredClaims: ['exp', 'owner_id', 'project_id', 'environment'],
+      });
+      if (payload.owner_id !== TEAM_ID || payload.project_id !== PROJECT_ID || payload.environment !== 'production') {
+        return json(401, 'unauthorized');
+      }
+    } catch {
+      return json(401, 'unauthorized');
+    }
+
+    const incoming = deadline(req.signal, requestTimeoutMs);
+    let body: ArrayBuffer | null;
+    try {
+      body = await readBody(req.body, req.headers.get('content-length'), incoming.signal);
+      if (!body) return json(400, 'bad request');
+    } catch (error) {
+      if (incoming.signal.aborted) return json(408, 'request timed out');
+      if (error instanceof BodyTooLargeError) return json(413, 'payload too large');
+      return json(400, 'bad request');
+    } finally {
+      incoming.close();
+    }
+
+    const upstream = deadline(req.signal, upstreamTimeoutMs);
+    try {
+      const headers = new Headers({ Authorization: authorization });
+      const contentType = req.headers.get('content-type');
+      if (contentType !== null) headers.set('Content-Type', contentType);
+      const response = await fetcher(DESTINATION, {
+        method: 'POST', headers, body, signal: upstream.signal,
+        // Never send the bearer token to a redirect target. Do not retry here:
+        // a lost write response does not prove that its operation was not saved.
+        redirect: 'error',
+      });
+      const result = await readBody(response.body, response.headers.get('content-length'), upstream.signal);
+      const responseHeaders = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      for (const name of ['Content-Type', 'Retry-After']) {
+        const value = response.headers.get(name);
+        if (value !== null) responseHeaders.set(name, value);
+      }
+      return new Response(result, { status: response.status, statusText: response.statusText, headers: responseHeaders });
+    } catch {
+      return upstream.signal.aborted ? json(504, 'storage request timed out') : json(502, 'storage unavailable');
+    } finally {
+      upstream.close();
+    }
+  };
+}
+
+Deno.serve(createForwarder());

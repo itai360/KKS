@@ -78,4 +78,15 @@ export function createPublicKey(): never {
 export function verify(): never {
   throw new Error('Google sign-in is not available in the browser demo');
 }
+
+// Google OAuth accounts and their encrypted refresh tokens are server-only.
+export function createCipheriv(): never {
+  throw new Error('Google Calendar sync is not available in the browser demo');
+}
+export function createDecipheriv(): never {
+  throw new Error('Google Calendar sync is not available in the browser demo');
+}
+export function hkdfSync(): never {
+  throw new Error('Google Calendar sync is not available in the browser demo');
+}
 export type JsonWebKey = Record<string, unknown>;
