@@ -938,10 +938,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <nav className="rail-topics" aria-label="נושאים">
         {topics}
       </nav>
-      <NavLink to="/settings" className={({ isActive }) => `rail-link rail-settings${isActive ? ' active' : ''}`}>
-        <Icon name="settings" />
-        <span className="rail-label">{isCommander ? 'הגדרות והקמת קורס' : 'הגדרות'}</span>
-      </NavLink>
+      {/* the settings: the gear at the menu's foot */}
     </div>
   );
 
@@ -1004,13 +1001,10 @@ export function Layout({ children }: { children: ReactNode }) {
           ) : (
             <>
               {calSection}
+              {/* the settings: in the person's menu at the top (a phone: the gear at the menu's foot) */}
               <nav className="rail-topics" aria-label="נושאים">
                 {topics}
               </nav>
-              <NavLink to="/settings" className={({ isActive }) => `rail-link rail-settings${isActive ? ' active' : ''}`}>
-                <Icon name="settings" />
-                <span className="rail-label">{isCommander ? 'הגדרות והקמת קורס' : 'הגדרות'}</span>
-              </NavLink>
             </>
           )}
         </div>
@@ -1076,7 +1070,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <HelpButton />
             <ThemeButton />
             <Bell unread={unread} />
-            {/* a computer: the "+" with everything one adds - the screens are in the side menu (settings too) */}
+            {/* a computer: the "+" with everything one adds - the screens are in the side menu, the settings in the person's menu */}
             {!phone && !viewing && (
               <button
                 id="top-plus-button"

@@ -525,9 +525,6 @@
     color: var(--ink);
   }
 }
-.gside .rail-settings {
-  margin-top: 10px;
-}
 /* the calendar leads the menu: its row says what day it is, and on the calendar its tools come under it */
 .gside .rail-cal-date {
   margin-inline-start: auto;

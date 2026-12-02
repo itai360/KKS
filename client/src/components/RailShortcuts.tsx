@@ -37,8 +37,8 @@ const TONES: Record<string, string> = {
 };
 
 const N = 4;
-/** before there is a habit to go by */
-const FALLBACK = ['/my', '/weeks', '/cadets', '/overview'];
+/** before there is a habit to go by - enough for four on a phone too, where the bar below has some of them */
+const FALLBACK = ['/my', '/weeks', '/cadets', '/overview', '/weekly', '/takpatz', '/debriefs'];
 
 export function RailShortcuts({ sections, exclude = [] }: { sections: Group[]; exclude?: readonly string[] }) {
   const { user } = useSession();
