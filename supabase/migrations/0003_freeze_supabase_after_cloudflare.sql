@@ -1,11 +1,14 @@
--- CUTOVER ONLY: the root operator must explicitly execute this on the live
--- source AFTER the initial Cloudflare copy has been completed and verified.
--- Do not apply this as part of an ordinary application deployment.
+-- CUTOVER HANDOFF ONLY: execute explicitly once the verified Cloudflare target
+-- is serving through the authenticated Supabase compatibility forwarder, while
+-- the temporary source gates are still active. Do not apply this as part of
+-- an ordinary application deployment.
 --
--- Once this transaction commits, export the now-stable source again, reconcile
--- any final differences into Cloudflare, and verify versions, bytes and hashes
--- before enabling Cloudflare writes or the Supabase compatibility forwarder.
--- Existing rows remain available for reads and recovery. Nothing is deleted.
+-- Before the handoff, use database-enforced expiring file/state gates and the
+-- bounded drain/verification procedure in cloudflare-storage/README.md.
+-- Do not use this permanent guard to begin an export or wait for user input.
+--
+-- This transaction permanently protects the source as a recovery copy after
+-- the gateway handoff. Existing rows remain readable. Nothing is deleted.
 -- A storage rollback after any Cloudflare writes REQUIRES reverse-sync first;
 -- see cloudflare-storage/rollback-source.sql.
 
