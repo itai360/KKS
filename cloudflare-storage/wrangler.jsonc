@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/",
+  "name": "kks-store",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  "r2_buckets": [
+    { "binding": "KKS_BUCKET", "bucket_name": "kks-private-storage" }
+  ]
+  // Before deploying: set VERCEL_TEAM_SLUG, VERCEL_TEAM_ID, VERCEL_PROJECT_ID
+  // as Worker environment variables or secrets. No credentials in this file.
+}
