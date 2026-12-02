@@ -21,6 +21,7 @@ import {
   optionUse,
   overview,
   requireTeam,
+  restorePlacement,
   saveProfile,
   setColumnOptions,
   setPlacementStatus,
@@ -83,9 +84,10 @@ export function takpatzRouter(): Router {
   r.put('/takpatz/options/third', (req, res) => res.json(setColumnOptions(me(req), req.body)));
   r.get('/takpatz/options/third/use', (req, res) => res.json(optionUse(me(req))));
   r.delete('/takpatz/placements/:id', (req, res) => {
-    deletePlacement(me(req), id(req.params.id));
-    res.json({ ok: true });
+    const undoId = deletePlacement(me(req), id(req.params.id), req.query.undo === '1');
+    res.json(undoId ? { ok: true, undoId } : { ok: true });
   });
+  r.post('/takpatz/teams/:id/restore-placement/:entry', (req, res) => res.json(restorePlacement(me(req), id(req.params.id), id(req.params.entry))));
   r.post('/takpatz/placements/:id/copy', (req, res) => res.json(copyPlacement(me(req), id(req.params.id), board(req.body?.to))));
   r.post('/takpatz/teams/:id/copy-board', (req, res) => res.json({ copied: copyBoard(me(req), id(req.params.id), board(req.body?.from), board(req.body?.to)) }));
 

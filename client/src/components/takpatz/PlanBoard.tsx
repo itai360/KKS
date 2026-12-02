@@ -633,13 +633,6 @@ export function PlanBoard({
   const [native, setNative] = useState(false);
   const undo = useRef<UndoStep[]>([]);
   const [undoCount, setUndoCount] = useState(0);
-  /** a placement taken out and put back is a new one: what the steps before know it by */
-  const ids = useRef(new Map<number, number>());
-  const cur = (id: number) => {
-    let x = id;
-    for (let i = 0; i < 20 && ids.current.has(x); i++) x = ids.current.get(x)!;
-    return x;
-  };
   const pushUndo = (step: UndoStep) => {
     undo.current = [...undo.current.slice(-49), step];
     setUndoCount(undo.current.length);
@@ -694,13 +687,19 @@ export function PlanBoard({
     if (!res) return;
     warnClashes(cadetId, res.clashes);
     const id = res.placement.id;
-    pushUndo({ label: `שיבוץ ${names.get(cadetId)} ב${slot.name}`, run: () => api.del(`/api/takpatz/placements/${cur(id)}`) });
+    pushUndo({ label: `שיבוץ ${names.get(cadetId)} ב${slot.name}`, run: () => api.del(`/api/takpatz/placements/${id}`) });
   };
 
   const moveTo = async (p: TakpatzPlacement, slotId: number, beforeId: number | null) => {
     const slot = slotOf(slotId);
     if (!slot || beforeId === p.id) return;
     const back = p.catalogId;
+    const otherFinal = back !== slotId && p.status === 'final' ? inSlot(placements, slotId).find((candidate) => candidate.status === 'final') : undefined;
+    if (otherFinal && !(await ask({
+      title: `להחליף את השיבוץ הסופי ב״${slot.name}״?`,
+      body: `${names.get(p.cadetId)} יחליף את ${names.get(otherFinal.cadetId)}, שיחזור לשיבוץ מתוכנן.`,
+      confirm: 'העברה והחלפה',
+    }))) return;
     const oldSiblings = back ? inSlot(placements, back) : [];
     const after = oldSiblings[oldSiblings.findIndex((x) => x.id === p.id) + 1]?.id ?? null;
     setPlacements((l) =>
@@ -718,19 +717,25 @@ export function PlanBoard({
           : x,
       ),
     );
-    const res = await save(() => api.put<{ placement: TakpatzPlacement; clashes: string[] }>(`/api/takpatz/placements/${p.id}/slot`, { catalogId: slotId, beforeId }));
+    const res = await save(() => api.put<{ clashes: string[]; demotedId: number | null }>(`/api/takpatz/placements/${p.id}/slot`, { catalogId: slotId, beforeId, replaceFinalId: otherFinal?.id }));
     if (!res) return;
     warnClashes(p.cadetId, res.clashes);
     if (back)
       pushUndo({
         label: `העברת ${names.get(p.cadetId)}`,
         run: async () => {
-          await api.put(`/api/takpatz/placements/${cur(p.id)}/slot`, { catalogId: back, beforeId: after ? cur(after) : null });
+          await api.put(`/api/takpatz/placements/${p.id}/slot`, { catalogId: back, beforeId: after, restoreFinalId: res.demotedId ?? undefined });
           // its weeks as they were, where it had its own
-          if (back !== slotId) await api.patch(`/api/takpatz/placements/${cur(p.id)}`, { weekFrom: p.weekFrom, weekTo: p.weekTo });
+          if (back !== slotId) await api.patch(`/api/takpatz/placements/${p.id}`, { weekFrom: p.weekFrom, weekTo: p.weekTo });
         },
       });
-    else pushUndo({ label: `העברת ${names.get(p.cadetId)}`, run: () => api.patch(`/api/takpatz/placements/${cur(p.id)}`, { catalogId: null, category: p.category, label: p.label, weekFrom: p.weekFrom, weekTo: p.weekTo }) });
+    else pushUndo({
+      label: `העברת ${names.get(p.cadetId)}`,
+      run: async () => {
+        await api.patch(`/api/takpatz/placements/${p.id}`, { catalogId: null, category: p.category, label: p.label, weekFrom: p.weekFrom, weekTo: p.weekTo });
+        if (res.demotedId) await api.put(`/api/takpatz/placements/${res.demotedId}/status`, { status: 'final' });
+      },
+    });
   };
 
   const toWeek = async (p: TakpatzPlacement, week: number) => {
@@ -746,32 +751,17 @@ export function PlanBoard({
       p.cadetId,
       others.map((o) => `${o.label} (${weekRange(o.weekFrom, o.weekTo)})`),
     );
-    pushUndo({ label: `העברת "${p.label}" לשבוע אחר`, run: () => api.patch(`/api/takpatz/placements/${cur(p.id)}`, { weekFrom: p.weekFrom, weekTo: p.weekTo }) });
+    pushUndo({ label: `העברת "${p.label}" לשבוע אחר`, run: () => api.patch(`/api/takpatz/placements/${p.id}`, { weekFrom: p.weekFrom, weekTo: p.weekTo }) });
   };
 
   const remove = async (p: TakpatzPlacement) => {
     setMenu(null);
     setPlacements((l) => l.filter((x) => x.id !== p.id));
-    const ok = await save(() => api.del(`/api/takpatz/placements/${p.id}`));
-    if (ok === null) return;
+    const removed = await save(() => api.del<{ undoId: number }>(`/api/takpatz/placements/${p.id}?undo=1`));
+    if (!removed) return;
     pushUndo({
       label: `הסרת ${names.get(p.cadetId)} מ${p.label}`,
-      run: async () => {
-        const again = await api.post<TakpatzPlacement>('/api/takpatz/placements', {
-          cadetId: p.cadetId,
-          board: p.board,
-          category: p.category,
-          catalogId: p.catalogId,
-          label: p.label,
-          weekFrom: p.weekFrom,
-          weekTo: p.weekTo,
-          span: p.span,
-          notes: p.notes,
-          status: p.status,
-          slotSort: p.slotSort,
-        });
-        ids.current.set(p.id, again.id);
-      },
+      run: () => api.post(`/api/takpatz/teams/${view.team.id}/restore-placement/${removed.undoId}`),
     });
   };
 
@@ -793,8 +783,8 @@ export function PlanBoard({
     pushUndo({
       label: `${STATUS_NAMES[status]} ל${names.get(p.cadetId)}`,
       run: async () => {
-        await api.put(`/api/takpatz/placements/${cur(p.id)}/status`, { status: was });
-        for (const d of res.demoted) await api.put(`/api/takpatz/placements/${cur(d)}/status`, { status: 'final', replaceFinal: true });
+        await api.put(`/api/takpatz/placements/${p.id}/status`, { status: was });
+        for (const d of res.demoted) await api.put(`/api/takpatz/placements/${d}/status`, { status: 'final', replaceFinal: true });
       },
     });
   };

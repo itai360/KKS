@@ -109,10 +109,11 @@ function requireKeptHere(teamId: number | null): void {
 
 const HISTORY_KEEP = 300;
 
-function log(actor: UserRow, teamId: number | null, cadetId: number | null, text: string): void {
-  db().run('INSERT INTO takpatz_history(team_id, cadet_id, actor_id, text, at) VALUES (?, ?, ?, ?, ?)', teamId, cadetId, actor.id, text, nowIso());
+function log(actor: UserRow, teamId: number | null, cadetId: number | null, text: string): number {
+  const entry = db().run('INSERT INTO takpatz_history(team_id, cadet_id, actor_id, text, at) VALUES (?, ?, ?, ?, ?)', teamId, cadetId, actor.id, text, nowIso());
   db().run(`DELETE FROM takpatz_history WHERE team_id = ? AND id NOT IN (SELECT id FROM takpatz_history WHERE team_id = ? ORDER BY id DESC LIMIT ${HISTORY_KEEP})`, teamId, teamId);
   changed('takpatz');
+  return entry.id;
 }
 
 // ---------------- reading ----------------
@@ -149,6 +150,8 @@ interface PlacementRow {
   slot_sort: number;
   updated_at: string;
   updated_by_name: string | null;
+  created_by: number | null;
+  created_at: string;
 }
 
 interface TrackingRow {
@@ -486,11 +489,21 @@ function placementRow(id: number): PlacementRow {
 
 const describe = (p: Pick<PlacementInput, 'label' | 'weekFrom' | 'weekTo' | 'board'>) => `"${p.label}" ${weekRange(p.weekFrom, p.weekTo)} (${BOARD_LABELS[p.board]})`;
 
-function insertPlacement(actor: UserRow, p: PlacementInput): number {
+function requireFreeFinalSlot(p: PlacementInput, except?: number): void {
+  if (p.board !== 'main' || !p.catalogId || p.status !== 'final') return;
+  const used = db().get(`SELECT 1 FROM takpatz_placements p JOIN cadets c ON c.id = p.cadet_id
+    WHERE c.team_id = (SELECT team_id FROM cadets WHERE id = ?) AND p.board = 'main' AND p.catalog_id = ? AND p.status = 'final' AND p.id <> ?`,
+    p.cadetId, p.catalogId, except ?? -1);
+  if (used) throw new HttpError(409, 'כבר קיים שיבוץ סופי להתנסות. החלפה דורשת אישור בלוח השיבוצים.');
+}
+
+function insertPlacement(actor: UserRow, p: PlacementInput, original?: Pick<PlacementRow, 'id' | 'created_by' | 'created_at'>): number {
+  requireFreeFinalSlot(p);
   const now = nowIso();
   return db().run(
-    `INSERT INTO takpatz_placements(cadet_id, board, category, catalog_id, label, week_from, week_to, span, notes, status, slot_sort, created_by, created_at, updated_by, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO takpatz_placements(id, cadet_id, board, category, catalog_id, label, week_from, week_to, span, notes, status, slot_sort, created_by, created_at, updated_by, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    original?.id ?? null,
     p.cadetId,
     p.board,
     p.category,
@@ -502,8 +515,8 @@ function insertPlacement(actor: UserRow, p: PlacementInput): number {
     p.notes,
     p.status,
     p.slotSort,
-    actor.id,
-    now,
+    original ? original.created_by : actor.id,
+    original?.created_at ?? now,
     actor.id,
     now,
   ).id;
@@ -534,12 +547,13 @@ export function createPlacement(actor: UserRow, raw: unknown): TakpatzPlacement 
 }
 
 /** an experience left out of the main plan takes its tracking with it only when nothing was tracked */
-function letGoOfTracking(placementId: number): void {
+function letGoOfTracking(placementId: number): TrackingRow | null {
   const r = db().get<TrackingRow>('SELECT * FROM takpatz_tracking WHERE placement_id = ?', placementId);
-  if (!r) return;
+  if (!r) return null;
   const kept = Object.values(readStages(r.stages)).some((s) => s.status || s.date || s.note);
   if (kept) db().run('UPDATE takpatz_tracking SET placement_id = NULL WHERE id = ?', r.id);
   else db().run('DELETE FROM takpatz_tracking WHERE id = ?', r.id);
+  return kept ? r : null;
 }
 
 export function updatePlacement(actor: UserRow, id: number, raw: unknown): TakpatzPlacement {
@@ -561,6 +575,7 @@ export function updatePlacement(actor: UserRow, id: number, raw: unknown): Takpa
   };
   const p = checkPlacement(merged);
   db().tx(() => {
+    if (p.status !== cur.status || p.catalogId !== cur.catalog_id || p.board !== cur.board) requireFreeFinalSlot(p, id);
     db().run(
       'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = ?, notes = ?, status = ?, slot_sort = ?, updated_by = ?, updated_at = ? WHERE id = ?',
       p.board,
@@ -585,13 +600,49 @@ export function updatePlacement(actor: UserRow, id: number, raw: unknown): Takpa
   return toPlacement(placementRow(id));
 }
 
-export function deletePlacement(actor: UserRow, id: number): void {
+interface RemovedPlacement {
+  placement: PlacementRow;
+  tracking: Pick<TrackingRow, 'id' | 'updated_at'> | null;
+}
+
+export function deletePlacement(actor: UserRow, id: number, keepUndo = false): number | null {
   const cur = placementRow(id);
   const c = requireCadet(actor, cur.cadet_id);
-  db().tx(() => {
-    letGoOfTracking(id);
+  return db().tx(() => {
+    const row = letGoOfTracking(id);
     db().run('DELETE FROM takpatz_placements WHERE id = ?', id);
-    log(actor, c.team_id, c.id, `${c.name}: הוסר ${describe({ label: cur.label, weekFrom: cur.week_from, weekTo: cur.week_to, board: cur.board })}`);
+    const entry = log(actor, c.team_id, c.id, `${c.name}: הוסר ${describe({ label: cur.label, weekFrom: cur.week_from, weekTo: cur.week_to, board: cur.board })}`);
+    if (!keepUndo) return null;
+    const snapshot: RemovedPlacement = { placement: cur, tracking: row && { id: row.id, updated_at: row.updated_at } };
+    db().run('UPDATE takpatz_history SET removed_placement = ? WHERE id = ?', JSON.stringify(snapshot), entry);
+    return entry;
+  });
+}
+
+/** Restore the original row and relink the same independent feedback, in one transaction. */
+export function restorePlacement(actor: UserRow, teamId: number, entryId: number): TakpatzPlacement {
+  requireTeam(actor, teamId);
+  requireKeptHere(teamId);
+  return db().tx(() => {
+    const entry = db().get<{ removed_placement: string }>(
+      'SELECT removed_placement FROM takpatz_history WHERE id = ? AND actor_id = ? AND team_id = ? AND removed_placement IS NOT NULL',
+      entryId, actor.id, teamId,
+    );
+    if (!entry) throw notFound('לא נמצאה הסרה שניתן לבטל');
+    const { placement: old, tracking } = JSON.parse(entry.removed_placement) as RemovedPlacement;
+    const c = requireCadet(actor, old.cadet_id);
+    if (c.team_id !== teamId) throw forbidden(NO_ACCESS);
+    const conflict = () => new HttpError(409, 'השיבוץ או המעקב השתנו מאז ההסרה. יש לרענן את הלוח.');
+    if (db().get('SELECT 1 FROM takpatz_placements WHERE id = ?', old.id)) throw conflict();
+    const placement = toPlacement(old);
+    insertPlacement(actor, checkPlacement(placement), old);
+    if (tracking) {
+      const attached = db().run('UPDATE takpatz_tracking SET placement_id = ? WHERE id = ? AND cadet_id = ? AND placement_id IS NULL AND updated_at = ?', old.id, tracking.id, c.id, tracking.updated_at);
+      if (!attached.changes) throw conflict();
+    }
+    db().run('UPDATE takpatz_history SET removed_placement = NULL WHERE id = ?', entryId);
+    log(actor, teamId, c.id, `${c.name}: שוחזר השיבוץ ב"${old.label}"`);
+    return toPlacement(placementRow(old.id));
   });
 }
 
@@ -718,16 +769,36 @@ export function assignToSlot(actor: UserRow, raw: unknown): SlotResult {
   return { placement: toPlacement(placementRow(id)), clashes: clashesOf(id) };
 }
 
-const moveSchema = z.object({ catalogId: z.number().int().positive(), beforeId: z.number().int().positive().nullable().optional() }).strict();
+const moveSchema = z.object({
+  catalogId: z.number().int().positive(),
+  beforeId: z.number().int().positive().nullable().optional(),
+  replaceFinalId: z.number().int().positive().optional(),
+  restoreFinalId: z.number().int().positive().optional(),
+}).strict();
 
 /** a placement to another slot (its kind, name and week then), or to another place among the same slot's */
-export function moveToSlot(actor: UserRow, id: number, raw: unknown): SlotResult {
+export function moveToSlot(actor: UserRow, id: number, raw: unknown): SlotResult & { demotedId: number | null } {
   const x = moveSchema.parse(raw);
   const cur = placementRow(id);
   const c = requireCadet(actor, cur.cadet_id);
   const slot = slotRow(x.catalogId);
-  db().tx(() => {
+  const demotedId = db().tx(() => {
+    let displaced: number | null = null;
     if (cur.catalog_id !== slot.id) {
+      const finals = cur.status === 'final' ? slotPlacements(c.team_id!, slot.id).filter((p) => p.status === 'final') : [];
+      if (finals.length || x.replaceFinalId !== undefined) {
+        // Confirm the specific cadet seen on the board, even if another editor changed it meanwhile.
+        if (finals.length !== 1 || finals[0].id !== x.replaceFinalId) throw new HttpError(409, 'השיבוץ הסופי ביעד השתנה. יש לבדוק אותו לפני החלפה.');
+        displaced = finals[0].id;
+        db().run("UPDATE takpatz_placements SET status = 'planned', updated_by = ?, updated_at = ? WHERE id = ?", actor.id, nowIso(), displaced);
+      }
+      if (x.restoreFinalId !== undefined) {
+        const previous = cur.catalog_id !== null ? slotPlacements(c.team_id!, cur.catalog_id) : [];
+        if (cur.status !== 'final' || !previous.some((p) => p.id === x.restoreFinalId && p.status === 'planned') || previous.some((p) => p.id !== id && p.status === 'final')) {
+          throw new HttpError(409, 'השיבוץ השתנה מאז ההעברה. יש לרענן את הלוח.');
+        }
+        db().run("UPDATE takpatz_placements SET status = 'final', updated_by = ?, updated_at = ? WHERE id = ?", actor.id, nowIso(), x.restoreFinalId);
+      }
       db().run(
         'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = 1, updated_by = ?, updated_at = ? WHERE id = ?',
         'main',
@@ -745,8 +816,9 @@ export function moveToSlot(actor: UserRow, id: number, raw: unknown): SlotResult
     }
     placeInOrder(c.team_id!, slot.id, id, x.beforeId);
     changed('takpatz');
+    return displaced;
   });
-  return { placement: toPlacement(placementRow(id)), clashes: clashesOf(id) };
+  return { placement: toPlacement(placementRow(id)), clashes: clashesOf(id), demotedId };
 }
 
 const statusSchema = z.object({ status: z.enum(PLACEMENT_STATUSES), replaceFinal: z.boolean().optional() }).strict();

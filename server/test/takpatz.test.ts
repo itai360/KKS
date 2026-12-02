@@ -543,6 +543,40 @@ describe('the planning board', () => {
     expect(theirs.status).toBe('final');
   });
 
+  it('moves a final only after confirming the current occupant; undo restores both slot assignments', async () => {
+    const field = await slot('ממ"ש שטח');
+    const kahad = await slot('קה"ד');
+    const a = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id, status: 'final' })).body.placement;
+    const b = (await assign(c.s1, { cadetId: ids['גלעד'], catalogId: kahad.id, status: 'final' })).body.placement;
+    const url = `/api/takpatz/placements/${a.id}/slot`;
+    expect((await c.s1.put(url, { catalogId: kahad.id })).status).toBe(409);
+    expect((await c.s1.put(url, { catalogId: kahad.id, replaceFinalId: a.id })).status).toBe(409);
+    expect((await c.s1.put(url, { catalogId: kahad.id, replaceFinalId: b.id })).body.demotedId).toBe(b.id);
+    const moved = (await viewOf(c.s1, team1)).placements;
+    expect(moved).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: a.id, catalogId: kahad.id, status: 'final' }),
+      expect.objectContaining({ id: b.id, catalogId: kahad.id, status: 'planned' }),
+    ]));
+    expect((await c.s1.put(url, { catalogId: field.id, restoreFinalId: b.id })).status).toBe(200);
+    expect((await viewOf(c.s1, team1)).placements).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: a.id, catalogId: field.id, status: 'final' }),
+      expect.objectContaining({ id: b.id, catalogId: kahad.id, status: 'final' }),
+    ]));
+  });
+
+  it('undoes a removal with the same placement id and feedback, confined to the author and team', async () => {
+    const field = await slot('ממ"ש שטח');
+    const p = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id })).body.placement;
+    await c.s1.put('/api/takpatz/stages', { placementId: p.id, stage: 'write', status: 'done', note: 'הערה שנשמרה' });
+    const before = (await viewOf(c.s1, team1)).tracking.find((row: { placementId: number }) => row.placementId === p.id);
+    const removed = await c.s1.del(`/api/takpatz/placements/${p.id}?undo=1`);
+    const undo = `/api/takpatz/teams/${team1}/restore-placement/${removed.body.undoId}`;
+    expect((await c.s2.post(undo, {})).status).toBe(403);
+    expect((await c.s1.post(undo, {})).body).toMatchObject({ id: p.id, cadetId: p.cadetId, catalogId: field.id });
+    expect((await viewOf(c.s1, team1)).tracking).toEqual([before]);
+    expect((await c.s1.post(undo, {})).status).toBe(404);
+  });
+
   it('each team its own: another team’s cadets, placements and notes are neither seen nor touched', async () => {
     const field = await slot('ממ"ש שטח');
     const mine = (await assign(c.s1, { cadetId: ids['אביב'], catalogId: field.id })).body.placement;
