@@ -8,7 +8,8 @@ const unavailable = (what: string) => (): never => {
 };
 
 export const inflateRawSync = unavailable('בגרסת ההדגמה אפשר לייבא קובץ CSV או להדביק רשימה; קובץ אקסל - באתר עצמו');
+export const deflateRawSync = unavailable('עריכת קובץ אקסל זמינה באתר עצמו בלבד');
 export const gzipSync = unavailable('לא זמין בגרסת ההדגמה');
 export const gunzipSync = unavailable('לא זמין בגרסת ההדגמה');
 
-export default { inflateRawSync, gzipSync, gunzipSync };
+export default { inflateRawSync, deflateRawSync, gzipSync, gunzipSync };

@@ -24,6 +24,7 @@ const out = await build({
   target: ['es2022'],
   minify: true,
   jsx: 'automatic',
+  loader: { '.webp': 'dataurl' },
   legalComments: 'none',
   charset: 'utf8',
   alias: {

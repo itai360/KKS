@@ -2,7 +2,7 @@
 // needs its grade - into the cadet's evaluation file, and into the course's grade sheet (an Excel file in Google
 // Drive, written as it is). And the team commanders' weekly ממ"ש tasks.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StaffChecksBoard } from '../../shared/types';
 import { zipStore } from '../../shared/zip';
 import { Db, db, migrate } from '../src/db';
@@ -73,9 +73,61 @@ describe("the staff's checklist", () => {
     const team = (await c.cmd.post('/api/teams', { name: 'צוות 1', commanderId: c.ids.s1 })).body[0].id;
     cadet = (await c.cmd.post('/api/cadets', { firstName: 'רועי', lastName: 'אלון', personalNumber: '1234567', teamId: team })).body.cadet.id;
   });
-  afterEach(() => setSheetFetch(null));
+  afterEach(() => {
+    setSheetFetch(null);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
 
   const board = async () => (await c.s1.get('/api/staff-checks')).body as StaffChecksBoard;
+
+  async function nativeSheet() {
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'native-test-client');
+    vi.stubEnv('GOOGLE_CLIENT_SECRET', 'native-test-secret');
+    const network = vi.fn(async () => { throw new Error('Unexpected real network request in native Sheets test'); });
+    vi.stubGlobal('fetch', network);
+    const fileId = 'NATIVE_SHEET_TEST_0123456789012345';
+    const title = "ציוני צוות א'";
+    const quotedTitle = "'ציוני צוות א'''";
+    const connected = await c.cmd.put('/api/grade-sheet', { url: `https://docs.google.com/spreadsheets/d/${fileId}/edit` });
+    expect(connected.status).toBe(200);
+    db().run("UPDATE grade_sheet SET refresh_token = ?, email = 'native-editor@example.test' WHERE id = 1", seal('native-refresh-token'));
+    const rows: (string | number | null)[][] = [
+      ['צוות', 'מספר אישי', 'שם פרטי', 'שם משפחה', 'מבחן 1', 'ציון ספרא סייפא', 'ממוצע'],
+      ['מפקד א'],
+      [1, 7654321, 'רועי', 'אלון', 70, null, '=AVERAGE(E3:F3)'],
+      [1, 1234567, 'רועי', 'אלון', 90, null, '=AVERAGE(E4:F4)'],
+    ];
+    const calls: { url: URL; method: string; headers: Headers; body: RequestInit['body'] }[] = [];
+    const provider = { canEdit: true, writeStatus: 200 };
+    setSheetFetch(async (raw, init) => {
+      const url = new URL(raw), method = init?.method ?? 'GET';
+      calls.push({ url, method, headers: new Headers(init?.headers), body: init?.body });
+      if (url.origin === 'https://oauth2.googleapis.com' && url.pathname === '/token' && method === 'POST') {
+        return Response.json({ access_token: 'native-access-token', expires_in: 3600 });
+      }
+      if (url.origin === 'https://www.googleapis.com' && url.pathname === `/drive/v3/files/${fileId}` && method === 'GET') {
+        return Response.json({ id: fileId, name: 'גליון ציונים לבדיקה', mimeType: 'application/vnd.google-apps.spreadsheet', capabilities: { canEdit: provider.canEdit } });
+      }
+      if (url.origin === 'https://sheets.googleapis.com' && url.pathname === `/v4/spreadsheets/${fileId}` && method === 'GET') {
+        return Response.json({ sheets: [{ properties: { title: 'הערות' } }, { properties: { title } }] });
+      }
+      const prefix = `/v4/spreadsheets/${fileId}/values/`;
+      if (url.origin === 'https://sheets.googleapis.com' && url.pathname.startsWith(prefix)) {
+        const range = decodeURIComponent(url.pathname.slice(prefix.length));
+        if (method === 'GET' && range === "'הערות'!A1:AZ3000") return Response.json({ values: [['הערות כלליות']] });
+        if (method === 'GET' && range === `${quotedTitle}!A1:AZ3000`) return Response.json({ values: rows });
+        if (method === 'PUT' && range === `${quotedTitle}!F4`) {
+          if (provider.writeStatus !== 200) return Response.json({ error: { code: provider.writeStatus, message: 'synthetic provider denial' } }, { status: provider.writeStatus });
+          const body = JSON.parse(String(init?.body)) as { values: number[][] };
+          rows[3][5] = body.values[0][0];
+          return Response.json({ spreadsheetId: fileId, updatedRange: range, updatedRows: 1, updatedColumns: 1, updatedCells: 1 });
+        }
+      }
+      return new Response('Unexpected mocked endpoint', { status: 404 });
+    });
+    return { fileId, title, quotedTitle, rows, calls, provider, network };
+  }
 
   it("a square marked once it happened - by the team's commander; the assignment's needs its grade, which goes into the evaluation file", async () => {
     const b = await board();
@@ -133,6 +185,72 @@ describe("the staff's checklist", () => {
     expect(denied.body.mark).toMatchObject({ grade: 93, sheet: 'error', sheetNote: 'לחשבון המחובר אין הרשאה לערוך את הגליון' });
     expect((await c.cmd.post('/api/staff-checks/sheet/retry')).body).toEqual({ written: 0, failed: 1 });
   });
+
+  it('writes one numeric grade through native Google Sheets PUT, mapping the personal number and quoted Hebrew tab correctly', async () => {
+    const sheet = await nativeSheet();
+    const before = structuredClone(sheet.rows);
+    const result = await c.s1.put(`/api/staff-checks/${cadet}/sifra_assignment`, { done: true, grade: 92.5 });
+    expect(result.status).toBe(200);
+    expect(result.body.mark).toMatchObject({ grade: 92.5, sheet: 'written', sheetNote: `${sheet.title} F4` });
+    const writes = sheet.calls.filter(call => call.method === 'PUT');
+    expect(writes).toHaveLength(1);
+    expect(writes[0].url.origin).toBe('https://sheets.googleapis.com');
+    expect(decodeURIComponent(writes[0].url.pathname)).toBe(`/v4/spreadsheets/${sheet.fileId}/values/${sheet.quotedTitle}!F4`);
+    expect(writes[0].url.searchParams.get('valueInputOption')).toBe('USER_ENTERED');
+    expect(writes[0].headers.get('content-type')).toBe('application/json');
+    expect(writes[0].headers.get('authorization')).toBe('Bearer native-access-token');
+    expect(JSON.parse(String(writes[0].body))).toEqual({ values: [[92.5]] });
+    before[3][5] = 92.5;
+    expect(sheet.rows).toEqual(before); // the same-name cadet and both adjacent formulas stay unchanged
+    expect(sheet.calls.some(call => call.method === 'PATCH' || call.url.searchParams.has('alt'))).toBe(false);
+    const tokens = sheet.calls.filter(call => call.url.origin === 'https://oauth2.googleapis.com');
+    expect(tokens).toHaveLength(1);
+    expect(new URLSearchParams(String(tokens[0].body)).get('grant_type')).toBe('refresh_token');
+    expect(new URLSearchParams(String(tokens[0].body)).get('refresh_token')).toBe('native-refresh-token');
+    expect(db().get<{ value: number }>("SELECT v.value FROM grade_values v JOIN grade_items i ON i.id = v.item_id WHERE i.name = 'ציון ספרא סייפא' AND v.cadet_id = ?", cadet)?.value).toBe(92.5);
+    expect(sheet.network).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { status: 403, note: 'לחשבון המחובר אין הרשאה לערוך את הגליון' },
+    { status: 429, note: 'Google לא אפשר לכתוב כרגע (429) - אפשר לנסות שוב' },
+  ])('keeps the grade on native Sheets HTTP $status, enforces retry permissions, and retries once when the provider recovers', async ({ status, note }) => {
+    const sheet = await nativeSheet();
+    sheet.provider.writeStatus = status;
+    const result = await c.s1.put(`/api/staff-checks/${cadet}/sifra_assignment`, { done: true, grade: 93 });
+    expect(result.status).toBe(200);
+    expect(result.body.mark).toMatchObject({ grade: 93, sheet: 'error', sheetNote: note, byName: 'מפק"צ 1' });
+    expect(sheet.calls.filter(call => call.method === 'PUT')).toHaveLength(1);
+    expect(sheet.rows[3][5]).toBeNull();
+    expect(db().get<{ value: number }>("SELECT v.value FROM grade_values v JOIN grade_items i ON i.id = v.item_id WHERE i.name = 'ציון ספרא סייפא' AND v.cadet_id = ?", cadet)?.value).toBe(93);
+    await staffMay(c, { cadets: false });
+    const callsBeforeDeniedRetry = sheet.calls.length;
+    expect((await c.s2.post(`/api/staff-checks/${cadet}/sifra_assignment/sheet`)).status).toBe(403);
+    expect((await c.s1.post('/api/staff-checks/sheet/retry')).status).toBe(403);
+    expect(sheet.calls).toHaveLength(callsBeforeDeniedRetry);
+    sheet.provider.writeStatus = 200;
+    const retried = await c.cmd.post('/api/staff-checks/sheet/retry');
+    expect(retried.status).toBe(200);
+    expect(retried.body).toEqual({ written: 1, failed: 0 });
+    expect(sheet.calls.filter(call => call.method === 'PUT')).toHaveLength(2);
+    expect(sheet.rows[3][5]).toBe(93);
+    expect((await board()).teams[0].cadets[0].marks.sifra_assignment).toMatchObject({ grade: 93, sheet: 'written', sheetNote: `${sheet.title} F4`, byName: 'מפק"צ 1' });
+    const callsAfterSuccess = sheet.calls.length;
+    expect((await c.cmd.post('/api/staff-checks/sheet/retry')).body).toEqual({ written: 0, failed: 0 });
+    expect(sheet.calls).toHaveLength(callsAfterSuccess);
+    expect(sheet.network).not.toHaveBeenCalled();
+  });
+
+  it('does not call the native Sheets API when Drive metadata denies edit permission', async () => {
+    const sheet = await nativeSheet();
+    sheet.provider.canEdit = false;
+    const result = await c.s1.put(`/api/staff-checks/${cadet}/sifra_assignment`, { done: true, grade: 89 });
+    expect(result.status).toBe(200);
+    expect(result.body.mark).toMatchObject({ grade: 89, sheet: 'error', sheetNote: 'לחשבון native-editor@example.test אין הרשאת עריכה לגליון' });
+    expect(sheet.calls.some(call => call.url.origin === 'https://sheets.googleapis.com')).toBe(false);
+    expect(sheet.network).not.toHaveBeenCalled();
+  });
+
 });
 
 describe("the team commanders' weekly ממ\"ש tasks", () => {
