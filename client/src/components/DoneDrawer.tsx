@@ -30,8 +30,9 @@ export function revealDrawer(id: string): void {
   window.dispatchEvent(new CustomEvent('kks-reveal-drawer', { detail: id }));
 }
 
-/** row: as a row of the card it is in (the agenda's day), not a box of its own under a list */
-export function DoneDrawer({ id, count, label, row, children }: { id: string; count: number; label: string; row?: boolean; children: ReactNode }) {
+/** row: as a row of the card it is in (the agenda's day), not a box of its own under a list; later: what is still
+ * to come (the tasks entered ahead) - out of the way the same, a clock in place of the check */
+export function DoneDrawer({ id, count, label, row, later, children }: { id: string; count: number; label: string; row?: boolean; later?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(() => !!openOnes()[id]);
   const body = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -58,10 +59,10 @@ export function DoneDrawer({ id, count, label, row, children }: { id: string; co
     remember(id, !open);
   };
   return (
-    <div ref={ref} id={id} className={`done-drawer${open ? ' is-open' : ''}${row ? ' is-row' : ''}`}>
+    <div ref={ref} id={id} className={`done-drawer${open ? ' is-open' : ''}${row ? ' is-row' : ''}${later ? ' is-later' : ''}`}>
       <button type="button" className="done-drawer-head" aria-expanded={open} aria-controls={body} onClick={toggle}>
         <span className="done-drawer-check" aria-hidden="true">
-          <Icon name="check" size={13} />
+          <Icon name={later ? 'clock' : 'check'} size={13} />
         </span>
         <span>{label}</span>
         <span key={hop} className={`done-drawer-n${hop ? ' is-hop' : ''}`}>{count}</span>

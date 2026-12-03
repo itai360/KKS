@@ -35,6 +35,8 @@ import { listDocuments } from './documents';
 const ms = (iso: string) => Date.parse(iso);
 const byDeadline = (a: Task, b: Task) => ms(a.deadline) - ms(b.deadline);
 const byPriorityThenDeadline = (a: Task, b: Task) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority] || byDeadline(a, b);
+/** the tasks at work - one entered ahead, its start date not yet come, is not yet part of anyone's picture */
+const liveTasks = (actor: UserRow) => visibleTasks(actor).filter((t) => !t.scheduled);
 /** the task is the person's: theirs, or one they take part in - a commander attached to oversee it excepted */
 const involves = (t: Task, uid: number) => t.ownerId === uid || (t.participantIds.includes(uid) && !t.overseerIds.includes(uid));
 /**
@@ -42,8 +44,8 @@ const involves = (t: Task, uid: number) => t.ownerId === uid || (t.participantId
  * the tasks that are theirs (owner or participant), and themselves among the staff.
  */
 function picture(actor: UserRow): { tasks: Task[]; staff: UserRow[] } {
-  if (isCommander(actor)) return { tasks: visibleTasks(actor), staff: staffRows() };
-  return { tasks: visibleTasks(actor).filter((t) => involves(t, actor.id)), staff: staffRows().filter((u) => u.id === actor.id) };
+  if (isCommander(actor)) return { tasks: liveTasks(actor), staff: staffRows() };
+  return { tasks: liveTasks(actor).filter((t) => involves(t, actor.id)), staff: staffRows().filter((u) => u.id === actor.id) };
 }
 
 /** a commander attached to someone else's task: it is in his oversight (בבקרה), not among his tasks */
@@ -87,7 +89,7 @@ export function dashboard(actor: UserRow): DashboardData {
   const c = ctx();
   const s = getSettings();
   const whole = isCommander(actor);
-  const visible = visibleTasks(actor);
+  const visible = liveTasks(actor);
   const all = whole ? visible : visible.filter((t) => involves(t, actor.id));
   // the weeks of the course in one's overview: all of them, or the ones one leads
   const ours = (leadId: number | null) => whole || leadId === actor.id;
@@ -257,7 +259,12 @@ export function dashboard(actor: UserRow): DashboardData {
 
 export function myTasks(actor: UserRow): MyTasksData {
   const c = ctx();
-  const visible = visibleTasks(actor);
+  const all = visibleTasks(actor);
+  // entered ahead - by me, or on me where I see them: apart, by the day each reaches its people
+  const scheduled = all
+    .filter((t) => t.scheduled && (t.createdBy === actor.id || involves(t, actor.id)))
+    .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? '') || byDeadline(a, b));
+  const visible = all.filter((t) => !t.scheduled);
   const mine = visible.filter((t) => involves(t, actor.id));
   const open = mine.filter((t) => isOpenStatus(t.status));
   const in7 = dayRange(addDays(c.today, 7), c.zone)[1].getTime();
@@ -288,6 +295,7 @@ export function myTasks(actor: UserRow): MyTasksData {
     later,
     waiting,
     recentDone,
+    scheduled,
     oversight,
     myWeeks: listCourseWeeks().filter(w => w.leadId === actor.id && w.endDate >= c.today),
     ...teamTasks(visible, mine, actor.id),
@@ -329,7 +337,7 @@ function teamTasks(visible: Task[], mine: Task[], uid: number): Pick<MyTasksData
 
 export function team(actor: UserRow): StaffStatus[] {
   const c = ctx();
-  const all = visibleTasks(actor);
+  const all = liveTasks(actor);
   return staffRows().map((u) => staffStatus(u, all, c));
 }
 
@@ -338,7 +346,7 @@ export function staffPage(actor: UserRow, userId: number): StaffPageData {
   const u = getUserRow(userId);
   if (!u) throw notFound('איש הסגל לא נמצא');
   const c = ctx();
-  const tasks = visibleTasks(actor).filter((t) => involves(t, userId));
+  const tasks = liveTasks(actor).filter((t) => involves(t, userId));
   const own = tasks.filter((t) => t.ownerId === userId);
   const base = staffStatus(u, tasks, c);
   const done = own.filter((t) => t.status === 'done');
@@ -475,7 +483,7 @@ export function lookAhead(actor: UserRow): LookAheadData {
 
 export function dayEnd(actor: UserRow): DayEndData {
   const c = ctx();
-  const mine = visibleTasks(actor).filter((t) => involves(t, actor.id));
+  const mine = liveTasks(actor).filter((t) => involves(t, actor.id));
   const [tStart, tEnd] = dayRange(addDays(c.today, 1), c.zone).map((d) => d.getTime());
   const dueTodayAll = mine.filter((t) => t.status !== 'cancelled' && ms(t.deadline) >= c.dayStart && ms(t.deadline) < c.dayEnd);
   const completedToday = mine.filter((t) => t.status === 'done' && t.completedAt && ms(t.completedAt) >= c.dayStart);

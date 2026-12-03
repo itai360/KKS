@@ -10,7 +10,7 @@ import { forgetFinished, noteFinished } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { Icon } from './Icon';
-import { DateTimeInputs, UserPicker } from './NewTask';
+import { DateTimeInputs, StartDateField, UserPicker } from './NewTask';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, Modal, MoreMenu, Seg, Select } from './ui';
 import { useMedia } from '../lib/media';
@@ -60,7 +60,7 @@ export function useTaskMutation(taskId: number, onDone: (d: TaskDetail) => void)
 }
 
 /** a detail the task page offers to change in place: the edit dialog opens on it */
-export type EditField = 'owner' | 'participants' | 'deadline' | 'priority' | 'domain' | 'week' | 'track' | 'visibility';
+export type EditField = 'owner' | 'participants' | 'deadline' | 'start' | 'priority' | 'domain' | 'week' | 'track' | 'visibility';
 
 export function TaskActions({
   detail,
@@ -517,6 +517,7 @@ function EditTaskDialog({ detail, m, onClose, focus }: { detail: TaskDetail; m: 
   const [participants, setParticipants] = useState<number[]>(t.participantIds);
   const [date, setDate] = useState(dateKeyOf(t.deadline));
   const [time, setTime] = useState(fmtTime(t.deadline));
+  const [startDate, setStartDate] = useState(t.startDate ?? '');
   const [priority, setPriority] = useState<Priority>(t.priority);
   const [domain, setDomain] = useState(t.domain);
   const [domainNote, setDomainNote] = useState(t.domainNote);
@@ -545,6 +546,8 @@ function EditTaskDialog({ detail, m, onClose, focus }: { detail: TaskDetail; m: 
       if (requiresApproval !== t.requiresApproval) patch.requiresApproval = requiresApproval;
       const parts = participants.filter((x) => x !== owner[0]);
       if (parts.join(',') !== t.participantIds.join(',')) patch.participantIds = parts;
+      if (startDate && date && startDate > date) return m.setError('תאריך ההתחלה אחרי הדד-ליין');
+      if ((startDate || null) !== t.startDate) patch.startDate = startDate || null;
     }
     if (p.canChangeDeadline) {
       if (!date || !time) return m.setError('יש לבחור תאריך ושעה לדד-ליין');
@@ -608,6 +611,7 @@ function EditTaskDialog({ detail, m, onClose, focus }: { detail: TaskDetail; m: 
             <DateTimeInputs date={date} time={time} onDate={setDate} onTime={setTime} />
           </Field>
         )}
+        {p.canEdit && isOpenStatus(t.status) && <StartDateField value={startDate} onChange={setStartDate} deadlineDate={date} self={owner[0] === t.createdBy && !participants.some((x) => x !== owner[0])} className="edit-f-start span-2" />}
         {p.canEdit && (
           <>
             <Field label="עדיפות" className="edit-f-priority">

@@ -210,6 +210,10 @@ export interface Task {
   overdueResponseAt: string | null;
   cancelReason: string | null;
   carriedCount: number;
+  /** the day it reaches its people (YYYY-MM-DD), when it was entered ahead; null - from when it was opened */
+  startDate: string | null;
+  /** its start date has not come yet: only whoever opened it and the commander see it, and its people hear of it then */
+  scheduled: boolean;
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;
@@ -1022,6 +1026,8 @@ export interface MyTasksData {
   later: Task[];
   waiting: Task[];
   recentDone: Task[];
+  /** entered ahead (a start date not yet come) - by me, or on me where I see it; soonest first */
+  scheduled: Task[];
   /** the open tasks of others one oversees (בבקרה) - attached to them as a commander; late first */
   oversight: Task[];
   myWeeks: Week[];

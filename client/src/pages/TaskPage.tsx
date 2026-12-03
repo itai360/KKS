@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { domainLabel, isOpenStatus, OVERDUE_RESPONSE_LABELS, PRIORITY_LABELS, REQUEST_TYPE_LABELS, STATUS_LABELS, VISIBILITY_LABELS } from '@shared/constants';
 import type { MyTasksData, Task, TaskDetail, TaskRequest } from '@shared/types';
+import { shortDate } from '@shared/dates';
 import { DeadlineText, PriorityBadge, StatusBadge } from '../components/Badges';
 import { Decided, useDecision } from '../components/Decision';
 import { DoneDrawer } from '../components/DoneDrawer';
@@ -165,6 +166,11 @@ function TaskView({ detail, onChange, onDeleted }: { detail: TaskDetail; onChang
                 <DeadlineText task={t} />
               </span>
               {t.status !== 'done' && t.status !== 'cancelled' && <span className={t.overdue ? 'text-red strong' : 'muted'}>{fmtTimeLeft(t.deadline)}</span>}
+              {t.scheduled && t.startDate && (
+                <span className="task-starts" title="עד אז מוסתרת מהאחראי ולא נשלחות עליה התראות">
+                  <Icon name="clock" size={13} /> {t.ownerId === t.createdBy ? 'תופיע ברשימה' : 'תופיע לאחראי'} ב-{shortDate(t.startDate)}, 07:00
+                </span>
+              )}
               {t.status !== 'done' && t.status !== 'cancelled' && (
                 <a className="muted task-gcal" href={taskGoogleUrl(t)} target="_blank" rel="noopener noreferrer" title="הדד-ליין כאירוע ביומן Google שלך">
                   <Icon name="calendar" size={14} /> ליומן Google
@@ -375,6 +381,15 @@ function Details({ task: t, onEdit, canChange, attach }: { task: Task; onEdit: (
             <span className="mono">{fmtDateTime(t.deadline)}</span>
             {pen('deadline', 'דד-ליין')}
           </dd>
+          {t.startDate && (
+            <>
+              <dt>תאריך התחלה</dt>
+              <dd>
+                <span className="mono">{shortDate(t.startDate)}</span>
+                {pen('start', 'תאריך ההתחלה')}
+              </dd>
+            </>
+          )}
           <dt>עדיפות</dt>
           <dd>
             {PRIORITY_LABELS[t.priority]}

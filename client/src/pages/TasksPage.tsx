@@ -4,6 +4,7 @@ import { useContext, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, type TaskStatus } from '@shared/constants';
 import type { Task } from '@shared/types';
+import { shortDate } from '@shared/dates';
 import { DeadlineText, PriorityBadge, StatusBadge } from '../components/Badges';
 import { Icon } from '../components/Icon';
 import { useNewTask } from '../components/NewTask';
@@ -45,6 +46,7 @@ const SCOPES: [string, string][] = [
   ['today', 'להיום'],
   ['week', 'לשבוע הקרוב'],
   ['attention', 'חריגות'],
+  ['scheduled', 'מתוזמנות'],
   ['done', 'הושלמו'],
   ['all', 'הכל'],
 ];
@@ -330,6 +332,11 @@ function TaskTableRow({ t, folded, leaving }: { t: Task; folded: boolean; leavin
             <span className={`tt-sub nums${parts ? ' subtask-count' : ''}`}>
               {t.subtaskDone}/{t.subtaskTotal} משימות משנה
               {parts && <Icon name="chevronDown" size={13} className="subtask-chev" />}
+            </span>
+          )}
+          {t.scheduled && t.startDate && (
+            <span className="tt-sub task-starts" title="עד אז מוסתרת מהאחראי - תופיע לו ב-07:00 באותו יום, עם התראה">
+              <Icon name="clock" size={12} /> מתחילה ב-{shortDate(t.startDate)}
             </span>
           )}
         </div>

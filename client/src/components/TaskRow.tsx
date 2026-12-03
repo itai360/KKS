@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { useNavigate } from 'react-router';
 import { domainLabel, isOpenStatus, PRIORITIES, PRIORITY_LABELS } from '@shared/constants';
 import type { Task } from '@shared/types';
+import { shortDate } from '@shared/dates';
 import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
 import { finishedJustNow, forgetFinished, noteFinished, useLeaving, type LeavePhase } from '../lib/leaving';
@@ -381,9 +382,14 @@ export function TaskRow({
               {parts && <Icon name="chevronDown" size={13} className="subtask-chev" />}
             </span>
           )}
+          {task.scheduled && task.startDate && (
+            <span className="task-starts" title="עד אז מוסתרת מהאחראי - תופיע לו ב-07:00 באותו יום, עם התראה">
+              <Icon name="clock" size={12} /> מתחילה ב-{shortDate(task.startDate)}
+            </span>
+          )}
           {task.awaitingAccept && <span className="text-orange strong">ממתינה לאישור{task.ownerId !== me.id ? ` של ${task.ownerName}` : 'ך'}</span>}
           {task.status === 'waiting' && task.blockReason && <span>חסם: {task.blockReason}</span>}
-          {task.stale && open && <span className="text-orange">לא עודכן</span>}
+          {task.stale && open && !task.scheduled && <span className="text-orange">לא עודכן</span>}
           {task.openDependencies > 0 && open && <span>תלויה ב-{task.openDependencies}</span>}
         </div>
       </div>

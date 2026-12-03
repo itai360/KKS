@@ -14351,6 +14351,25 @@ tr.is-finished.is-folding {
   background: var(--green-bg);
   color: var(--green-ink);
 }
+/* what is still to come (tasks entered ahead): a clock, in the colour of planning */
+.done-drawer.is-later .done-drawer-check {
+  background: var(--purple-bg);
+  color: var(--purple);
+}
+/* a task entered ahead, in a list or on its page: the day it reaches its people */
+.task-starts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--purple);
+  font-weight: 600;
+}
+.start-date-add {
+  align-self: flex-start;
+}
+.start-date-field.is-late .hint {
+  color: var(--red-ink);
+}
 .done-drawer-n {
   min-width: 22px;
   padding: 1px 7px;
@@ -16346,6 +16365,9 @@ html:has(.subtask-fold) {
 }
 .tt-cell > .tt-sub.subtask-count {
   color: var(--tint);
+}
+.tt-cell > .tt-sub.task-starts {
+  color: var(--purple);
 }
 /* numbers that line up, in the text's own font */
 .nums {

@@ -44,6 +44,10 @@ export interface TaskRow {
   reminded_24h: number;
   reminded_2h: number;
   overdue_notified: number;
+  /** the day it reaches its people (optional) - before it, only whoever opened it and the commander see it */
+  start_date: string | null;
+  /** 0 while it waits for its start date: not yet shown to its people, nor announced to them */
+  start_notified: number;
   started_at: string | null;
   completed_at: string | null;
   completed_late: number | null;
@@ -126,6 +130,12 @@ export function doerIds(t: TaskRow): number[] {
 export const THEIRS = `(t.owner_id = ? OR EXISTS (SELECT 1 FROM task_participants tp JOIN users tu ON tu.id = tp.user_id
   WHERE tp.task_id = t.id AND tp.user_id = ? AND tu.role <> 'commander'))`;
 
+/** SQL: the task (t) has reached its people - it had no start date ahead, or that day came (releaseScheduledTasks) */
+export const RELEASED = 't.start_notified = 1';
+
+/** entered ahead with a start date that has not come yet: still open, and its people do not see it */
+export const isScheduled = (r: Pick<TaskRow, 'start_notified' | 'status'>) => r.start_notified === 0 && isOpenStatus(r.status);
+
 export function toTask(r: TaskRow, now = clock.now(), staleDays = getSettings().staleDays): Task {
   const flags = computeFlags(
     { status: r.status, priority: r.priority, deadline: r.deadline, lastActivityAt: r.last_activity_at },
@@ -179,6 +189,8 @@ export function toTask(r: TaskRow, now = clock.now(), staleDays = getSettings().
     overdueResponseAt: r.overdue_response_at,
     cancelReason: r.cancel_reason,
     carriedCount: r.carried_count,
+    startDate: r.start_date ?? null,
+    scheduled: isScheduled(r),
     startedAt: r.started_at,
     completedAt: r.completed_at,
     createdAt: r.created_at,
@@ -197,6 +209,9 @@ export const isCommander = (u: Pick<UserRow, 'role'>) => u.role === 'commander';
 
 export function canView(u: UserRow, t: TaskRow): boolean {
   if (isCommander(u)) return true;
+  // before its start date: whoever opened it (and the commander) - not yet the ones it is for, nor the rest of the
+  // staff who see all the tasks
+  if (isScheduled(t)) return t.created_by === u.id;
   if (t.visibility !== 'private' && may(u, 'tasks')) return true;
   if (t.owner_id === u.id || t.created_by === u.id) return true;
   if (participantsOf(t).includes(u.id)) return true;
@@ -285,4 +300,9 @@ export function approverIds(t: TaskRow): number[] {
 
 export function involvedIds(t: TaskRow): number[] {
   return [t.owner_id, ...participantsOf(t)];
+}
+
+/** the ones on a task to be told what happens to it - none yet before its start date: they have not heard of it */
+export function toldIds(t: TaskRow): number[] {
+  return isScheduled(t) ? [] : involvedIds(t);
 }

@@ -99,6 +99,10 @@ export function MyTasksPage() {
               <TaskSection title="ממתין לאישור מפקד" tasks={data.waiting} tone="blue" showOwner={false} />
               {/* others' tasks one was attached to as the commander: watched, not done - with whose they are */}
               <TaskSection id="group-oversight" title="בבקרה שלי" tasks={data.oversight} tone="blue" />
+              {/* entered ahead: each reaches its people on its start date - till then here, out of the way */}
+              <DoneDrawer id="my-scheduled" count={data.scheduled.length} label="מתוזמנות - יופיעו בתאריך ההתחלה" later>
+                <TaskList tasks={data.scheduled} />
+              </DoneDrawer>
               {/* what was done is out of the way: one line that opens to it */}
               <DoneDrawer id="my-done" count={data.recentDone.length} label="הושלמו לאחרונה">
                 <TaskList tasks={data.recentDone} showOwner={false} />

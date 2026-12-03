@@ -676,7 +676,13 @@ export function apiRouter(): Router {
     if (parentF) list = list.filter((t) => (parentF === 'none' ? t.parentId === null : t.parentId === Number(parentF)));
     const recurringF = str(q.recurring);
     if (recurringF === '0') list = list.filter((t) => !t.recurringRuleId);
-    switch (str(q.scope)) {
+    const scope = str(q.scope);
+    // entered ahead (a start date not yet come): their own list - not yet open, late or due for anyone
+    if (scope && scope !== 'scheduled' && scope !== 'done') list = list.filter((t) => !t.scheduled);
+    switch (scope) {
+      case 'scheduled':
+        list = list.filter((t) => t.scheduled).sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? '') || a.deadline.localeCompare(b.deadline));
+        break;
       case 'open':
         list = list.filter((t) => isOpenStatus(t.status));
         break;

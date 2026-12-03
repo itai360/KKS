@@ -11,7 +11,8 @@ import { learningReminders } from './debriefs';
 import { morningBrief } from './digest';
 import { changed, logActivity, notify, wakeSnoozed } from './journal';
 import { generateRecurring } from './recurring';
-import { doerIds, overseersOf, queryTasks } from './taskRepo';
+import { doerIds, overseersOf, queryTasks, RELEASED } from './taskRepo';
+import { releaseScheduledTasks } from './taskService';
 import { applyTemplate } from './templates';
 import { weeklyDebriefTasks } from './weeklyDebriefTask';
 import { experienceFeedbackTasks } from './cadets';
@@ -20,6 +21,8 @@ import { extendRecurrences, purgeOldTrash, sendEventReminders } from './schedule
 import { forEachSlot, syncNextCourse } from './parallel';
 
 export interface AutomationResult {
+  /** tasks entered ahead whose start date came: now shown to their people, and announced */
+  released: number;
   overdue: number;
   reminders24: number;
   reminders2: number;
@@ -35,10 +38,18 @@ export interface AutomationResult {
 export function runAutomation(): AutomationResult {
   const now = clock.now();
   const nowS = now.toISOString();
-  const res: AutomationResult = { overdue: 0, reminders24: 0, reminders2: 0, recurring: 0, templates: 0, learning: 0, debriefTasks: 0, feedbackTasks: 0, briefs: 0, eventReminders: 0 };
+  const res: AutomationResult = { released: 0, overdue: 0, reminders24: 0, reminders2: 0, recurring: 0, templates: 0, learning: 0, debriefTasks: 0, feedbackTasks: 0, briefs: 0, eventReminders: 0 };
+
+  // 0. Tasks entered ahead reach their people on their start date (from 07:00) - before the brief of the day, so it
+  // has them. Till then none of what follows is theirs: they have not heard of them.
+  try {
+    res.released = releaseScheduledTasks(now);
+  } catch (e) {
+    console.error('[automation] start dates', e);
+  }
 
   // 1. Deadline passed -> overdue (derived status) + alerts, once per deadline.
-  for (const t of queryTasks("t.status NOT IN ('done', 'cancelled') AND t.overdue_notified = 0 AND t.deadline < ?", nowS)) {
+  for (const t of queryTasks(`t.status NOT IN ('done', 'cancelled') AND t.overdue_notified = 0 AND t.deadline < ? AND ${RELEASED}`, nowS)) {
     db().tx(() => {
       db().run('UPDATE tasks SET overdue_notified = 1 WHERE id = ?', t.id);
       logActivity({ taskId: t.id, weekId: t.week_id, action: 'overdue', text: 'המשימה עברה את הדד-ליין וסומנה "באיחור"', touches: false });
@@ -68,7 +79,7 @@ export function runAutomation(): AutomationResult {
 
   // 2. 24 hours before the deadline.
   const in24 = new Date(now.getTime() + 24 * HOUR).toISOString();
-  for (const t of queryTasks("t.status NOT IN ('done', 'cancelled') AND t.reminded_24h = 0 AND t.deadline >= ? AND t.deadline <= ?", nowS, in24)) {
+  for (const t of queryTasks(`t.status NOT IN ('done', 'cancelled') AND t.reminded_24h = 0 AND t.deadline >= ? AND t.deadline <= ? AND ${RELEASED}`, nowS, in24)) {
     db().tx(() => {
       db().run('UPDATE tasks SET reminded_24h = 1 WHERE id = ?', t.id);
       notify(doerIds(t), { type: 'reminder_24h', category: 'action', title: `נותרו 24 שעות לסיום המשימה "${t.title}"`, taskId: t.id });
@@ -79,7 +90,7 @@ export function runAutomation(): AutomationResult {
   // 3. Two hours before - high and critical only.
   const in2 = new Date(now.getTime() + 2 * HOUR).toISOString();
   for (const t of queryTasks(
-    "t.status NOT IN ('done', 'cancelled') AND t.reminded_2h = 0 AND t.priority IN ('high', 'critical') AND t.deadline >= ? AND t.deadline <= ?",
+    `t.status NOT IN ('done', 'cancelled') AND t.reminded_2h = 0 AND t.priority IN ('high', 'critical') AND t.deadline >= ? AND t.deadline <= ? AND ${RELEASED}`,
     nowS,
     in2,
   )) {

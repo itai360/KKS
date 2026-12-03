@@ -9,7 +9,7 @@ import { awayOn } from './absences';
 import { tz } from './core';
 import { db } from './db';
 import { firstTime, notify } from './journal';
-import { THEIRS } from './taskRepo';
+import { RELEASED, THEIRS } from './taskRepo';
 
 /** how far ahead the brief lists: the coming week */
 const AHEAD_DAYS = 7;
@@ -47,7 +47,7 @@ export function morningBrief(now: Date): number {
     // the tasks that are theirs or that they are on - the same the reminders go to (not the ones a commander oversees)
     const open = db().all<BriefTask>(
       `SELECT t.title, t.deadline FROM tasks t
-       WHERE t.status NOT IN ('done', 'cancelled') AND ${THEIRS}
+       WHERE t.status NOT IN ('done', 'cancelled') AND ${THEIRS} AND ${RELEASED}
        ORDER BY t.deadline, t.id`,
       u.id,
       u.id,
@@ -57,7 +57,7 @@ export function morningBrief(now: Date): number {
       u.role === 'commander'
         ? db().all<{ deadline: string }>(
             `SELECT t.deadline FROM tasks t JOIN task_participants p ON p.task_id = t.id AND p.user_id = ?
-             WHERE t.owner_id <> ? AND t.status NOT IN ('done', 'cancelled') AND t.deadline < ?`,
+             WHERE t.owner_id <> ? AND t.status NOT IN ('done', 'cancelled') AND t.deadline < ? AND ${RELEASED}`,
             u.id,
             u.id,
             endOfToday,

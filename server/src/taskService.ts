@@ -15,7 +15,7 @@ import {
   VISIBILITIES,
   VISIBILITY_LABELS,
 } from '../../shared/constants';
-import { formatDateTime, HOUR, localDateKey } from '../../shared/dates';
+import { addDays, formatDateTime, HOUR, isDateKey, localDateKey, localTime, shortDate } from '../../shared/dates';
 import type { GroupProgress, Task, TaskDetail, TaskRequest } from '../../shared/types';
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, forbidden, notFound, nowIso, tz } from './core';
@@ -32,10 +32,14 @@ import {
   canEdit,
   canUpdateStatus,
   canView,
+  doerIds,
   getTaskRow,
   involvedIds,
   isCommander,
+  isScheduled,
   mustTaskRow,
+  toldIds,
+  overseersOf,
   participantsOf,
   permissionsFor,
   queryTasks,
@@ -48,6 +52,9 @@ export const isoDateTime = z
   .string()
   .refine((s) => !Number.isNaN(Date.parse(s)), 'תאריך לא תקין')
   .transform((s) => new Date(s).toISOString());
+
+const startDateSchema = z.string().refine(isDateKey, 'תאריך התחלה לא תקין');
+const START_AFTER_DEADLINE = 'תאריך ההתחלה אחרי הדד-ליין';
 
 const linkSchema = z.object({
   url: z.string().trim().url('קישור לא תקין').refine((u) => /^https?:\/\//i.test(u), 'קישור חייב להתחיל ב-http'),
@@ -62,6 +69,9 @@ export const createTaskSchema = z.object({
   /** attached beside its owners (the commander following it): told of it and of what happens to it */
   attachIds: z.array(z.number().int().positive()).max(20).optional().default([]),
   deadline: isoDateTime,
+  /** optional, beside the deadline: the day it reaches its people - entered ahead, till then only whoever opened it
+   * and the commander see it (releaseScheduledTasks) */
+  startDate: startDateSchema.nullable().optional(),
   priority: z.enum(PRIORITIES).optional().default('normal'),
   domain: z.string().trim().max(60).optional().default(''),
   /** the area "אחר": what it is */
@@ -137,6 +147,10 @@ function reminderFlags(deadline: string) {
 export function createTasks(actor: UserRow, raw: CreateTaskInput, opts: CreateOptions = {}): number[] {
   const input = createTaskSchema.parse(raw);
   const commander = isCommander(actor);
+  const startDate = input.startDate || null;
+  if (startDate && startDate > localDateKey(input.deadline, tz())) throw badRequest(START_AFTER_DEADLINE);
+  // a start date ahead: the task waits for it - its people see it, and hear of it, on that day
+  const held = !!startDate && startDate > localDateKey(clock.now(), tz());
 
   let weekId = input.weekId;
   let parent: TaskRow | undefined;
@@ -198,8 +212,8 @@ export function createTasks(actor: UserRow, raw: CreateTaskInput, opts: CreateOp
       const id = db().run(
         `INSERT INTO tasks(title, description, owner_id, created_by, deadline, priority, status, domain, domain_note, week_id, track_id, event_id,
            parent_id, group_id, recurring_rule_id, cadet_id, experience_id, debrief_id, requires_approval, visibility,
-           reminded_24h, reminded_2h, overdue_notified, created_at, updated_at, last_activity_at, awaiting_accept)
-         VALUES (?, ?, ?, ?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           reminded_24h, reminded_2h, overdue_notified, created_at, updated_at, last_activity_at, awaiting_accept, start_date, start_notified)
+         VALUES (?, ?, ?, ?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         input.title,
         input.description,
         unit.owner,
@@ -226,6 +240,8 @@ export function createTasks(actor: UserRow, raw: CreateTaskInput, opts: CreateOp
         at,
         at,
         needsAccept(actor, unit.owner, opts.system) ? 1 : 0,
+        startDate,
+        held ? 0 : 1,
       ).id;
       ids.push(id);
       const asked = needsAccept(actor, unit.owner, opts.system);
@@ -247,9 +263,9 @@ export function createTasks(actor: UserRow, raw: CreateTaskInput, opts: CreateOp
         weekId: weekId ?? null,
         userId: actor.id,
         action: 'created',
-        text: opts.activityText ?? `${actor.display_name} יצר את המשימה`,
+        text: (opts.activityText ?? `${actor.display_name} יצר את המשימה`) + (held && startDate ? ` - תוצג לאחראי ב-${shortDate(startDate)}` : ''),
       });
-      if (!opts.silent) {
+      if (!opts.silent && !held) {
         notify(
           asked ? [unit.owner] : [unit.owner, ...unit.participants.filter((p) => !attached.includes(p))],
           asked
@@ -292,6 +308,61 @@ export function createTasks(actor: UserRow, raw: CreateTaskInput, opts: CreateOp
   return ids;
 }
 
+// ---------------- a start date ahead ----------------
+
+/** the hour a task entered ahead reaches its people on its start date - with the morning brief, not at midnight */
+const RELEASE_TIME = '07:00';
+
+/**
+ * A task entered ahead, its start date come: from now its people see it, and hear of it as of a task just given to
+ * them (or are asked to take it on) - with its block in the owner's calendar. Its reminders count from now: one
+ * already due is not sent on top of it.
+ */
+function releaseTask(t: TaskRow): void {
+  if (t.start_notified) return;
+  if (!isOpenStatus(t.status)) {
+    db().run('UPDATE tasks SET start_notified = 1 WHERE id = ?', t.id);
+    return;
+  }
+  const f = reminderFlags(t.deadline);
+  db().run(
+    `UPDATE tasks SET start_notified = 1, reminded_24h = max(reminded_24h, ?), reminded_2h = max(reminded_2h, ?),
+       overdue_notified = max(overdue_notified, ?), last_activity_at = ? WHERE id = ?`,
+    f.reminded24,
+    f.reminded2,
+    f.overdueNotified,
+    nowIso(),
+    t.id,
+  );
+  logActivity({ taskId: t.id, weekId: t.week_id, action: 'released', text: 'הגיע תאריך ההתחלה - המשימה הוצגה לאחראי', touches: false });
+  const by = getUserRow(t.created_by)?.display_name ?? '';
+  const due = `דד-ליין ${fmt(t.deadline)}`;
+  notify(
+    t.awaiting_accept ? [t.owner_id] : doerIds(t),
+    t.awaiting_accept
+      ? { type: 'task_assigned', category: 'action', title: `${by} מבקש/ת להטיל עליך משימה: "${t.title}"`, body: `${due} · לקבל או להחזיר - במשימה`, taskId: t.id }
+      : { type: 'task_assigned', category: 'action', title: `נוספה לך משימה חדשה: "${t.title}"`, body: `מאת ${by} · ${due}`, taskId: t.id },
+    t.created_by,
+  );
+  if (!t.awaiting_accept) {
+    notify(overseersOf(t), { type: 'task_assigned', category: 'info', title: `לבקרה שלך: "${t.title}"`, body: `מאת ${by} · אחראי: ${t.owner_name} · ${due}`, taskId: t.id }, t.created_by);
+    // one entered ahead for oneself: the morning it starts, a word to oneself too
+    if (doerIds(t).includes(t.created_by)) notify([t.created_by], { type: 'task_assigned', category: 'action', title: `מתחילה היום: "${t.title}"`, body: due, taskId: t.id });
+  }
+  queueTaskSlot(t.id, t.owner_id, t.created_by);
+}
+
+/** the tasks entered ahead whose start date has come (that day from 07:00, any day before it at once) - see releaseTask */
+export function releaseScheduledTasks(now: Date): number {
+  const zone = tz();
+  const today = localDateKey(now, zone);
+  const upTo = localTime(now, zone) >= RELEASE_TIME ? today : addDays(today, -1);
+  const due = queryTasks('t.start_notified = 0 AND t.start_date <= ?', upTo);
+  for (const t of due) db().tx(() => releaseTask(t));
+  if (due.length) changed('tasks', 'weeks');
+  return due.length;
+}
+
 // ---------------- edits ----------------
 
 export const updateTaskSchema = z
@@ -308,6 +379,7 @@ export const updateTaskSchema = z
     requiresApproval: z.boolean(),
     visibility: z.enum(VISIBILITIES),
     deadline: isoDateTime,
+    startDate: startDateSchema.nullable(),
     ownerId: z.number().int().positive(),
     participantIds: z.array(z.number().int().positive()),
   })
@@ -333,7 +405,7 @@ export function updateTask(actor: UserRow, id: number, raw: UpdateTaskInput, byp
   const t = mustTaskRow(id);
   if (!bypass && !canView(actor, t)) throw notFound('המשימה לא נמצאה');
 
-  const coreKeys = ['title', 'description', 'priority', 'domain', 'domainNote', 'weekId', 'trackId', 'eventId', 'parentId', 'requiresApproval', 'visibility', 'participantIds'] as const;
+  const coreKeys = ['title', 'description', 'priority', 'domain', 'domainNote', 'weekId', 'trackId', 'eventId', 'parentId', 'requiresApproval', 'visibility', 'participantIds', 'startDate'] as const;
   if (!bypass && coreKeys.some((k) => patch[k] !== undefined) && !canEdit(actor, t)) {
     throw forbidden('רק מי שיצר את המשימה או מפקד הקורס יכולים לערוך אותה');
   }
@@ -354,7 +426,28 @@ export function updateTask(actor: UserRow, id: number, raw: UpdateTaskInput, byp
   const who = actor.display_name;
   const suffix = via ? ` (${via})` : '';
 
+  // the start date: one ahead keeps the task from its people till that day; brought to today (or taken off),
+  // a task still waiting reaches them now
+  const today = localDateKey(clock.now(), tz());
+  const nextStart = patch.startDate !== undefined ? patch.startDate || null : t.start_date;
+  const ahead = !!nextStart && nextStart > today;
+  if (ahead && nextStart > localDateKey(patch.deadline ?? t.deadline, tz())) throw badRequest(START_AFTER_DEADLINE);
+  const releasing = patch.startDate !== undefined && t.start_notified === 0 && !ahead;
+  // while it waits (or as it reaches them now, told of all at once) its people are not told of each change
+  const quiet = (patch.startDate !== undefined ? ahead : isScheduled(t)) || releasing;
+  const tell: typeof notify = (...a) => {
+    if (!quiet) notify(...a);
+  };
+
   db().tx(() => {
+    if (patch.startDate !== undefined && nextStart !== t.start_date) {
+      set('start_date', nextStart);
+      if (ahead) set('start_notified', 0);
+      logs.push({
+        action: 'start_date',
+        text: nextStart ? `${who} קבע תאריך התחלה ${shortDate(nextStart)}${ahead ? ' - המשימה תוצג לאחראי באותו יום' : ''}` : `${who} הסיר את תאריך ההתחלה`,
+      });
+    }
     if (patch.title !== undefined && patch.title !== t.title) {
       set('title', patch.title);
       logs.push({ action: 'title', text: `${who} שינה את שם המשימה ל"${patch.title}"` });
@@ -423,7 +516,7 @@ export function updateTask(actor: UserRow, id: number, raw: UpdateTaskInput, byp
         text: `${who} שינה את הדד-ליין מ-${fmt(t.deadline)} ל-${fmt(patch.deadline)}${suffix}`,
         data: { from: t.deadline, to: patch.deadline },
       });
-      notify(
+      tell(
         involvedIds(t),
         { type: 'deadline_changed', category: 'info', title: `הדד-ליין של "${t.title}" שונה`, body: `דד-ליין חדש: ${fmt(patch.deadline)}`, taskId: id },
         actor.id,
@@ -442,15 +535,15 @@ export function updateTask(actor: UserRow, id: number, raw: UpdateTaskInput, byp
         text: `${who} העביר אחריות מ${t.owner_name} ל${newOwner.display_name}${suffix}`,
         data: { from: t.owner_id, fromName: t.owner_name, to: newOwner.id, toName: newOwner.display_name },
       });
-      notify(
+      tell(
         [newOwner.id],
         asked
           ? { type: 'task_assigned', category: 'action', title: `${actor.display_name} מבקש/ת להעביר אליך משימה: "${t.title}"`, body: `דד-ליין ${fmt(patch.deadline ?? t.deadline)} · לקבל או להחזיר - במשימה`, taskId: id }
           : { type: 'task_assigned', category: 'action', title: `הועברה אליך משימה: "${t.title}"`, body: `דד-ליין ${fmt(patch.deadline ?? t.deadline)}`, taskId: id },
         actor.id,
       );
-      notify([t.owner_id], { type: 'owner_changed', category: 'info', title: `המשימה "${t.title}" הועברה ל${newOwner.display_name}`, taskId: id }, actor.id);
-      queueTaskSlot(id, newOwner.id, actor.id);
+      tell([t.owner_id], { type: 'owner_changed', category: 'info', title: `המשימה "${t.title}" הועברה ל${newOwner.display_name}`, taskId: id }, actor.id);
+      if (!quiet) queueTaskSlot(id, newOwner.id, actor.id);
     }
     if (patch.participantIds !== undefined) {
       const ownerId = patch.ownerId ?? t.owner_id;
@@ -467,20 +560,21 @@ export function updateTask(actor: UserRow, id: number, raw: UpdateTaskInput, byp
         if (removed.length) logs.push({ action: 'participants', text: `${who} הסיר את ${names(removed)} מהמשימה` });
         // a commander attached oversees it (בבקרה): told of it, not handed it
         const watching = (u: number) => getUserRow(u)?.role === 'commander';
-        notify(added.filter(watching), { type: 'task_assigned', category: 'info', title: `לבקרה שלך: "${t.title}"`, taskId: id }, actor.id);
-        notify(added.filter((u) => !watching(u)), { type: 'task_assigned', category: 'action', title: `צורפת למשימה: "${t.title}"`, taskId: id }, actor.id);
+        tell(added.filter(watching), { type: 'task_assigned', category: 'info', title: `לבקרה שלך: "${t.title}"`, taskId: id }, actor.id);
+        tell(added.filter((u) => !watching(u)), { type: 'task_assigned', category: 'action', title: `צורפת למשימה: "${t.title}"`, taskId: id }, actor.id);
       }
     }
     if (sets.length) {
       db().run(`UPDATE tasks SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, ...vals, nowIso(), id);
     }
     for (const l of logs) logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, ...l });
+    if (releasing) releaseTask(mustTaskRow(id));
   });
   if (logs.length) changed('tasks', 'weeks');
 }
 
 /** what the copies of a task given to several people share - who each copy is for, and its participants, are its own */
-const SHARED_KEYS = ['title', 'description', 'priority', 'domain', 'domainNote', 'weekId', 'trackId', 'eventId', 'requiresApproval', 'visibility', 'deadline'] as const;
+const SHARED_KEYS = ['title', 'description', 'priority', 'domain', 'domainNote', 'weekId', 'trackId', 'eventId', 'requiresApproval', 'visibility', 'deadline', 'startDate'] as const;
 
 /**
  * An edit to a task given to several people (a copy for each), made for all of them - the way its
@@ -666,7 +760,7 @@ export function transition(actor: UserRow, id: number, raw: TransitionInput): vo
         db().run("UPDATE tasks SET status = 'done', completed_at = ?, completed_late = ? WHERE id = ?", now, late, id);
         if (input.note) addUpdateRow(id, actor.id, 'instruction', input.note);
         logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, action: 'approved', text: `${who} אישר את סגירת המשימה` });
-        notify(involvedIds(t), { type: 'approved', category: 'info', title: `המשימה "${t.title}" אושרה ונסגרה`, taskId: id }, actor.id);
+        notify(toldIds(t), { type: 'approved', category: 'info', title: `המשימה "${t.title}" אושרה ונסגרה`, taskId: id }, actor.id);
         completeNotifications(actor, t, false);
         break;
       }
@@ -676,7 +770,7 @@ export function transition(actor: UserRow, id: number, raw: TransitionInput): vo
         db().run("UPDATE tasks SET status = 'in_progress' WHERE id = ?", id);
         addUpdateRow(id, actor.id, 'return', input.note);
         logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, action: 'returned', text: `${who} החזיר את המשימה להשלמה: ${input.note}` });
-        notify(involvedIds(t), { type: 'returned', category: 'action', title: `המשימה "${t.title}" הוחזרה להשלמה`, body: input.note, taskId: id }, actor.id);
+        notify(toldIds(t), { type: 'returned', category: 'action', title: `המשימה "${t.title}" הוחזרה להשלמה`, body: input.note, taskId: id }, actor.id);
         break;
       }
       case 'cancel': {
@@ -684,7 +778,7 @@ export function transition(actor: UserRow, id: number, raw: TransitionInput): vo
         if (!isOpenStatus(t.status)) throw badRequest('המשימה כבר סגורה');
         db().run("UPDATE tasks SET status = 'cancelled', cancel_reason = ?, needs_commander = 0 WHERE id = ?", input.reason, id);
         logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, action: 'cancelled', text: `${who} ביטל את המשימה: ${input.reason}` });
-        notify(involvedIds(t), { type: 'cancelled', category: 'info', title: `המשימה "${t.title}" בוטלה`, body: input.reason, taskId: id }, actor.id);
+        notify(toldIds(t), { type: 'cancelled', category: 'info', title: `המשימה "${t.title}" בוטלה`, body: input.reason, taskId: id }, actor.id);
         break;
       }
       case 'reopen': {
@@ -693,7 +787,7 @@ export function transition(actor: UserRow, id: number, raw: TransitionInput): vo
         db().run("UPDATE tasks SET status = 'in_progress', completed_at = NULL, completed_late = NULL, cancel_reason = NULL WHERE id = ?", id);
         if (input.note) addUpdateRow(id, actor.id, 'instruction', input.note);
         logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, action: 'reopened', text: `${who} פתח מחדש את המשימה${input.note ? `: ${input.note}` : ''}` });
-        notify(involvedIds(t), { type: 'reopened', category: 'action', title: `המשימה "${t.title}" נפתחה מחדש`, body: input.note, taskId: id }, actor.id);
+        notify(toldIds(t), { type: 'reopened', category: 'action', title: `המשימה "${t.title}" נפתחה מחדש`, body: input.note, taskId: id }, actor.id);
         break;
       }
       case 'undo_complete': {
@@ -730,7 +824,7 @@ export function transition(actor: UserRow, id: number, raw: TransitionInput): vo
         db().run('UPDATE tasks SET needs_commander = 0 WHERE id = ?', id);
         if (input.note) addUpdateRow(id, actor.id, 'instruction', input.note);
         logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, action: 'attention_cleared', text: `${who} סימן שהטיפול שלו הסתיים${input.note ? `: ${input.note}` : ''}` });
-        if (input.note) notify(involvedIds(t), { type: 'instruction', category: 'action', title: `הנחיה חדשה במשימה "${t.title}"`, body: input.note, taskId: id }, actor.id);
+        if (input.note) notify(toldIds(t), { type: 'instruction', category: 'action', title: `הנחיה חדשה במשימה "${t.title}"`, body: input.note, taskId: id }, actor.id);
         break;
       }
     }
@@ -778,7 +872,7 @@ export function addUpdate(actor: UserRow, id: number, body: string, kind: 'comme
     addUpdateRow(id, actor.id, kind, text);
     logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, action: 'update', text: `${actor.display_name} ${kind === 'instruction' ? 'הוסיף הנחיה' : 'הוסיף עדכון'}` });
     // Section 74: the commander sees updates on the dashboard instead of being pinged for each one.
-    const recipients = [...involvedIds(t)];
+    const recipients = [...toldIds(t)];
     if (t.creator_role !== 'commander') recipients.push(t.created_by);
     notify(
       recipients,
@@ -1004,7 +1098,7 @@ export function deleteTask(actor: UserRow, id: number): void {
   if (!canDelete(actor, t)) throw forbidden('לא ניתן למחוק משימה שהקצה מפקד הקורס');
   db().tx(() => {
     logActivity({ taskId: id, weekId: t.week_id, userId: actor.id, action: 'deleted', text: `${actor.display_name} מחק את המשימה "${t.title}"` });
-    notify(involvedIds(t), { type: 'deleted', category: 'info', title: `המשימה "${t.title}" נמחקה` }, actor.id);
+    notify(toldIds(t), { type: 'deleted', category: 'info', title: `המשימה "${t.title}" נמחקה` }, actor.id);
     db().run('DELETE FROM tasks WHERE id = ?', id);
   });
   changed('tasks', 'weeks');

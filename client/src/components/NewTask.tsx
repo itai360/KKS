@@ -3,7 +3,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ABSENCE_REASON_LABELS, OTHER_DOMAIN, PRIORITIES, PRIORITY_LABELS, VISIBILITIES, VISIBILITY_LABELS, type Priority, type Visibility } from '@shared/constants';
-import { addDays, shortDate, startOfWeek, weekdayOf } from '@shared/dates';
+import { addDays, shortDate, startOfWeek, weekdayName, weekdayOf } from '@shared/dates';
 import type { UserLoad } from '@shared/types';
 import { parseTaskText, type ParsedTask } from '@shared/parser';
 import { api } from '../lib/api';
@@ -110,6 +110,67 @@ export function DateTimeInputs({ date, time, onDate, onTime }: { date: string; t
       <DateInput value={date} onChange={(v) => onDate(v)} required aria-label="תאריך" style={{ flex: 1.4 }} />
       <TimeInput value={time} onChange={onTime} required aria-label="שעה" style={{ flex: 1 }} />
     </div>
+  );
+}
+
+/**
+ * The optional start date, beside the deadline: a task entered ahead reaches its people on that day - shown to
+ * them, with a notification, from 07:00 - and till then waits with whoever opened it, under "מתוזמנות". Folded to
+ * a link until wanted; a few days before the deadline are a tap away. `value` is "YYYY-MM-DD", or "" for none.
+ */
+export function StartDateField({ value, onChange, deadlineDate, self = false, className = '' }: { value: string; onChange: (v: string) => void; deadlineDate: string; self?: boolean; className?: string }) {
+  const [open, setOpen] = useState(!!value);
+  const today = todayKey();
+  if (!open && !value) {
+    return (
+      <button type="button" className={`btn btn-ghost btn-sm start-date-add ${className}`} onClick={() => setOpen(true)}>
+        <Icon name="plus" /> תאריך התחלה
+        <span className="muted"> · לא חובה - למשימה שתופיע בעתיד</span>
+      </button>
+    );
+  }
+  const before = deadlineDate
+    ? ([['יום לפני', 1], ['3 ימים לפני', 3], ['שבוע לפני', 7]] as const).map(([label, n]) => ({ label, day: addDays(deadlineDate, -n) })).filter((c) => c.day > today)
+    : [];
+  const late = !!value && !!deadlineDate && value > deadlineDate;
+  const hint = late
+    ? 'תאריך ההתחלה אחרי הדד-ליין - יש לבחור יום עד הדד-ליין'
+    : value > today
+      ? self
+        ? `תופיע ברשימה שלך ביום ${weekdayName(value)} ${shortDate(value)} ב-07:00, עם תזכורת. עד אז היא מחכה תחת "מתוזמנות"`
+        : `תופיע לאחראי ביום ${weekdayName(value)} ${shortDate(value)} ב-07:00, עם התראה. עד אז היא מוסתרת ממנו ומחכה אצלך תחת "מתוזמנות"`
+      : value
+        ? self ? 'המשימה כבר ברשימה שלך' : 'המשימה כבר מוצגת לאחראי'
+        : self
+          ? 'מתי המשימה תופיע ברשימה שלך - עד אז היא מחכה בצד'
+          : 'מתי המשימה תופיע לאחראי - עד אז היא מוסתרת ממנו ולא נשלחות עליה התראות';
+  return (
+    <Field label="תאריך התחלה" className={`start-date-field${late ? ' is-late' : ''} ${className}`} hint={hint}>
+      <div className="row gap-6">
+        <DateInput value={value} onChange={onChange} min={addDays(today, 1)} max={deadlineDate || undefined} aria-label="תאריך התחלה" aria-invalid={late} style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="icon-btn"
+          title="בלי תאריך התחלה"
+          aria-label="בלי תאריך התחלה"
+          onClick={() => {
+            onChange('');
+            setOpen(false);
+          }}
+        >
+          <Icon name="x" />
+        </button>
+      </div>
+      {before.length > 0 && (
+        <div className="chips mt-8">
+          {before.map((c) => (
+            <button key={c.label} type="button" className={`chip chip-sm${value === c.day ? ' on' : ''}`} onClick={() => onChange(c.day)}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </Field>
   );
 }
 
@@ -236,6 +297,8 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
   const [attach, setAttach] = useState(false);
   const [date, setDate] = useState(initDate);
   const [time, setTime] = useState(initTime);
+  // optional: the day it reaches its people (entered ahead)
+  const [startDate, setStartDate] = useState('');
   const [more, setMore] = useState(false);
   const [description, setDescription] = useState(initial.description ?? '');
   const [priority, setPriority] = useState<Priority>(initial.priority ?? 'normal');
@@ -312,6 +375,9 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
     if (!title.trim()) return setError('חובה למלא שם משימה');
     if (!allStaff && !ownerIds.length) return setError('חובה לבחור אחראי');
     if (!deadlineIso) return setError('כל משימה חייבת דד-ליין - משימה בלי זמן היא רק תזכורת');
+    if (startDate && startDate > date) return setError('תאריך ההתחלה אחרי הדד-ליין');
+    // a start date ahead: it waits till then (one of today is no different from none)
+    const ahead = startDate > todayKey() ? startDate : '';
     setBusy(true);
     try {
       const res = await api.post<{ ids: number[] }>('/api/tasks', {
@@ -321,6 +387,7 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
         ownerIds: allStaff ? [] : ownerIds,
         attachIds: attach ? attachTargets : [],
         deadline: deadlineIso,
+        startDate: startDate || null,
         priority,
         domain,
         domainNote: domain === OTHER_DOMAIN ? domainNote.trim() : '',
@@ -333,11 +400,19 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
         visibility,
         links: link.trim() ? [{ url: link.trim() }] : [],
       });
-      toast({
-        title: askNames.length ? `נשלחה לאישור של ${askNames.join(', ')}` : res.ids.length > 1 ? `נפתחו ${res.ids.length} משימות` : 'המשימה נפתחה',
-        body: askNames.length ? `${title.trim()} · תעבור אחרי האישור` : `${title.trim()} · ${fmtDeadline(deadlineIso)}`,
-        tone: 'green',
-      });
+      toast(
+        ahead
+          ? {
+              title: res.ids.length > 1 ? `${res.ids.length} משימות תוזמנו` : 'המשימה תוזמנה',
+              body: `${title.trim()} · תופיע ${askNames.length ? 'לאישור ' : !allStaff && ownerIds.length === 1 && ownerIds[0] === user.id ? 'אצלך ' : 'לאחראי '}ב-${shortDate(ahead)} · עד אז תחת "מתוזמנות"`,
+              tone: 'green',
+            }
+          : {
+              title: askNames.length ? `נשלחה לאישור של ${askNames.join(', ')}` : res.ids.length > 1 ? `נפתחו ${res.ids.length} משימות` : 'המשימה נפתחה',
+              body: askNames.length ? `${title.trim()} · תעבור אחרי האישור` : `${title.trim()} · ${fmtDeadline(deadlineIso)}`,
+              tone: 'green',
+            },
+      );
       emitLocalChange('tasks');
       onCreated(res.ids);
     } catch (err) {
@@ -468,6 +543,7 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
             ))}
           </div>
         </Field>
+        <StartDateField value={startDate} onChange={setStartDate} deadlineDate={date} self={!allStaff && ownerIds.length === 1 && ownerIds[0] === user.id} />
 
         <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setMore(!more)}>
           <Icon name={more ? 'chevronDown' : 'chevronLeft'} /> פרטים נוספים
