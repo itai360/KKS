@@ -19,6 +19,7 @@ import { fmtLongDate, fmtTime, greetName, greeting, todayKey } from '../lib/form
 import { haptic } from '../lib/haptics';
 import { useSession } from '../lib/session';
 import { useApi, useTick } from '../lib/useApi';
+import { TaskCalendarNudge } from '../components/TaskCalendar';
 
 export function MyTasksPage() {
   const { user, isCommander } = useSession();
@@ -55,6 +56,8 @@ export function MyTasksPage() {
       />
       {/* on a phone still in its browser: the app for its home screen */}
       <PhoneNudge />
+      {/* one's tasks in one's own Google Calendar: connect once */}
+      <TaskCalendarNudge />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={5} />

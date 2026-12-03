@@ -7,6 +7,18 @@ import type { EventCalendar, EventGoogle, GoogleCalendarStatus, ScheduleEvent } 
 import { api } from './api';
 import { useApi } from './useApi';
 
+/** back from Google's sign-in: what happened, in a title and a line */
+export const GCAL_RESULTS: Record<string, [string, string]> = {
+  connected: ['Google Calendar מחובר', 'המשימות הפתוחות שלך נכנסות ליומן, ובאירוע חדש אפשר לבחור באיזה יומן Google הוא יהיה.'],
+  cancelled: ['החיבור ל-Google בוטל', ''],
+  denied: ['החיבור לא הושלם', 'חזרת מ-Google עם משתמש אחר מזה שהתחיל את החיבור.'],
+  scope: ['לא ניתנה הרשאה לערוך אירועים', 'בחלון של Google צריך לסמן את ההרשאה "צפייה ועריכה של אירועים ביומנים שלך".'],
+  redirect: ['Google לא מכיר את כתובת החזרה של האתר', 'בהגדרות הלקוח של Google צריך להוסיף את הכתובת /api/google/drive/callback של האתר.'],
+  client: ['Google לא אישר את מפתחות האתר', 'כדאי לבדוק ש-GOOGLE_CLIENT_SECRET הועתק נכון מאותו לקוח OAuth.'],
+  api: ['ה-Google Calendar API לא מופעל', 'בפרויקט של Google צריך להפעיל את Google Calendar API.'],
+  failed: ['החיבור ל-Google נכשל', 'נסו שוב בעוד רגע.'],
+};
+
 export const useGoogleCalendar = () => useApi<GoogleCalendarStatus>('/api/google/calendar', ['google', 'events']);
 
 /** to Google's sign-in; it comes back to this page */

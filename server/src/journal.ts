@@ -14,8 +14,13 @@ export function firstTime(key: string): boolean {
   return db().run('INSERT OR IGNORE INTO automation_marks(key, at) VALUES (?, ?)', key, nowIso()).changes > 0;
 }
 
+let taskChangeCount = 0;
+/** how many times tasks were changed in this process - a request that changed some follows them into Google (taskGoogle.ts) */
+export const taskChanges = (): number => taskChangeCount;
+
 export function changed(...topics: Topic[]): void {
   forgetStaffGroups();
+  if (topics.includes('tasks')) taskChangeCount++;
   db().onCommit(() => broadcast(...topics));
 }
 

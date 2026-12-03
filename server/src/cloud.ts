@@ -20,6 +20,7 @@ import type { Notification } from '../../shared/types';
 import { createApp } from './app';
 import { createUser, sessionToken, userForToken } from './auth';
 import { runAutomation } from './automation';
+import { syncTaskEvents } from './taskGoogle';
 import { clock, config, nowIso } from './core';
 import { db, openDb } from './db';
 import { calendarReadsSettled } from './calendar';
@@ -201,6 +202,9 @@ async function prepare(maxAge: number): Promise<boolean> {
     lastAutomation = Date.now();
     const before = changes();
     runAutomation();
+    // each one's tasks in their Google calendar: what automation changed (a start date come), and what a
+    // request left waiting (taskGoogle.ts) - the links by the address kept for them
+    await syncTaskEvents(undefined, 2500, 8).catch((e) => console.error('[task calendar]', e));
     // a snapshot of the database every half hour while people work (settings -> backups)
     if (snapshots?.autoDue(clock.now().getTime(), version)) await snapshots.take('auto').catch((e) => console.error('[snapshots]', e));
     if (changes() !== before && !(await save())) await ensureFresh(0);

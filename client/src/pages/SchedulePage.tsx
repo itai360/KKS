@@ -58,7 +58,7 @@ import { setCalendarPrefs, useCalendarPrefs } from '../lib/calendarPrefs';
 import { dateKeyOf, fileSize, fmtTime, isoAt, todayKey } from '../lib/format';
 import { useMedia } from '../lib/media';
 import { emitLocalChange } from '../lib/realtime';
-import { useGoogleCalendar } from '../lib/googleWrite';
+import { GCAL_RESULTS, useGoogleCalendar } from '../lib/googleWrite';
 import { useSession } from '../lib/session';
 import { usePageTitle } from '../lib/title';
 import { useApi, useTick } from '../lib/useApi';
@@ -181,16 +181,6 @@ function BulkBridge({ onReady }: { onReady: (toggle: (() => void) | null) => voi
 }
 
 /** back from connecting Google Calendar: each outcome in a few words (the return's ?gcal=) */
-const GCAL_RESULTS: Record<string, [string, string]> = {
-  connected: ['Google Calendar מחובר', 'עכשיו באירוע חדש אפשר לבחור באיזה יומן Google הוא יהיה.'],
-  cancelled: ['החיבור ל-Google בוטל', ''],
-  denied: ['החיבור לא הושלם', 'חזרת מ-Google עם משתמש אחר מזה שהתחיל את החיבור.'],
-  scope: ['לא ניתנה הרשאה לערוך אירועים', 'בחלון של Google צריך לסמן את ההרשאה "צפייה ועריכה של אירועים ביומנים שלך".'],
-  redirect: ['Google לא מכיר את כתובת החזרה של האתר', 'בהגדרות הלקוח של Google צריך להוסיף את הכתובת /api/google/drive/callback של האתר.'],
-  client: ['Google לא אישר את מפתחות האתר', 'כדאי לבדוק ש-GOOGLE_CLIENT_SECRET הועתק נכון מאותו לקוח OAuth.'],
-  api: ['ה-Google Calendar API לא מופעל', 'בפרויקט של Google צריך להפעיל את Google Calendar API.'],
-  failed: ['החיבור ל-Google נכשל', 'נסו שוב בעוד רגע.'],
-};
 
 export function SchedulePage() {
   const [params, setParams] = useSearchParams();

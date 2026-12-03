@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, FloatingActions, Loading, Modal } from './ui';
 import { ask } from './Confirm';
+import { TaskCalendarSection } from './TaskCalendar';
 
 export function GoogleCalendarModal({ onClose }: { onClose: () => void }) {
   return (
@@ -25,6 +26,8 @@ export function GoogleCalendarModal({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="col gap-16">
+        <TaskCalendarSection />
+        <div className="divider" style={{ margin: 0 }} />
         <MyFeed />
         <div className="divider" style={{ margin: 0 }} />
         <CalendarSources />
@@ -61,9 +64,9 @@ function MyFeed() {
 
   return (
     <section className="col gap-6">
-      <h3>הלו"ז והמשימות ביומן Google שלך</h3>
+      <h3>הלו"ז ביומן שלך - בקישור אישי</h3>
       <div className="small muted">
-        כל אירועי הלו"ז, וכל משימה פתוחה שלך בשעת הדד-ליין שלה, יופיעו ביומן Google שלך ויתעדכנו מעצמם - משימה שהושלמה יורדת משם. Google בודק שינויים כמה פעמים ביום, כך ששינוי חדש מופיע שם באיחור של עד כמה שעות (למשימה אחת עכשיו: "ליומן Google" בדף המשימה). הכי נוח להוסיף מהמחשב, ומשם היומן מופיע גם באפליקציה בטלפון.
+        כל אירועי הלו"ז - והמשימות הפתוחות שלך, כל עוד הן לא נכנסות ישירות ל-Google (למעלה) - יופיעו ביומן שלך ויתעדכנו מעצמם. Google בודק שינויים כמה פעמים ביום, כך ששינוי חדש מופיע שם באיחור של עד כמה שעות (למשימה אחת עכשיו: "ליומן Google" בדף המשימה). הכי נוח להוסיף מהמחשב, ומשם היומן מופיע גם באפליקציה בטלפון.
       </div>
       <ErrorBox error={error ?? feed.error} />
       {!feed.data ? (

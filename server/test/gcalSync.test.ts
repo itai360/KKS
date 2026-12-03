@@ -3,9 +3,10 @@
 // and brought back - in the calendar chosen for it, the course's calendar in Google, a Google that refuses,
 // a permission taken back, and disconnecting. The names and addresses here are made up.
 
+import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../src/db';
-import { googleIdOf, setGcalFetch, taskSlotGoogleId, writtenUids } from '../src/gcalSync';
+import { googleIdOf, setGcalFetch, taskEventGoogleId, taskSlotGoogleId, writtenUids } from '../src/gcalSync';
 import { findSlot } from '../src/taskSlots';
 import { zonedIso } from '../../shared/dates';
 import { login, setup, type Ctx } from './helpers';
@@ -333,6 +334,8 @@ describe('when Google cannot', () => {
     turnOn();
     await connect();
     g.apiOff = true;
+    // off from the start: nothing read from it kept (connecting reads the calendars, to put one's tasks in)
+    setGcalFetch(g.fetch);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const status = (await c.cmd.get('/api/google/calendar')).body;
     expect(status).toMatchObject({ connected: true, calendars: [] });
@@ -418,9 +421,9 @@ describe("a task someone else gives, in one's own calendar", () => {
     await c.cmd.post('/api/events', { date: '2026-10-01', startTime: '10:00', endTime: '12:00', title: 'שיעור', ownerId: c.ids.s1 });
     g.cal(STAFF).set('mine1', { body: { summary: 'רופא', start: { dateTime: zonedIso('2026-10-01', '12:30', 'Asia/Jerusalem') }, end: { dateTime: zonedIso('2026-10-01', '14:00', 'Asia/Jerusalem') } }, status: 'confirmed' });
 
-    // their own task: nothing put in
-    await c.s1.post('/api/tasks', { title: 'משימה שלי', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-04', '18:00', 'Asia/Jerusalem') });
-    expect(g.live(STAFF).map(([id]) => id)).toEqual(['mine1']);
+    // their own task: no block put in (the task itself is in their calendar, at its deadline - taskGoogle.ts)
+    const own = (await c.s1.post('/api/tasks', { title: 'משימה שלי', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-04', '18:00', 'Asia/Jerusalem') })).body.ids[0] as number;
+    expect(g.live(STAFF).map(([id]) => id)).toEqual(['mine1', taskEventGoogleId(own, c.ids.s1)]);
 
     // one the commander gives them: an hour from 14:00, with its deadline
     const made = await c.cmd.post('/api/tasks', { title: 'הכנת תדריך בטיחות', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-04', '18:00', 'Asia/Jerusalem') });
@@ -453,5 +456,87 @@ describe("a task someone else gives, in one's own calendar", () => {
     const made = await c.cmd.post('/api/tasks', { title: 'דחוף', ownerIds: [c.ids.s1], deadline: zonedIso('2026-10-01', '11:00', 'Asia/Jerusalem') });
     expect(made.status).toBe(200);
     expect(db().get<{ title: string }>("SELECT title FROM notifications WHERE user_id = ? AND type = 'task_slot'", c.ids.s1)?.title).toBe('לא נמצא זמן פנוי לעבודה על "דחוף" לפני התג"ב');
+  });
+});
+
+describe("one's own open tasks, in one's own Google calendar", () => {
+  const due = (day: string, time = '18:00') => zonedIso(day, time, 'Asia/Jerusalem');
+  const ev = (taskId: number, userId = c.ids.s1, cal = STAFF) => g.live(cal).find(([id]) => id === taskEventGoogleId(taskId, userId))?.[1];
+
+  it('goes into the main calendar once connected, follows the task, and leaves it when it is closed or passed on', async () => {
+    turnOn();
+    // given before connecting: written as they connect
+    const before = (await c.cmd.post('/api/tasks', { title: 'הכנת תדריך', ownerIds: [c.ids.s1], deadline: due('2026-10-04') })).body.ids[0] as number;
+    await connect(c.s1, '/', 'staff-code');
+    const status = (await c.s1.get('/api/google/calendar')).body;
+    expect(status.taskEvents).toMatchObject({ on: true, calendarId: STAFF, main: true, written: 1, waiting: 0 });
+    expect(ev(before)?.body).toMatchObject({
+      summary: 'משימה: הכנת תדריך',
+      start: { dateTime: '2026-10-04T17:30:00', timeZone: 'Asia/Jerusalem' },
+      end: { dateTime: '2026-10-04T18:00:00' },
+      transparency: 'transparent',
+    });
+    expect(String(ev(before)?.body.description)).toContain('מאת: מפקד הקורס');
+    expect(String(ev(before)?.body.description)).toContain('דד-ליין: ראשון 4.10 18:00');
+
+    // a new one: in at once, with the request that gave it
+    const made = (await c.cmd.post('/api/tasks', { title: 'סיכום שבוע', ownerIds: [c.ids.s1], deadline: due('2026-10-05', '12:00') })).body.ids[0] as number;
+    expect(ev(made)?.body.summary).toBe('משימה: סיכום שבוע');
+    // renamed, its deadline moved: the event follows
+    await c.cmd.patch(`/api/tasks/${made}`, { title: 'סיכום שבוע 2', deadline: due('2026-10-06', '09:00') });
+    expect(ev(made)?.body).toMatchObject({ summary: 'משימה: סיכום שבוע 2', end: { dateTime: '2026-10-06T09:00:00' } });
+    // done: out of the calendar
+    expect((await c.s1.post(`/api/tasks/${made}/transition`, { action: 'complete' })).status).toBe(200);
+    expect(ev(made)).toBeUndefined();
+    // passed to someone not connected: out of this one's calendar
+    await c.cmd.patch(`/api/tasks/${before}`, { ownerId: c.ids.s2 });
+    expect(ev(before)).toBeUndefined();
+    // one they take part in goes in too, with whose it is
+    const part = (await c.cmd.post('/api/tasks', { title: 'תיאום שטח', ownerIds: [c.ids.s2, c.ids.s1], deadline: due('2026-10-05') })).body.ids[0] as number;
+    expect(String(ev(part)?.body.description)).toContain('אחראי: מפק"צ 2');
+    // the address to subscribe to leaves them out now, so each shows once
+    const ics = (await request(c.app).get(new URL((await c.s1.get('/api/calendar/feed')).body.url).pathname)).text;
+    expect(ics).not.toContain(`kks-task-${part}@`);
+    // deleted: gone
+    expect((await c.cmd.del(`/api/tasks/${part}`)).status).toBe(200);
+    expect(ev(part)).toBeUndefined();
+    expect(db().get<{ n: number }>('SELECT count(*) AS n FROM task_google_events')!.n).toBe(0);
+  });
+
+  it('can be turned off (taken out) and on again, and waits for a task entered ahead', async () => {
+    turnOn();
+    await connect(c.s1, '/', 'staff-code');
+    const id = (await c.cmd.post('/api/tasks', { title: 'בדיקת ציוד', ownerIds: [c.ids.s1], deadline: due('2026-10-04') })).body.ids[0] as number;
+    expect(ev(id)).toBeDefined();
+    let status = (await c.s1.put('/api/google/calendar/task-events', { on: false })).body;
+    expect(status.taskEvents).toMatchObject({ on: false, calendarId: null });
+    expect(ev(id)).toBeUndefined();
+    status = (await c.s1.put('/api/google/calendar/task-events', { calendarId: null })).body;
+    expect(status.taskEvents).toMatchObject({ on: true, calendarId: STAFF, written: 1, waiting: 0 });
+    expect(ev(id)).toBeDefined();
+    // a calendar one cannot write to: refused
+    expect((await c.s1.put('/api/google/calendar/task-events', { calendarId: COURSE })).status).toBe(400);
+    // entered ahead: not in their calendar till its start date
+    const ahead = (await c.cmd.post('/api/tasks', { title: 'לשבוע הבא', ownerIds: [c.ids.s1], startDate: '2026-10-03', deadline: due('2026-10-05') })).body.ids[0] as number;
+    expect(ev(ahead)).toBeUndefined();
+  });
+
+  it('a refusal is tried again later; the commander sees who has not connected', async () => {
+    turnOn();
+    await connect(c.s1, '/', 'staff-code');
+    g.writeFails = 1;
+    const id = (await c.cmd.post('/api/tasks', { title: 'נסיון', ownerIds: [c.ids.s1], deadline: due('2026-10-04') })).body.ids[0] as number;
+    expect(ev(id)).toBeUndefined();
+    expect(db().get<{ state: string }>('SELECT state FROM task_google_events WHERE task_id = ?', id)?.state).toBe('error');
+    // not at once again - a little later
+    await c.s1.post('/api/google/calendar/sync', {});
+    expect(ev(id)).toBeUndefined();
+    db().run('UPDATE task_google_events SET next_try = ?', '2000-01-01T00:00:00.000Z');
+    await c.s1.post('/api/google/calendar/sync', {});
+    expect(ev(id)).toBeDefined();
+
+    const people = (await c.cmd.get('/api/google/calendar')).body.taskEvents.people;
+    expect(people).toEqual({ total: 4, connected: 1, missing: ['מפק"צ 2', 'מפק"צ 3', 'מפקד הקורס'] });
+    expect((await c.s1.get('/api/google/calendar')).body.taskEvents.people).toBeUndefined();
   });
 });

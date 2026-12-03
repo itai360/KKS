@@ -13,6 +13,7 @@ import { ask } from './Confirm';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { Modal } from './ui';
+import { taskCalendarCounts, TaskCalendarPeople, TaskCalendarPick } from './TaskCalendar';
 
 /** the reminder an event left as it is gives me: Google's choices, from none to a day before */
 const REMINDERS: [number | null, string][] = [
@@ -161,6 +162,12 @@ function GoogleSection() {
   const setCourse = (calendarId: string | null) =>
     run(() => api.put<GoogleCalendarStatus>('/api/google/calendar/course', { calendarId }), calendarId ? 'אירועי יומן הקורס ייכנסו ל-Google' : 'אירועי יומן הקורס לא ייכנסו עוד ל-Google');
   const syncNow = () => run(async () => (await api.post<{ status: GoogleCalendarStatus }>('/api/google/calendar/sync')).status);
+  // one's own open tasks, into one's Google calendar (taskGoogle.ts): the main one, another, or none
+  const setTaskEvents = (value: string) =>
+    run(
+      () => api.put<GoogleCalendarStatus>('/api/google/calendar/task-events', value === 'off' ? { on: false } : { calendarId: value || null }),
+      value === 'off' ? 'המשימות ירדו מיומן Google ולא ייכנסו אליו' : 'המשימות הפתוחות שלך נכנסות ליומן Google',
+    );
   // the tasks others give: each gets its time to work on it in this calendar
   const setTasks = (calendarId: string | null, minutes = s.tasks?.minutes ?? 60) =>
     run(
@@ -225,10 +232,28 @@ function GoogleSection() {
           </select>
         </label>
       )}
+      {s.available && s.taskEvents && (
+        <div className="g-set-row g-set-tasks">
+          <span className="g-set-text">
+            <b>המשימות שלי ביומן Google</b>
+            <small>
+              {!s.connected
+                ? 'אחרי החיבור, כל משימה פתוחה שלך נכנסת ליומן בשעת הדד-ליין - ומתעדכנת או יורדת משם מעצמה.'
+                : s.taskEvents.on
+                  ? `כל משימה פתוחה שלך נכנסת ל"${s.taskEvents.name || 'היומן הראשי'}" בשעת הדד-ליין, ומתעדכנת או יורדת משם מעצמה. ${taskCalendarCounts(s.taskEvents)}.`
+                  : 'המשימות לא נכנסות ליומן Google.'}
+            </small>
+            {s.taskEvents.people && <TaskCalendarPeople people={s.taskEvents.people} />}
+          </span>
+          <span className="g-set-tasks-pick">
+            <TaskCalendarPick t={s.taskEvents} s={s} busy={busy} className="g-set-select" onChoose={(v) => void setTaskEvents(v)} />
+          </span>
+        </div>
+      )}
       {s.available && (
         <div className="g-set-row g-set-tasks">
           <span className="g-set-text">
-            <b>משימות שמקבלים מאחרים - ללוז האישי</b>
+            <b>זמן עבודה על משימות שמקבלים מאחרים</b>
             <small>
               {s.tasks
                 ? `כשמישהו אחר נותן לך משימה, נמצא לה זמן פנוי לפני התג"ב - לפי הלו"ז שלך בקורס וביומן - והיא תיכנס ל"${s.tasks.name}" עם התג"ב שלה. תקבל/י התראה מתי.`

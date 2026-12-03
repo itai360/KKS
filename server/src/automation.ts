@@ -245,6 +245,8 @@ export function startScheduler(intervalMs = 60_000): void {
     } catch (e) {
       console.error('[automation] failed', e);
     }
+    // each one's tasks in their Google calendar follow (taskGoogle.ts)
+    void import('./taskGoogle').then((m) => m.syncTaskEvents()).catch((e) => console.error('[task calendar]', e));
   };
   tick();
   timer = setInterval(tick, intervalMs);

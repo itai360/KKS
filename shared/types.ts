@@ -586,6 +586,26 @@ export interface GoogleCalendarStatus {
   failed: number;
   /** one's personal calendar for the tasks others give one (server: taskSlots.ts) - none chosen: null */
   tasks?: TaskSlotTarget | null;
+  /** one's own open tasks, written into one's Google calendar (server: taskGoogle.ts); null: no Google client */
+  taskEvents?: TaskGoogleStatus | null;
+}
+
+/** one's open tasks in one's own Google calendar */
+export interface TaskGoogleStatus {
+  /** not turned off (they go in once the account is connected) */
+  on: boolean;
+  /** where they go now - null: off, not connected, or the account's calendars out of reach */
+  calendarId: string | null;
+  name: string;
+  /** the account's main calendar (none chosen) */
+  main: boolean;
+  written: number;
+  /** still to be written (or taken out) */
+  waiting: number;
+  /** refused by Google - tried again later */
+  failed: number;
+  /** the commander: how many on the staff have their tasks going in, and who has not connected yet */
+  people?: { total: number; connected: number; missing: string[] };
 }
 
 /** where the tasks others give one get their time to work on them: one's Google calendar, and the block's length */

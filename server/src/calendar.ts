@@ -20,6 +20,7 @@ import { getFile, putFile, removeFile } from './files';
 import { listEventsFor } from './schedule';
 import { writtenUids } from './gcalSync';
 import { queryTasks, RELEASED, THEIRS, type TaskRow } from './taskRepo';
+import { tasksPushed } from './taskGoogle';
 import { createWeek, inferWeekNumber, listWeeks, updateWeek } from './weeks';
 
 // ---------------- out: the schedule as an iCal feed ----------------
@@ -157,7 +158,8 @@ export function scheduleIcs(origin: string, user: UserRow): string {
     ...listEventsFor(user, addDays(today, -60), addDays(today, 365))
       .filter((e) => e.myResponse !== 'declined')
       .flatMap((e) => eventLines(e, origin, zone, stamp)),
-    ...openTasksOf(user.id, today, zone).flatMap((t) => taskLines(t, origin, stamp)),
+    // pushed into their Google calendar already (taskGoogle.ts): not again here, so each shows once
+    ...(tasksPushed(user.id) ? [] : openTasksOf(user.id, today, zone)).flatMap((t) => taskLines(t, origin, stamp)),
     'END:VCALENDAR',
   ];
   return lines.map(fold).join('\r\n') + '\r\n';

@@ -33,7 +33,7 @@ import {
 import { badRequest, clock, config, forbidden, getSettings, HttpError, notFound, nowIso, patchSchema, tz, updateSettings } from './core';
 import { currentSlot, db } from './db';
 import { getFile, putFile, removeFile, sendStoredFile, uploadName } from './files';
-import { changed, FINISHED, logActivity, NOTIFICATION_ROWS, notificationsChanged, notify, snoozeNotification, toNotification, unreadCount } from './journal';
+import { changed, FINISHED, logActivity, taskChanges, NOTIFICATION_ROWS, notificationsChanged, notify, snoozeNotification, toNotification, unreadCount } from './journal';
 import { deleteRule, listRules, saveRule } from './recurring';
 import { setPlansReviewed } from './plansReviewed';
 import { briefing, dashboard, dayEnd, lookAhead, myTasks, search, staffPage, team, weeklyReport } from './reports';
@@ -142,6 +142,7 @@ import { trackLeadHistory } from './trackLeads';
 import { disconnectGradeSheet, finishSheetConnect, gradeSheetConnectUrl, gradeSheetStatus, setGradeSheetLink, sheetRequestWaiting, takeSheetRequest } from './gradeSheet';
 
 import { publicOrigin as origin } from './publicOrigin';
+import { setTaskCalendar, syncTaskEvents, taskGoogleStatus, taskSyncWanted } from './taskGoogle';
 /** an event as the screen reads it, with its copy in Google */
 const detailOf = (actor: UserRow, eid: number) => ({ ...eventDetail(actor, eid), google: eventGoogle(eid) });
 /** the Google calendar chosen with an event: undefined - none said; null or '' - none; else its id */
@@ -184,11 +185,27 @@ function noteGoogleRequest(email: string, name: string): void {
 
 /** the Google Calendar state for this person - with their personal calendar for the tasks others give */
 async function googleStatus(u: UserRow) {
-  return { ...(await calendarStatus(u)), tasks: slotTarget(u.id) };
+  return { ...(await calendarStatus(u)), tasks: slotTarget(u.id), taskEvents: await taskGoogleStatus(u) };
 }
 
 export function apiRouter(): Router {
   const r = Router();
+
+  // a request that changed tasks: each connected person's Google Calendar follows them before the answer goes
+  // (taskGoogle.ts - a few seconds at most; what is left goes with the next one)
+  r.use((req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD') return next();
+    const mark = taskChanges();
+    const json = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (taskChanges() === mark || !taskSyncWanted()) return json(body);
+      void syncTaskEvents(origin(req))
+        .catch((e) => console.error('[task calendar]', e))
+        .finally(() => json(body));
+      return res;
+    }) as typeof res.json;
+    next();
+  });
 
   // ---------------- public & auth ----------------
 
@@ -370,6 +387,8 @@ export function apiRouter(): Router {
       if (q.error || !q.code) return back('cancelled');
       try {
         await finishConnect(cal.userId, String(q.code), cal.verifier, origin(req));
+        // their open tasks go into their calendar at once (taskGoogle.ts) - what is left, on the next passes
+        await syncTaskEvents(origin(req), 6000, 25).catch((e) => console.error('[task calendar]', e));
         back('connected');
       } catch (e) {
         console.error('google calendar connect failed:', (e as Error).message);
@@ -1181,6 +1200,12 @@ export function apiRouter(): Router {
     await setSlotTarget(me(req), req.body ?? {});
     res.json(await googleStatus(me(req)));
   });
+  // one's own open tasks, written into one's Google calendar (taskGoogle.ts): the main one, another, or off
+  r.put('/google/calendar/task-events', async (req, res) => {
+    await setTaskCalendar(me(req), req.body ?? {});
+    await syncTaskEvents(origin(req), 6000, 25);
+    res.json(await googleStatus(me(req)));
+  });
   // the Google calendar every event of the course's calendar goes to (from today on): the commander's choice
   r.put('/google/calendar/course', async (req, res) => {
     const { calendarId } = z.object({ calendarId: z.string().max(300).nullable() }).parse(req.body ?? {});
@@ -1192,6 +1217,7 @@ export function apiRouter(): Router {
   // what still waits goes out (the calendar asks while some wait)
   r.post('/google/calendar/sync', async (req, res) => {
     await placeTaskSlots(3000);
+    await syncTaskEvents(origin(req), 6000, 25);
     const out = await syncGoogle(8000, 25);
     if (out.done) changed('events');
     res.json({ ...out, status: await googleStatus(me(req)) });

@@ -830,6 +830,14 @@ export const gcalReady = (userId: number): boolean => gcalAvailable() && linkOf(
 /** a task's work slot's id in Google: the database's key, "0" (no event's id starts so), the task and the person */
 export const taskSlotGoogleId = (taskId: number, userId: number) => `${eventKey()}0t${taskId.toString(32)}u${userId.toString(32)}`;
 
+/** a task's own event in one's calendar (taskGoogle.ts): the database's key, "0k", the task and the person */
+export const taskEventGoogleId = (taskId: number, userId: number) => `${eventKey()}0k${taskId.toString(32)}u${userId.toString(32)}`;
+
+/** the account's main calendar, as Google names it - null when its calendars cannot be listed now */
+export async function primaryCalendar(userId: number): Promise<GoogleCalendarChoice | null> {
+  return (await writableCalendars(userId)).find((c) => c.primary) ?? null;
+}
+
 /** what one is busy with in one of one's Google calendars between two moments: its timed events, not those marked free */
 export async function busyInCalendar(userId: number, calendarId: string, from: Date, to: Date): Promise<{ start: number; end: number }[]> {
   const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: 'true', maxResults: '250', orderBy: 'startTime' });

@@ -18274,3 +18274,14 @@ span.mclock-part {
   color: var(--red-ink);
   font-weight: 600;
 }
+
+/* one's tasks in one's Google calendar (TaskCalendar.tsx): who on the staff has them going in */
+.task-cal-people {
+  margin-top: 6px;
+  line-height: 1.5;
+}
+.g-set-text .task-cal-people b,
+.task-cal-people b {
+  font-size: inherit;
+  font-weight: 600;
+}
