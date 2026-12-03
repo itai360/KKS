@@ -15,10 +15,10 @@ import type { EventCalendar, GuestResponse, ScheduleEvent } from '../../shared/t
 import type { UserRow } from './auth';
 import { badRequest, clock, getSettings, notFound, tz } from './core';
 import { db } from './db';
+import { publicOrigin as origin } from './publicOrigin';
 import { createEvent, deleteEvent, eventDetail, eventSchema, listEventsFor, respondEvent, RESPONSES, SERIES_SCOPES, seriesOf, untrashEvent, updateEvent, type SeriesScope } from './schedule';
 
 const me = (req: Request): UserRow => req.user!;
-const origin = (req: Request) => `${req.protocol}://${req.host}`;
 
 /** Google's event colour ids: 1 Lavender ... 11 Tomato, as KKS names them */
 export const EVENT_COLOR_ID: Record<CalColor, string> = { lavender: '1', olive: '2', purple: '3', pink: '4', yellow: '5', orange: '6', teal: '7', graphite: '8', blue: '9', green: '10', red: '11' };

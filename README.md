@@ -106,11 +106,19 @@ npm run typecheck
 
 ## פריסה
 
+### ממשק ב־Cloudflare Workers
+
+תצורת `wrangler.jsonc` בשורש בונה את הממשק אל `dist/client` ומפרסמת אותו כ־Worker בשם `kks`. פקודת הפרסום היא `npm run deploy`; Wrangler מריץ בעצמו את `npm run build:cloudflare` לפני העלאה. ב־Workers Builds בוחרים את שורש המאגר ואת הפקודה הזו לפרסום. אפשר לבדוק את החבילה מקומית עם `npx wrangler deploy --dry-run`.
+
+ה־Worker מגיש את קובצי הממשק ומעביר בקשות `/api` לשרת היישום הקיים לפי `API_ORIGIN`. ברירת המחדל היא `https://kks-roan.vercel.app`. שרת היישום שומר את הנתונים דרך `kks-store` ב־Cloudflare. בעת שינוי קוד השרת יש לפרסם גם את שרת ה־API. תצורת שירות האחסון נמצאת בנפרד תחת `cloudflare-storage/`.
+
 ### Vercel + Cloudflare - הפריסה הפעילה
 
 האתר רץ ב-https://kks-roan.vercel.app: השרת כפונקציה ב-Vercel (פרנקפורט), והמסד הדחוס והקבצים נשמרים ב-R2 פרטי של Cloudflare. השירות `kks-store` שומר את אותה צורת קריאה וכתיבה, עם בדיקת גרסה וכתיבה מותנית לפי ETag. כך שמירות מקבילות אינן דורסות זו את זו, ועדכונים בין משתמשים מגיעים תוך כמה שניות.
 
 ה-Worker מקבל רק אסימוני זהות ש-Vercel מנפיק לפרויקט KKS בסביבת הייצור (OIDC), ובודק חתימה, תוקף, מנפיק, קהל יעד, צוות, פרויקט וסביבה. הדלי אינו ציבורי. אין מפתח אחסון בדפדפן או בקוד המקור. `KKS_STORE_URL` בסביבת הייצור מצביע על `https://kks-store.ccon-app.workers.dev`.
+
+כאשר הממשק מוגש דרך Cloudflare, שרת ה־API מקבל את מקור הדפדפן בכותרת `x-kks-app-origin` רק אם הוא מופיע ברשימת `KKS_APP_ORIGINS` (כתובות HTTPS מלאות, מופרדות בפסיקים). ברירת המחדל היא `https://kks.ccon-app.workers.dev`. להפעלת חיבורי Google מהכתובת הזו יש לרשום בלקוח OAuth גם את `https://kks.ccon-app.workers.dev/api/google/drive/callback` כ־Authorized redirect URI, ולכניסה עם Google גם את `https://kks.ccon-app.workers.dev` כ־Authorized JavaScript origin. דומיין נוסף מחייב עדכון של הרשימה ושל הגדרות Google.
 
 להקמה מחדש בחשבון אחר:
 

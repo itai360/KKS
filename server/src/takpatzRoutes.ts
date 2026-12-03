@@ -35,6 +35,7 @@ import {
 import { takpatzXlsx, XLSX_TYPE } from './takpatzXlsx';
 import { setTakpatzSource, syncTakpatz } from './takpatzSync';
 import { getUserRow, type UserRow } from './auth';
+import { publicOrigin as origin } from './publicOrigin';
 
 const id = (v: unknown): number => {
   const n = Number(v);
@@ -46,7 +47,6 @@ const board = (v: unknown) => {
   if (!(TAKPATZ_BOARDS as readonly unknown[]).includes(v)) throw badRequest('תכנון לא מוכר');
   return v as (typeof TAKPATZ_BOARDS)[number];
 };
-const origin = (req: Request) => `${req.protocol}://${req.host}`;
 
 /** the team's file, for whoever may keep its takpatz - or why it cannot be written yet */
 function teamFile(actor: UserRow, teamId: number): { name: string; data: Uint8Array } {

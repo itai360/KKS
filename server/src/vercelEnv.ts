@@ -8,6 +8,7 @@ const defaults: Record<string, string> = {
   COOKIE_SECURE: 'true', // Vercel serves everything over HTTPS
   MAX_UPLOAD_MB: '4', // Vercel's request body limit is 4.5 MB
   KKS_STORE_URL: 'https://kks-store.ccon-app.workers.dev',
+  KKS_APP_ORIGINS: 'https://kks.ccon-app.workers.dev',
 };
 
 for (const [key, value] of Object.entries(defaults)) {

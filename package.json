@@ -21,7 +21,9 @@
     "test:watch": "vitest",
     "seed:dist": "node --disable-warning=ExperimentalWarning dist/server/seed.js",
     "build:demo": "node demo/build.mjs",
-    "build:vercel": "npm run build && node scripts/vercel-output.mjs"
+    "build:vercel": "npm run build && node scripts/vercel-output.mjs",
+    "build:cloudflare": "npm run build:client && node scripts/cloudflare-output.mjs",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.131.0",
@@ -56,6 +58,7 @@
     "tsx": "^4.20.0",
     "typescript": "~5.9.2",
     "vite": "^7.1.0",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wrangler": "4.170.0"
   }
 }

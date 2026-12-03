@@ -141,8 +141,7 @@ import { createTrack, deleteTrack, getTrack, listTracks, trackWithPrevious, upda
 import { trackLeadHistory } from './trackLeads';
 import { disconnectGradeSheet, finishSheetConnect, gradeSheetConnectUrl, gradeSheetStatus, setGradeSheetLink, sheetRequestWaiting, takeSheetRequest } from './gradeSheet';
 
-/** The address the app is reached at, for links that leave it (calendar feeds). */
-const origin = (req: Request) => `${req.protocol}://${req.host}`;
+import { publicOrigin as origin } from './publicOrigin';
 /** an event as the screen reads it, with its copy in Google */
 const detailOf = (actor: UserRow, eid: number) => ({ ...eventDetail(actor, eid), google: eventGoogle(eid) });
 /** the Google calendar chosen with an event: undefined - none said; null or '' - none; else its id */
