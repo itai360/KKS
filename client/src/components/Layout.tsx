@@ -209,7 +209,7 @@ export function useNavSections(): NavSection[] {
 
   // the same modules for everyone, around the calendar: the tasks, planning the course, command and control,
   // the cadets, debriefs and learning, the staff and the tools
-  const procedures = { to: '/procedures', label: 'אי עמידה בנהלים', icon: 'shield', keywords: 'נהלים הפקרת נשק נשק מאחורה טלפון דיגום כומתה שרוך גומיות תג שם משמעת' };
+  const procedures = { to: '/procedures', label: 'אי עמידה בנהלים', icon: 'shield', keywords: 'נהלים הפקרת נשק נשק מאחורה טלפון דיגום כומתה גומיות תג שם משמעת' };
   // the staff and the cadets: two parts, each its main screen and the screens under it
   const staffPart: NavPart = {
     label: 'סגל',

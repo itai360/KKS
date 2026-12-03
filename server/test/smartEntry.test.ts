@@ -149,7 +149,7 @@ describe('the built-in reading, through the server', () => {
 
   it('files every kind: procedure, entry, exemption, a cadet sick, note, absence, task, event, weekly, debrief, announcement', async () => {
     const text = [
-      'נועה ברק - כומתה ושרוך לא תקינים',
+      'נועה ברק - כומתה ותג שם לא תקינים',
       'אישור כניסה לאבי מזרחי מחר, 050-1234567, ת"ז 123456789, לצורך הרצאה',
       'פטור מריצות ליוסי לוי עד יום ראשון בגלל נקע',
       'דני כהן בגימלים היום ומחר',
@@ -167,7 +167,7 @@ describe('the built-in reading, through the server', () => {
     const results = await apply(c.cmd, a.items);
     expect(results.filter((r) => !r.ok)).toEqual([]);
     expect(records(cadet.noa).map((r) => [r.kind, r.title])).toEqual([
-      ['discipline', 'אי עמידה בנהלים: דיגום - כומתה, שרוך'],
+      ['discipline', 'אי עמידה בנהלים: דיגום - כומתה, תג שם'],
       ['note', 'הצטיינה בניווט'],
     ]);
     expect(db().get<{ full_name: string; status: string }>('SELECT full_name, status FROM entry_requests')).toEqual({ full_name: 'אבי מזרחי', status: 'pending' });

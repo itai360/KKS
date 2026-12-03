@@ -68,12 +68,14 @@ describe('a report of not keeping to procedures', () => {
   it('counts each kind on its own, and the dress by its items', async () => {
     const cadet = await cadetOfTeam1();
     const send = (body: object) => c.s3.post('/api/procedures', { cadetId: cadet, ...body });
-    expect((await send({ kind: 'dress', dress: ['שרוך'] })).body.occurrence).toBe(1);
+    expect((await send({ kind: 'dress', dress: ['תג שם'] })).body.occurrence).toBe(1);
+    // "שרוך" is no longer one of the dress items
+    expect((await send({ kind: 'dress', dress: ['שרוך'] })).status).toBe(400);
     expect((await send({ kind: 'weapon_left' })).body.occurrence).toBe(1);
     const again = await send({ kind: 'dress', dress: ['כומתה', 'גומיות'], details: 'במסדר' });
     expect(again.body.occurrence).toBe(2);
     const file = await records(c.cmd, cadet);
-    expect(file.map((r) => r.title)).toEqual(['אי עמידה בנהלים: דיגום - כומתה, גומיות', 'אי עמידה בנהלים: הפקרת נשק', 'אי עמידה בנהלים: דיגום - שרוך']);
+    expect(file.map((r) => r.title)).toEqual(['אי עמידה בנהלים: דיגום - כומתה, גומיות', 'אי עמידה בנהלים: הפקרת נשק', 'אי עמידה בנהלים: דיגום - תג שם']);
     expect(file[0]).toMatchObject({ occurrence: 2, body: 'במסדר' });
     // "אחר" is counted by its words
     expect((await send({ kind: 'other', other: 'גילוח' })).body.occurrence).toBe(1);
@@ -110,7 +112,9 @@ describe('every report, by cadet', () => {
   it('reads a report back from its record, as it was written', () => {
     const back = (r: Parameters<typeof procedureTitle>[0]) => readProcedure(procedureOffense(r), procedureTitle(r));
     expect(back({ kind: 'weapon_back' })).toEqual({ kind: 'weapon_back', other: '', dress: [] });
-    expect(back({ kind: 'dress', dress: ['תג שם', 'שרוך'] })).toEqual({ kind: 'dress', other: '', dress: ['שרוך', 'תג שם'] });
+    expect(back({ kind: 'dress', dress: ['תג שם', 'כומתה'] })).toEqual({ kind: 'dress', other: '', dress: ['כומתה', 'תג שם'] });
+    // a report written while "שרוך" was offered reads as it was
+    expect(readProcedure('אי עמידה בנהלים · דיגום', 'אי עמידה בנהלים: דיגום - שרוך, תג שם')).toEqual({ kind: 'dress', other: '', dress: ['שרוך', 'תג שם'] });
     expect(back({ kind: 'other', other: 'נעליים לא מצוחצחות' })).toEqual({ kind: 'other', other: 'נעליים לא מצוחצחות', dress: [] });
     // a record of the enforcement ladder, not of this form
     expect(readProcedure('טלפונים · שימוש בטלפון בשיעור', 'שימוש בטלפון בשיעור')).toBeNull();

@@ -64,7 +64,9 @@ describe('placing each thing', () => {
   it("the course's procedures: a weapon left or on the back, a phone, the dress", () => {
     expect(one('איתמר שושן הפקיר נשק בחדר האוכל').fields.procedure).toBe('weapon_left');
     expect(one('מיכל אורן - הנשק היה מאחורה במסדר').fields.procedure).toBe('weapon_back');
-    expect(one('מיכל אורן - כומתה ושרוך לא תקינים').fields).toMatchObject({ procedure: 'dress', dress: ['כומתה', 'שרוך'] });
+    expect(one('מיכל אורן - כומתה ותג שם לא תקינים').fields).toMatchObject({ procedure: 'dress', dress: ['כומתה', 'תג שם'] });
+    // "שרוך" is no longer one of the dress items: not read as one
+    expect(one('מיכל אורן - כומתה ושרוך לא תקינים').fields).toMatchObject({ procedure: 'dress', dress: ['כומתה'] });
     const phone = one('יוסי לוי היה עם טלפון בשיעור');
     expect(phone.fields).toMatchObject({ procedure: 'phone', situation: 'בשיעור' });
     // the ladder's own phone offense is offered too

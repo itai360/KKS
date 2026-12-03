@@ -20,9 +20,11 @@ export const PROCEDURE_LABELS: Record<ProcedureKind, string> = {
   other: 'אחר',
 };
 
-/** what may be out of order in the dress (דיגום) */
-export const DRESS_ITEMS = ['כומתה', 'שרוך', 'גומיות', 'תג שם'] as const;
+/** what may be out of order in the dress (דיגום) - what a report offers */
+export const DRESS_ITEMS = ['כומתה', 'גומיות', 'תג שם'] as const;
 export type DressItem = (typeof DRESS_ITEMS)[number];
+/** and what reports written before may hold: "שרוך" is no longer offered, but read and counted as written */
+export const DRESS_READ: readonly string[] = ['כומתה', 'שרוך', 'גומיות', 'תג שם'];
 
 export const PROCEDURE_LIMITS = { other: 80, situation: 300, details: 2000 } as const;
 
@@ -52,7 +54,7 @@ export function procedureMissing(r: Partial<ProcedureReport>): string[] {
 /** "אחר" in words: the words written, without the spaces around them */
 const otherText = (r: Pick<ProcedureReport, 'other'>) => (r.other ?? '').trim().replace(/\s+/g, ' ');
 
-/** the kind in a few words: "דיגום - כומתה, שרוך", the words of "אחר", or the kind's name */
+/** the kind in a few words: "דיגום - כומתה, תג שם", the words of "אחר", or the kind's name */
 export function procedureWhat(r: Pick<ProcedureReport, 'kind' | 'other' | 'dress'>): string {
   if (r.kind === 'other') return otherText(r) || PROCEDURE_LABELS.other;
   if (r.kind === 'dress' && r.dress?.length) return `${PROCEDURE_LABELS.dress} - ${dressInOrder(r.dress).join(', ')}`;
@@ -60,7 +62,7 @@ export function procedureWhat(r: Pick<ProcedureReport, 'kind' | 'other' | 'dress
 }
 
 /** the dress items picked, in the list's order, each once */
-export const dressInOrder = (items: readonly string[]) => DRESS_ITEMS.filter((d) => items.includes(d));
+export const dressInOrder = (items: readonly string[]) => DRESS_READ.filter((d) => items.includes(d));
 
 /**
  * The offense the record keeps - "אי עמידה בנהלים · טלפון" - so each kind is counted on its own and the
@@ -185,7 +187,7 @@ export function byCadet(entries: readonly ProcedureEntry[]): ProcedureCadet[] {
       cadetStatus: first.cadetStatus,
       total: sorted.length,
       byKind: kindCounts(sorted),
-      dress: DRESS_ITEMS.filter((d) => dress.has(d)).map((item) => ({ item, count: dress.get(item)! })),
+      dress: DRESS_READ.filter((d) => dress.has(d)).map((item) => ({ item, count: dress.get(item)! })),
       others: [...others].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count || byHe(a.text, b.text)),
       last: first.occurredOn,
       entries: sorted,

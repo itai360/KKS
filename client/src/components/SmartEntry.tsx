@@ -244,7 +244,7 @@ function SmartEntryDialog({ initial, onClose }: { initial: string; onClose: () =
     const day = (n: number) => addDays(today, n).split('-').reverse().slice(0, 2).map(Number).join('.');
     return [
       `${c1} איחר למסדר בוקר וקיבל שעה ביציאה`,
-      `${c2} - כומתה ושרוך לא תקינים`,
+      `${c2} - כומתה ותג שם לא תקינים`,
       `פטור מריצות ל${c1} עד יום חמישי`,
       `${c2} בגימלים היום ומחר`,
       `אישור כניסה לישראל ישראלי מחר, 050-0000000, ת"ז 000000000, לצורך הרצאה`,

@@ -375,7 +375,7 @@ const RULES: Rule[] = [
   },
   { kind: 'procedure', re: new RegExp(`${LB}(?:ה)?נשק\\s+(?:(?:היה|היתה|נמצא)\\s+)?(?:מאחור(?:ה)?|על\\s+הגב|הפוך)`), w: 7, why: 'נשק מאחורה', apply: set('procedure', 'weapon_back') },
   { kind: 'procedure', re: word('טלפון|טלפונים|פלאפון|פלאפונים|סלולרי|סלולר|סמארטפון|נייד'), w: 3, why: 'טלפון', apply: set('procedure', 'phone') },
-  { kind: 'procedure', re: word('דיגום|כומתה|כומתות|שרוך|שרוכים|גומיות|גומיה|גומייה|תג\\s+(?:ה)?שם'), w: 5, why: 'דיגום', apply: set('procedure', 'dress') },
+  { kind: 'procedure', re: word('דיגום|כומתה|כומתות|גומיות|גומיה|גומייה|תג\\s+(?:ה)?שם'), w: 5, why: 'דיגום', apply: set('procedure', 'dress') },
   { kind: 'procedure', re: new RegExp(`${LB}(?:אי[\\s-]*עמידה\\s+ב(?:ה)?נהלים|לא\\s+עמד(?:ה|ו)?\\s+ב(?:ה)?(?:נוהל|נהלים)|הפר(?:ה|ו)?\\s+(?:את\\s+)?(?:ה)?נוהל|הפרת\\s+(?:ה)?נוהל)`), w: 5, why: 'אי עמידה בנהלים', apply: set('procedure', 'other') },
   { kind: 'procedure', re: word('נוהל|נהלים'), w: 2, why: 'נוהל' },
 
@@ -1184,7 +1184,6 @@ function fill(kind: ReadKind, text: string, r: Reading, ctx: SmartContext, today
       if (!f.procedure) f.procedure = 'other';
       if (f.procedure === 'dress') {
         f.dress = DRESS_ITEMS.filter((d) => {
-          if (d === 'שרוך') return word('שרוך|שרוכים').test(text);
           if (d === 'גומיות') return word('גומיות|גומיה|גומייה').test(text);
           if (d === 'תג שם') return word('תג\\s+(?:ה)?שם').test(text);
           return word(d).test(text);

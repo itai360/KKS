@@ -74,7 +74,7 @@ export function WeekBriefPart({ brief, error, weekId, canPlans }: { brief: Weekl
   );
 }
 
-/** a cadet's reports, by what was not kept: "דיגום - כומתה, שרוך", "טלפון ×2", the words of "אחר" */
+/** a cadet's reports, by what was not kept: "דיגום - כומתה, תג שם", "טלפון ×2", the words of "אחר" */
 function whatOf(c: ProcedureCadet): { text: string; n: number }[] {
   const out: { text: string; n: number }[] = [];
   for (const k of PROCEDURE_KINDS) {
