@@ -3,5 +3,6 @@
   "framework": null,
   "installCommand": "npm ci",
   "buildCommand": "npm run build:vercel",
-  "fluid": true
+  "fluid": true,
+  "regions": ["fra1"]
 }
