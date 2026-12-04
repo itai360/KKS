@@ -20,6 +20,7 @@ import { leaveClass, useLeaving } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { touchScreen } from '../lib/keyboard';
 
 export function AnnouncementsPage() {
   const { can } = useSession();
@@ -154,7 +155,7 @@ function Composer({ onPost }: { onPost: (body: object) => Promise<boolean> }) {
       }}
     >
       <Field label="כותרת" required>
-        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder='לדוגמה: מסדר מפקד ביום חמישי ב-07:00' data-autofocus autoFocus />
+        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} placeholder='לדוגמה: מסדר מפקד ביום חמישי ב-07:00' data-autofocus autoFocus={!touchScreen()} />
       </Field>
       <Field label="פירוט">
         <textarea className="textarea" value={body} onChange={(e) => setBody(e.target.value)} maxLength={5000} />

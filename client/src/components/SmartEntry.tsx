@@ -33,6 +33,7 @@ import { api } from '../lib/api';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { touchScreen } from '../lib/keyboard';
 import { timeLabel } from './Discipline';
 import { Icon } from './Icon';
 import { timeTone } from './ProcedureReport';
@@ -140,7 +141,8 @@ function SmartEntryDialog({ initial, onClose }: { initial: string; onClose: () =
     if (opened.current) return;
     opened.current = true;
     if (initial.trim()) void analyze();
-    else textRef.current?.focus();
+    // on a phone the keyboard waits for the field to be pressed
+    else if (!touchScreen()) textRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

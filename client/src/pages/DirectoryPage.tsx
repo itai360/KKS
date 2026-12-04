@@ -20,6 +20,7 @@ import { telHref, vcard, waHref } from '../lib/contact';
 import { saveFile } from '../lib/download';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { touchScreen } from '../lib/keyboard';
 import { SearchInput } from '../components/SearchInput';
 
 export function DirectoryPage() {
@@ -243,7 +244,7 @@ function ReservistDialog({ reservist, onClose }: { reservist: Reservist | null; 
         }}
       >
         <Field label="שם מלא" required>
-          <input className="input" value={form.fullName} onChange={set('fullName')} maxLength={80} autoFocus={!reservist} />
+          <input className="input" value={form.fullName} onChange={set('fullName')} maxLength={80} autoFocus={!reservist && !touchScreen()} />
         </Field>
         <Field label="טלפון">
           <input className="input" type="tel" inputMode="tel" dir="ltr" value={form.phone} onChange={set('phone')} maxLength={30} placeholder="050-0000000" />

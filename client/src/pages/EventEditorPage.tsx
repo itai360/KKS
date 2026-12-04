@@ -24,6 +24,7 @@ import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { usePageTitle } from '../lib/title';
 import { useApi } from '../lib/useApi';
+import { touchScreen } from '../lib/keyboard';
 
 /** what a new event starts from (the quick create's "אפשרויות נוספות", a duplicate) */
 export interface EventPrefill {
@@ -111,8 +112,9 @@ function Editor({ event, google }: { event: ScheduleEvent | null; google: EventG
   const titleRef = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<'details' | 'time'>('details');
 
+  // a new event: its title takes the keys at once - on a phone only once pressed (no keyboard over the form)
   useEffect(() => {
-    if (!event) titleRef.current?.focus();
+    if (!event && !touchScreen()) titleRef.current?.focus();
   }, [event]);
 
   // the course's calendar for one who may not add to it that day: in their own charge (as the server has it)

@@ -10,6 +10,7 @@ import { changesSettled } from '../lib/api';
 import { useSheetGesture } from './sheetGesture';
 import { lockScroll } from '../lib/scrollLock';
 import { trapFocus } from '../lib/focusTrap';
+import { isTypingField, touchScreen } from '../lib/keyboard';
 import { useMedia } from '../lib/media';
 import { BOTTOM_BAR_MEDIA } from '../lib/bottomBar';
 import { Sheet } from './pickers';
@@ -128,18 +129,17 @@ export function Modal({
       if (el.matches('input, textarea, select') && !el.matches('[data-transient], [type=hidden], [type=file]') && !initial.current.has(el)) initial.current.set(el, fieldValue(el));
     };
     ref.current?.addEventListener('focusin', touched);
-    // prefer an explicit autofocus target, then the first field - never the close button. On a phone only the
-    // one asked for: a field focused by itself raises the keyboard over a dialog that is mostly to read or
-    // choose from (the dialog itself takes the focus, for a screen reader)
+    // prefer an explicit autofocus target, then the first field - never the close button. On a phone no field
+    // to type in: the keyboard comes up only when one is pressed (the dialog itself takes the focus, for a screen
+    // reader) - not even one a form inside focused by itself as it appeared
     const body = ref.current?.querySelector('.modal-body');
-    const touch = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
-    const first =
-      ref.current?.querySelector<HTMLElement>('[data-autofocus]') ??
-      (touch
-        ? null
-        : (body?.querySelector<HTMLElement>('input:not([type=hidden]):not([type=checkbox]), textarea, select') ?? body?.querySelector<HTMLElement>('button')));
+    const touch = touchScreen();
+    const asked = ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? null;
+    const first = touch
+      ? asked && !isTypingField(asked) ? asked : null
+      : (asked ?? body?.querySelector<HTMLElement>('input:not([type=hidden]):not([type=checkbox]), textarea, select') ?? body?.querySelector<HTMLElement>('button'));
     if (first) first.focus();
-    else ref.current?.focus({ preventScroll: true });
+    else if (!(touch && ref.current?.contains(document.activeElement) && !isTypingField(document.activeElement))) ref.current?.focus({ preventScroll: true });
     const unlock = lockScroll();
     const box = ref.current;
     // the keyboard stays in the dialog while it is the topmost one

@@ -4,6 +4,12 @@
 // part of the screen still in sight is handed to the stylesheet - its height and where it starts - so a
 // dialog sits in it, above the keyboard, and the field typed in is brought to the middle of the dialog.
 
+/**
+ * A touch screen (a phone, a tablet): opening a window, a sheet or a form puts no field in focus there - the
+ * keyboard comes up only when the person presses a field to type in it.
+ */
+export const touchScreen = (): boolean => typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
+
 /** a field the keyboard comes up for */
 export function isTypingField(el: EventTarget | null): el is HTMLElement {
   return (

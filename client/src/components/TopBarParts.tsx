@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DESK_VIEWS, VIEW_KEYS, VIEW_LABELS, type CalendarBar } from '../lib/calendarBar';
 import { useSession } from '../lib/session';
+import { isTypingField, touchScreen } from '../lib/keyboard';
 import { onThemeChange, setThemePref, shownTheme } from '../lib/theme';
 import { Icon } from './Icon';
 import { NotificationsPanel } from './Notifications';
@@ -36,7 +37,9 @@ function Dropdown({
   useEffect(() => {
     if (!open) return;
     const panel = box.current?.querySelector<HTMLElement>('.dd-panel');
-    panel?.querySelector<HTMLElement>('[role=menuitem], [role=menuitemradio], input, a, button')?.focus();
+    const first = panel?.querySelector<HTMLElement>('[role=menuitem], [role=menuitemradio], input, a, button');
+    // on a phone a field to type in waits to be pressed (no keyboard as the panel opens)
+    if (first && !(touchScreen() && isTypingField(first))) first.focus();
     const onDown = (e: PointerEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
