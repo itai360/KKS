@@ -24,6 +24,9 @@ export const SNAPSHOT_LABELS: SnapshotLabel[] = ['auto', 'manual', 'before_delet
 const AUTO_EVERY_MS = 30 * 60_000;
 const KEEP_RECENT = 48;
 const KEEP_DAYS = 30;
+// Expired snapshots are pruned in small batches. They can take many remote calls
+// and must not hold an ordinary request open while an archive is being cleaned.
+const PRUNE_PER_SNAPSHOT = 4;
 
 export interface SnapshotProvider {
   list(): Promise<SnapshotInfo[]>;
@@ -244,7 +247,7 @@ export function storedSnapshots(files: FileStorage, current: () => { data: Buffe
       const id = `${stampOf(now)}~${label}`;
       await files.put(fileName(id), encodeDb(data));
       db().run('INSERT OR REPLACE INTO snapshots(id, saved_at, label, bytes, version) VALUES (?, ?, ?, ?, ?)', id, nowIso(), label, data.length, version);
-      for (const old of toPrune(list(), now)) {
+      for (const old of toPrune(list(), now).slice(0, PRUNE_PER_SNAPSHOT)) {
         await files.remove(fileName(old));
         db().run('DELETE FROM snapshots WHERE id = ?', old);
       }
