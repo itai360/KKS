@@ -71,7 +71,7 @@ const OPS: Record<string, Record<string, Op>> = {
     },
   },
   cadets: {
-    delete: { commander: true, run: (_a, id) => deleteCadet(id) },
+    delete: { run: (a, id) => deleteCadet(a, id) },
     team: { run: (a, id, v) => updateCadet(a, id, { teamId: toId(v) }) },
     status: { run: (a, id, v) => updateCadet(a, id, { status: oneOf(CADET_STATUSES, v) }) },
   },

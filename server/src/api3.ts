@@ -186,8 +186,9 @@ export function v3Router(): Router {
     updateCadet(me(req), id(req.params.id), req.body);
     res.json(cadetDetail(me(req), id(req.params.id)));
   });
-  r.delete('/cadets/:id', requireCommander, (req, res) => {
-    deleteCadet(id(req.params.id));
+  // the course commander, or the cadet's team commander
+  r.delete('/cadets/:id', (req, res) => {
+    deleteCadet(me(req), id(req.params.id));
     res.json({ ok: true });
   });
   r.post('/cadets/:id/records', (req, res) => {

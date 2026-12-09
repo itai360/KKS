@@ -44,7 +44,10 @@ describe('bulk actions', () => {
     await c.cmd.post('/api/cadets/import', { text: 'שם מלא\tצוות\nיהב גור אריה\tאלון\nעמית שמש\tאלון\nסתיו שגב\tגיורא' });
     const ids = (await c.cmd.get('/api/cadets')).body.map((x: { id: number }) => x.id);
 
-    expect((await bulk(c.s2, 'cadets', 'delete', ids)).status).toBe(403);
+    // s2 commands no team: none of them is theirs to delete
+    const refused = (await bulk(c.s2, 'cadets', 'delete', ids)).body;
+    expect(refused.done).toBe(0);
+    expect(refused.failed).toHaveLength(3);
     expect((await bulk(c.cmd, 'cadets', 'team', ids, t2)).body).toEqual({ done: 3, failed: [] });
     expect((await c.cmd.get('/api/teams')).body.map((t: { name: string; cadetCount: number }) => [t.name, t.cadetCount])).toEqual([
       ['אלון', 0],
@@ -53,6 +56,29 @@ describe('bulk actions', () => {
     expect((await bulk(c.cmd, 'cadets', 'status', ids.slice(0, 1), 'graduated')).body.done).toBe(1);
     expect((await bulk(c.cmd, 'cadets', 'delete', ids)).body.done).toBe(3);
     expect(t1).toBeGreaterThan(0);
+  });
+
+  it("the cadet's team commander moves the cadet to another team, or deletes them - their own team's only", async () => {
+    const t1 = (await c.cmd.post('/api/teams', { name: 'אלון', commanderId: c.ids.s1 })).body[0].id;
+    const t2 = (await c.cmd.post('/api/teams', { name: 'גיורא', commanderId: c.ids.s2 })).body.find((t: { name: string }) => t.name === 'גיורא').id;
+    await c.cmd.post('/api/cadets/import', { text: 'שם מלא\tצוות\nיהב גור אריה\tאלון\nעמית שמש\tאלון\nסתיו שגב\tגיורא' });
+    const all = (await c.cmd.get('/api/cadets')).body as { id: number; fullName: string; teamId: number; canMove: boolean; canDelete: boolean }[];
+    const [a, b] = all.filter((x) => x.teamId === t1).map((x) => x.id);
+    // the staff no longer handle every team's cadets: only what is the team commander's
+    await staffMay(c, { cadets: false });
+    const other = all.find((x) => x.teamId === t2)!.id;
+    const mine = ((await c.s1.get(`/api/cadets/${a}`)).body as { cadet: { canMove: boolean; canDelete: boolean } }).cadet;
+    expect(mine).toMatchObject({ canMove: true, canDelete: true });
+    // to the other team - and the cadet is the other team commander's from then on
+    expect((await c.s1.patch(`/api/cadets/${a}`, { teamId: t2 })).status).toBe(200);
+    expect((await c.cmd.get(`/api/cadets/${a}`)).body.cadet.teamId).toBe(t2);
+    expect((await c.s1.patch(`/api/cadets/${a}`, { teamId: t1 })).status).toBe(403);
+    // another team's cadet is not theirs, and no team at all is the commander's
+    expect((await c.s1.patch(`/api/cadets/${other}`, { teamId: t1 })).status).toBe(403);
+    expect((await c.s1.patch(`/api/cadets/${b}`, { teamId: null })).status).toBe(403);
+    expect((await c.s1.del(`/api/cadets/${other}`)).status).toBe(403);
+    expect((await c.s1.del(`/api/cadets/${b}`)).status).toBe(200);
+    expect((await c.cmd.get('/api/cadets')).body.map((x: { id: number }) => x.id).sort()).toEqual([a, other].sort());
   });
 
   it('marks notifications read, pauses recurring tasks, and keeps one active commander', async () => {

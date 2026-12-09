@@ -1233,6 +1233,10 @@ export interface Cadet {
   canManage: boolean;
   /** the details, exemptions and experiences */
   canEdit: boolean;
+  /** to another team: the commander, or the cadet's team commander */
+  canMove: boolean;
+  /** with every file of theirs: the course commander, or the cadet's team commander */
+  canDelete: boolean;
 }
 
 export interface CadetRecord {

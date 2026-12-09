@@ -159,6 +159,19 @@ export function canEditCadet(actor: UserRow, c: Pick<CadetRow, 'team_commander_i
   return canManageCadet(actor, c) || may(actor, 'cadets');
 }
 
+/** whose team commander the actor is: the cadet is theirs to move to another team, or to delete */
+const commandsTeamOf = (actor: UserRow, c: Pick<CadetRow, 'team_commander_id'>) => c.team_commander_id !== null && c.team_commander_id === actor.id;
+
+/** Moving the cadet to another team: the commander (and the staff he lets handle every team), or the cadet's team commander. */
+export function canMoveCadet(actor: UserRow, c: Pick<CadetRow, 'team_commander_id'>): boolean {
+  return may(actor, 'cadets') || commandsTeamOf(actor, c);
+}
+
+/** Deleting the cadet and every file of theirs: the course commander, or the cadet's team commander. */
+export function canDeleteCadet(actor: UserRow, c: Pick<CadetRow, 'team_commander_id'>): boolean {
+  return isCommander(actor) || commandsTeamOf(actor, c);
+}
+
 /** The cadet whose talk the actor may write (from a recording too): their team commander, or the course commander. */
 export function talkCadet(actor: UserRow, cadetId: number | undefined): CadetRow {
   const c = cadetRow(cadetId ?? 0);
@@ -212,6 +225,8 @@ export function toCadet(actor: UserRow, c: CadetRow, records: RecordRow[]): Cade
     talkCount: visible.filter((r) => r.kind === 'talk').length,
     canManage: canManageCadet(actor, c),
     canEdit: canEditCadet(actor, c),
+    canMove: canMoveCadet(actor, c),
+    canDelete: canDeleteCadet(actor, c),
   };
 }
 
@@ -356,8 +371,12 @@ export function updateCadet(actor: UserRow, id: number, raw: Partial<z.input<typ
   const p = patchSchema(cadetSchema).parse(raw);
   // the notes are the file's: whoever does not see them does not overwrite them either
   if (!canManageCadet(actor, cur)) delete p.notes;
-  // moving a cadet between teams is the commander's call (and the staff's he lets)
-  if (p.teamId !== undefined && p.teamId !== cur.team_id && !may(actor, 'cadets')) throw forbidden('העברת צוער בין צוותים שמורה למפקד הקורס');
+  // moving a cadet between teams: the commander (and the staff he lets), or the cadet's team commander - to
+  // another team; leaving a cadet with no team is the commander's
+  if (p.teamId !== undefined && p.teamId !== cur.team_id) {
+    if (!canMoveCadet(actor, cur)) throw forbidden('העברת צוער בין צוותים - למפקד הצוות שלו או למפקד הקורס');
+    if (p.teamId === null && !may(actor, 'cadets')) throw forbidden('צוער בלי צוות - רק מפקד הקורס');
+  }
   if (p.teamId) teamCommander(p.teamId);
   db().run(
     'UPDATE cadets SET first_name = ?, last_name = ?, personal_number = ?, team_id = ?, phone = ?, emergency_name = ?, emergency_relation = ?, emergency_phone = ?, emergency_address = ?, notes = ?, status = ?, updated_at = ? WHERE id = ?',
@@ -378,12 +397,18 @@ export function updateCadet(actor: UserRow, id: number, raw: Partial<z.input<typ
   if (p.status && p.status !== cur.status) {
     logActivity({ userId: actor.id, action: 'cadet_status', text: `${actor.display_name} עדכן את סטטוס הצוער ${cur.first_name} ${cur.last_name}` });
   }
+  if (p.teamId !== undefined && p.teamId !== cur.team_id) {
+    const to = p.teamId ? db().get<{ name: string }>('SELECT name FROM teams WHERE id = ?', p.teamId)?.name : null;
+    logActivity({ userId: actor.id, action: 'cadet_team', text: `${actor.display_name} העביר את הצוער ${cur.first_name} ${cur.last_name} ${to ? `לצוות ${to}` : 'אל מחוץ לצוותים'}` });
+  }
   changed('cadets');
 }
 
-export function deleteCadet(id: number): void {
-  cadetRow(id);
+export function deleteCadet(actor: UserRow, id: number): void {
+  const c = cadetRow(id);
+  if (!canDeleteCadet(actor, c)) throw forbidden('מחיקת צוער - למפקד הצוות שלו או למפקד הקורס');
   db().run('DELETE FROM cadets WHERE id = ?', id);
+  logActivity({ userId: actor.id, action: 'cadet_delete', text: `${actor.display_name} מחק את הצוער ${c.first_name} ${c.last_name}${c.team_name ? ` (${c.team_name})` : ''}` });
   changed('cadets', 'tasks');
 }
 

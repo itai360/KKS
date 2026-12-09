@@ -86,7 +86,8 @@ describe("the commander's alone, whatever is set", () => {
     expect((await c.s1.post('/api/calendar/sources', { name: 'x', url: 'https://calendar.google.com/x.ics' })).status).toBe(403);
     expect((await c.s1.del(`/api/weeks/${week}`)).status).toBe(403);
     expect((await c.s1.del(`/api/teams/${team}`)).status).toBe(403);
-    expect((await c.s1.del(`/api/cadets/${cadet}`)).status).toBe(403);
+    // a cadet is deleted by the course commander, or by the cadet's own team commander (s1) - not by another
+    expect((await c.s2.del(`/api/cadets/${cadet}`)).status).toBe(403);
   });
 });
 

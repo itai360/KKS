@@ -92,9 +92,9 @@ export function CadetsPage() {
       topics={['cadets']}
       ids={shown.map((c) => c.id)}
       actions={[
-        { key: 'team', label: 'העברה לצוות', icon: 'users', ask: { title: 'העברה לצוות', label: 'צוות', options: [...(allTeams ? (teams.data ?? []) : myTeams).map((t) => ({ value: String(t.id), label: t.name })), ...(allTeams ? [{ value: '', label: 'ללא צוות' }] : [])] } },
+        { key: 'team', label: 'העברה לצוות', icon: 'users', ask: { title: 'העברה לצוות', label: 'צוות', options: [...(teams.data ?? []).map((t) => ({ value: String(t.id), label: t.name })), ...(allTeams ? [{ value: '', label: 'ללא צוות' }] : [])] } },
         { key: 'status', label: 'סטטוס', ask: { title: 'שינוי סטטוס', label: 'סטטוס', options: CADET_STATUSES.map((x) => ({ value: x, label: CADET_STATUS_LABELS[x] })) } },
-        { key: 'delete', label: 'מחיקה', icon: 'trash', danger: true, show: isCommander, confirm: 'למחוק {n} צוערים וכל התיקים שלהם? לסיום קורס או הדחה עדיף לשנות סטטוס.' },
+        { key: 'delete', label: 'מחיקה', icon: 'trash', danger: true, show: isCommander || myTeams.length > 0, confirm: 'למחוק {n} צוערים וכל התיקים שלהם? לסיום קורס או הדחה עדיף לשנות סטטוס.' },
       ]}
     >
     <div className="page">
@@ -329,7 +329,9 @@ function CadetForm({ cadet, teams, defaultTeam, onClose }: { cadet?: Cadet; team
     setError(null);
     // the notes are the personal file's: whoever does not see them does not send them
     const seesNotes = !cadet || cadet.canManage;
-    const body = { firstName, lastName, personalNumber, phone, ...(seesNotes ? { notes } : {}), status, ...(isCommander || !cadet ? { teamId: teamId ? Number(teamId) : null } : {}) };
+    const body = { firstName, lastName, personalNumber, phone, ...(seesNotes ? { notes } : {}), status, ...(isCommander || !cadet || cadet.canMove ? { teamId: teamId ? Number(teamId) : null } : {}) };
+    // moved away by the team commander: the cadet is another team's now, out of their list
+    const movedAway = !!cadet && !isCommander && !!teamId && Number(teamId) !== cadet.teamId;
     try {
       if (cadet) {
         const patch = changedFields<typeof body>(cadet, body);
@@ -338,9 +340,10 @@ function CadetForm({ cadet, teams, defaultTeam, onClose }: { cadet?: Cadet; team
         const d = await api.post<CadetDetail>('/api/cadets', body);
         navigate(`/cadets/${d.cadet.id}`);
       }
-      toast({ title: 'הצוער נשמר', tone: 'green' });
+      toast({ title: movedAway ? `${cadet.fullName} הועבר ל${teams.find((t) => t.id === Number(teamId))?.name ?? 'צוות אחר'}` : 'הצוער נשמר', tone: 'green' });
       emitLocalChange('cadets');
       onClose();
+      if (movedAway) navigate('/cadets');
     } catch (e) {
       setError((e as Error).message);
     }
@@ -374,7 +377,7 @@ function CadetForm({ cadet, teams, defaultTeam, onClose }: { cadet?: Cadet; team
           <input className="input" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </Field>
         <Field label="צוות">
-          <Select className="select" value={teamId} onChange={(e) => setTeamId(e.target.value)} disabled={!!cadet && !isCommander}>
+          <Select className="select" value={teamId} onChange={(e) => setTeamId(e.target.value)} disabled={!!cadet && !isCommander && !cadet.canMove}>
             {isCommander && <option value="">ללא צוות</option>}
             {teams.map((t) => (
               <option key={t.id} value={t.id}>
@@ -718,7 +721,7 @@ export function CadetPage() {
   const { id } = useParams();
   const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks', 'weeks', 'users', 'settings']);
   const teams = useApi<Team[]>('/api/teams', ['cadets']);
-  const { isCommander, user, viewing } = useSession();
+  const { user, viewing } = useSession();
   const newTask = useNewTask();
   const [kind, setKind] = useState<RecordKind | 'all'>('all');
   const [dialog, setDialog] = useState<null | 'edit' | 'experience' | 'talk' | 'weapon'>(null);
@@ -883,7 +886,7 @@ export function CadetPage() {
               <OpenTaskList tasks={data.tasks} drawerId="cadet-tasks-done" empty={<p className="small muted">אין משימות מקושרות.</p>} />
             </div>
           </div>
-          {isCommander && (
+          {c.canDelete && (
             <button
               className="btn btn-ghost btn-sm text-red"
               style={{ alignSelf: 'flex-start' }}
