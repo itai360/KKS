@@ -3,7 +3,7 @@
 // here are made up.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { EvaluationChange, EvaluationFile, ExamSheet } from '../../shared/types';
+import type { EvaluationChange, EvaluationFile, ExamSheet, GradesBoard } from '../../shared/types';
 import { db } from '../src/db';
 import { setup, staffMay, type Ctx } from './helpers';
 
@@ -163,5 +163,26 @@ describe('grades for every cadet at once', () => {
     // taken off the list: no more
     await c.cmd.patch('/api/settings', { gradeEditors: [] });
     expect((await c.s2.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 60 } }] })).status).toBe(403);
+  });
+});
+
+describe('every grade on one screen', () => {
+  it("shows the grades of the cadets its user may open - a grade editor's of every cadet", async () => {
+    await c.cmd.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 55, readingsB: 72 } }] });
+    await c.cmd.post('/api/evaluations/sheet', { test: 'fitBase', rows: [{ cadetId: b, changes: { fitBaseScore: 88 } }] });
+    const g = (await c.cmd.get('/api/grades')).body as GradesBoard;
+    expect(g.tests).toEqual(['fitBase', 'readings']);
+    expect(g.rows.find((r) => r.cadetId === a)!.exams).toMatchObject({ readingsA: 55, readingsB: 72 });
+    expect(g.rows.find((r) => r.cadetId === b)!.exams.fitBaseScore).toBe(88);
+    expect(g.rows.every((r) => r.canOpen)).toBe(true);
+    // the team's commander sees them; another team's commander sees no one
+    expect(((await c.s1.get('/api/grades')).body as GradesBoard).rows).toHaveLength(2);
+    expect(((await c.s2.get('/api/grades')).body as GradesBoard).rows).toEqual([]);
+    // a grade editor sees every cadet's grades, without opening their files
+    await c.cmd.patch('/api/settings', { gradeEditors: [c.ids.s2] });
+    const e = (await c.s2.get('/api/grades')).body as GradesBoard;
+    expect(e.rows).toHaveLength(2);
+    expect(e.rows.every((r) => !r.canOpen)).toBe(true);
+    expect(e.canEnter).toBe(true);
   });
 });

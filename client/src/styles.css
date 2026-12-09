@@ -18407,3 +18407,343 @@ span.mclock-part {
   border-color: var(--red, #d33);
   background: color-mix(in srgb, var(--red, #d33) 8%, transparent);
 }
+
+/* ---------------- grades: every grade on one screen (pages/GradesPage.tsx) ---------------- */
+/* a grade's band: low, middling, fine, high - the same tints in the tiles, the table and the legend */
+.grades-page {
+  --band-low: var(--red);
+  --band-low-bg: var(--red-bg);
+  --band-low-ink: var(--red-ink);
+  --band-mid: var(--orange);
+  --band-mid-bg: var(--orange-bg);
+  --band-mid-ink: var(--orange-ink);
+  --band-ok: color-mix(in srgb, var(--ink) 30%, var(--line));
+  --band-ok-bg: transparent;
+  --band-ok-ink: var(--ink);
+  --band-high: var(--green);
+  --band-high-bg: var(--green-bg);
+  --band-high-ink: var(--green-ink);
+}
+.grade-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.grade-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s, background-color 0.15s, scale 0.25s var(--spring);
+}
+@media (hover: hover) {
+  .grade-tile:hover {
+    border-color: var(--line-2);
+    background: var(--hover);
+  }
+}
+.grade-tile:active {
+  scale: 0.98;
+  transition-duration: 0.08s;
+}
+.grade-tile.is-on {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.grade-tile-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.grade-tile-avg {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.grade-tile-avg.band-low {
+  color: var(--band-low-ink);
+}
+.grade-tile-avg.band-mid {
+  color: var(--band-mid-ink);
+}
+.grade-tile-avg.band-high {
+  color: var(--band-high-ink);
+}
+.grade-tile-avg.band-none {
+  color: var(--faint);
+}
+.grade-tile-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+/* how the grades spread: a bar of the bands, each as wide as its cadets */
+.grade-dist {
+  display: flex;
+  gap: 2px;
+  width: 100%;
+  height: 6px;
+  margin-top: 8px;
+}
+.grade-dist i {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: 3px;
+}
+.grade-dist i.band-low,
+.grade-legend i.band-low {
+  background: var(--band-low);
+}
+.grade-dist i.band-mid,
+.grade-legend i.band-mid {
+  background: var(--band-mid);
+}
+.grade-dist i.band-ok,
+.grade-legend i.band-ok {
+  background: var(--band-ok);
+}
+.grade-dist i.band-high,
+.grade-legend i.band-high {
+  background: var(--band-high);
+}
+.grade-dist i.band-none {
+  background: var(--line);
+}
+.grade-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.grade-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.grade-tools-row .input {
+  max-width: 340px;
+}
+.grade-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.grade-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.grade-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+/* the table: the head and the cadets' names stay in sight as it scrolls */
+.grade-table-wrap {
+  max-height: calc(100dvh - var(--top-h) - 40px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.grade-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+.grade-table th,
+.grade-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+  white-space: nowrap;
+}
+.grade-table thead th {
+  position: sticky;
+  z-index: 2;
+  background: var(--card-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.grade-table thead tr:first-child th {
+  top: 0;
+}
+.grade-table thead tr:nth-child(2) th {
+  top: 33px;
+}
+.grade-groups th {
+  height: 33px;
+  padding-block: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+}
+.grade-table .grade-first {
+  border-inline-start: 1px solid var(--line);
+}
+.grade-groups th:not(.grade-name):not(.grade-avg-col) {
+  border-inline-start: 1px solid var(--line);
+}
+.grade-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .grade-sort:hover {
+    color: var(--ink);
+  }
+}
+.grade-sort .icon.is-up,
+.grade-sort svg.is-up {
+  rotate: 180deg;
+}
+th[aria-sort] > .grade-sort {
+  color: var(--ink);
+}
+.grade-table td {
+  min-width: 76px;
+}
+.grade-table .grade-name {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 1%;
+  min-width: 170px;
+  background: var(--card);
+  text-align: start;
+  border-inline-end: 1px solid var(--line);
+}
+.grade-table thead .grade-name {
+  z-index: 3;
+  background: var(--card-2);
+}
+.grade-cadet {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+}
+a.grade-cadet:hover {
+  text-decoration: underline;
+}
+.grade-team {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.grade-table tbody tr:hover > * {
+  background: color-mix(in srgb, var(--ink) 4%, var(--card));
+}
+/* a grade: a pill tinted by its band */
+.grade-cell {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 42px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.grade-cell.band-low {
+  background: var(--band-low-bg);
+  color: var(--band-low-ink);
+}
+.grade-cell.band-mid {
+  background: var(--band-mid-bg);
+  color: var(--band-mid-ink);
+}
+.grade-cell.band-high {
+  background: var(--band-high-bg);
+  color: var(--band-high-ink);
+}
+.grade-cell.is-avg {
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent);
+}
+.grade-mark {
+  margin-inline-start: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.grade-none {
+  color: var(--faint);
+}
+.grade-table .grade-avg-col {
+  border-inline-start: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card-2) 60%, var(--card));
+}
+.grade-table thead .grade-avg-col {
+  background: var(--card-2);
+}
+.grade-table tfoot th,
+.grade-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  border-top: 1px solid var(--line-2);
+  border-bottom: 0;
+  background: var(--card-2);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.grade-table tfoot .grade-name {
+  z-index: 2;
+}
+@media (max-width: 560px) {
+  .grade-tiles {
+    display: flex;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .grade-tile {
+    flex: 0 0 140px;
+    scroll-snap-align: start;
+  }
+  .grade-tools-row {
+    flex-wrap: wrap;
+  }
+  .grade-tools-row .input {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .grade-table .grade-name {
+    min-width: 116px;
+  }
+  .grade-table th,
+  .grade-table td {
+    padding: 7px 6px;
+  }
+}

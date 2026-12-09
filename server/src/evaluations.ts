@@ -16,7 +16,7 @@ import { isDateKey, localDateKey } from '../../shared/dates';
 import { byTeamAndName } from '../../shared/sort';
 import { EVALUATION_FIELDS, EVALUATION_SECTIONS, EXAM_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS, examsEntered, TEST_ORDER, shownTests, type EvaluationSection } from '../../shared/evaluation';
 import { groupProblem, groupsText, TRAIT_AXES, traitPlace, type TraitGroup } from '../../shared/evaluationTraits';
-import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, EvaluationField, EvaluationFile, EvaluationListItem, EvaluationNote, EvaluationPoint, ExamSheet, ExamTest } from '../../shared/types';
+import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, EvaluationField, EvaluationFile, EvaluationListItem, EvaluationNote, EvaluationPoint, ExamSheet, GradesBoard, ExamTest } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
 import { cadetFeedbacks } from './cadetFeedback';
 import { cadetRow, canManageCadet, disciplineOrder, listExperiences, RECORD_BASE, toCadet, toRecord, type CadetRow, type RecordRow } from './cadets';
@@ -619,6 +619,39 @@ export function updateEvaluationFields(actor: UserRow, cadetId: number, raw: unk
     touched(actor, cadetId);
   });
   changed('cadets');
+}
+
+// ---------------- every grade on one screen ----------------
+
+/** every grade of the active cadets this user may open (a grade editor: of every cadet), for the grades screen */
+export function gradesBoard(actor: UserRow): GradesBoard {
+  const editor = isGradeEditor(actor) && !isCommander(actor);
+  const files = new Map(db().all<FileRow & { cadet_id: number }>('SELECT * FROM evaluation_files').map((f) => [f.cadet_id, f]));
+  const values = new Map<number, Record<number, number | null>>();
+  for (const v of db().all<{ cadet_id: number; item_id: number; value: number }>('SELECT cadet_id, item_id, value FROM grade_values')) {
+    values.set(v.cadet_id, { ...values.get(v.cadet_id), [v.item_id]: v.value });
+  }
+  const mine = new Set(listEvaluations(actor).map((c) => c.cadetId));
+  const rows = (editor ? listEvaluations(actor, true) : listEvaluations(actor))
+    .filter((c) => c.status === 'active')
+    .map((c) => ({
+      cadetId: c.cadetId,
+      fullName: c.fullName,
+      personalNumber: c.personalNumber,
+      teamId: c.teamId,
+      teamName: c.teamName,
+      exams: examsOf(files.get(c.cadetId)),
+      grades: values.get(c.cadetId) ?? {},
+      canOpen: mine.has(c.cadetId),
+    }));
+  const exams = rows.map((r) => r.exams);
+  const added = addedTests();
+  return {
+    tests: TEST_ORDER.filter((t) => EXAM_TESTS[t].always || added.includes(t) || exams.some((e) => EXAM_TESTS[t].fields.some((f) => e[f] !== null))),
+    items: db().all<{ id: number; name: string }>('SELECT id, name FROM grade_items ORDER BY id'),
+    rows,
+    canEnter: rows.length > 0,
+  };
 }
 
 // ---------------- one test for every cadet at once ----------------

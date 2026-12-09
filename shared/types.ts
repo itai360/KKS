@@ -1422,6 +1422,28 @@ export interface ExamSheet {
   rows: { cadetId: number; fullName: string; personalNumber: string; teamId: number | null; teamName: string | null; values: Partial<EvaluationExams> }[];
 }
 
+/** every grade of every cadet this user may see, on one screen (pages/GradesPage.tsx) */
+export interface GradesBoard {
+  /** the tests the course has reached (always there, added, or with a value), in the course's order */
+  tests: ExamTest[];
+  /** the course's other grades (from the grade sheet), in the order they came */
+  items: { id: number; name: string }[];
+  rows: {
+    cadetId: number;
+    fullName: string;
+    personalNumber: string;
+    teamId: number | null;
+    teamName: string | null;
+    exams: EvaluationExams;
+    /** by grade item id */
+    grades: Record<number, number | null>;
+    /** may open the cadet's evaluation file */
+    canOpen: boolean;
+  }[];
+  /** may type grades in (הזנת ציונים לכולם) */
+  canEnter: boolean;
+}
+
 export type GradeTarget = keyof EvaluationExams | `item:${number}` | 'new' | 'skip';
 
 export interface GradeColumn {

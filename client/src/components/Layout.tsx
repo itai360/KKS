@@ -223,6 +223,7 @@ export function useNavSections(): NavSection[] {
       { to: '/staff-checks', label: 'מעקב על צוערים', icon: 'checks', keywords: 'מעקב סגל שיחת פתיחה משוב התנסות ספרא וסייפא מטלה ציון סוציומטרי הורדה' },
       { to: '/evaluations', label: 'תיקי הערכה', icon: 'folder', keywords: 'ציונים מבחנים ועדה' },
       { to: '/experiences', label: 'התנסויות', icon: 'target', keywords: 'משובים חונך' },
+      { to: '/grades', label: 'ציונים', icon: 'chart', keywords: 'ציונים מבחנים כושר גופני כש"ג מקראות ממוצע' },
     ],
   };
   const cadetsPart: NavPart = {

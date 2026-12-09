@@ -88,6 +88,7 @@ import {
   saveExamSheet,
   updateNote,
   updatePoint,
+  gradesBoard,
 } from './evaluations';
 import { importGrades, previewGrades, readGradeSheets, removeGradeItem } from './grades';
 import { createFileDocument, createLinkDocument, deleteDocument, documentRow, listDocuments, updateDocument } from './documents';
@@ -365,6 +366,7 @@ export function v3Router(): Router {
   r.post('/evaluations/committees/:id/decision', requireCommander, (req, res) => res.json(evaluationFile(me(req), decideCommittee(me(req), id(req.params.id), req.body))));
   r.delete('/evaluations/committees/:id', requireCommander, (req, res) => res.json(evaluationFile(me(req), cancelCommittee(me(req), id(req.params.id)))));
   // one test's grades for every cadet the user may open, typed in together
+  r.get('/grades', (req, res) => res.json(gradesBoard(me(req))));
   r.get('/evaluations/sheet/:test', (req, res) => res.json(examSheet(me(req), req.params.test)));
   r.post('/evaluations/sheet', (req, res) => res.json(saveExamSheet(me(req), req.body)));
   r.get('/evaluations/:cadetId', (req, res) => res.json(evaluationFile(me(req), id(req.params.cadetId))));
