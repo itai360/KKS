@@ -371,7 +371,7 @@ function AgendaStep({ n, id, title, text, progress, minutes, clock }: { n: numbe
           {clock && <span className="weekly-step-at num">{clock.startsAt}</span>}
         </span>
         <span className="weekly-step-meta">
-          <span className="weekly-step-min mono" aria-label={`${minutes} דקות`}>
+          <span className="weekly-step-min num" aria-label={`${minutes} דקות`}>
             {minutes}׳
           </span>
           <span className="tiny muted weekly-step-text">{text}</span>
