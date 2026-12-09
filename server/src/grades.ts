@@ -7,9 +7,9 @@
 // cell never erases a grade.
 
 import { z } from 'zod';
-import { EVALUATION_FIELDS, EXAM_SCORE_FIELDS, EXAM_TESTS, GRADE_SHEET_COLUMNS, testOf } from '../../shared/evaluation';
+import { EVALUATION_FIELDS, EXAM_FIELDS, EXAM_REPS_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS, GRADE_SHEET_COLUMNS, testOf } from '../../shared/evaluation';
 import { searchKey } from '../../shared/search';
-import type { EvaluationExams, GradeColumn, GradeImportPreview, GradeImportResult, GradeTarget } from '../../shared/types';
+import type { EvaluationExams, ExamTest, GradeColumn, GradeImportPreview, GradeImportResult, GradeTarget } from '../../shared/types';
 import type { UserRow } from './auth';
 import { badRequest, forbidden, nowIso } from './core';
 import { db } from './db';
@@ -41,7 +41,7 @@ const IDENTITY: [string[], 'pn' | 'first' | 'last' | 'full' | 'team'][] = [
   [['שם פרטי'], 'first'],
   [['שם משפחה'], 'last'],
   [['שם מלא', 'שם', 'שם הצוער'], 'full'],
-  [['צוות', 'מספר', '#'], 'team'],
+  [['צוות', 'מספר', '#', 'מס"ד', "מס'", 'מספר סידורי', 'מס סידורי'], 'team'],
 ];
 const identityOf = (cell: string) => {
   const k = searchKey(cell);
@@ -72,13 +72,45 @@ function headerOf(rows: string[][]): Header | null {
 
 const normalizePn = (v: string) => v.trim().replace(/\.0+$/, '').replace(/\D/g, '');
 
-/** a cell as a grade: a number of 0-100, a number out of range, something else, or nothing */
-function cellValue(raw: string | undefined): { kind: 'empty' } | { kind: 'number'; value: number } | { kind: 'range' } | { kind: 'other' } {
+type Cell = { kind: 'empty' } | { kind: 'value'; value: number | string } | { kind: 'range' } | { kind: 'other' };
+
+/** a run's time as the file keeps it ("12:05"): typed as minutes and seconds, as an hour Excel read the minutes
+ *  for (12:05:00), as part of a day (Excel's own time), or as minutes with a point (12.05) */
+export function runTime(raw: string): string | null {
+  const t = raw.trim().replace(/[׳']/g, ':').replace(/״|"/g, '');
+  // a 3 km run takes minutes - 1:00:00 and the like are a sheet's way of saying "didn't run"
+  const mmss = (m: number, sec: number) => (sec < 60 && m >= 5 && m <= 45 ? `${m}:${String(sec).padStart(2, '0')}` : null);
+  let m = /^(\d{1,2}):(\d{2})$/.exec(t);
+  if (m) return mmss(Number(m[1]), Number(m[2]));
+  m = /^(\d{1,2}):(\d{2}):(\d{2})(?:\.\d+)?$/.exec(t);
+  if (m) {
+    const [h, mi, se] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (h === 0) return mmss(mi, se);
+    // minutes and seconds Excel took for hours and minutes
+    if (se === 0) return mmss(h, mi);
+    return mmss(h * 60 + mi, se);
+  }
+  if (/^\d*\.\d+$/.test(t) && Number(t) < 1) {
+    const secs = Math.round(Number(t) * 86_400);
+    return mmss(Math.floor(secs / 60), secs % 60);
+  }
+  m = /^(\d{1,2})(?:\.(\d{1,2}))?$/.exec(t);
+  if (m) return mmss(Number(m[1]), Number((m[2] ?? '0').padEnd(2, '0')));
+  return null;
+}
+
+/** a cell for a target: a run's time, a number of push-ups, a grade of 0-100 - or out of range, something else, nothing */
+function cellValue(raw: string | undefined, target: GradeTarget = 'new'): Cell {
   const t = (raw ?? '').trim().replace(',', '.');
   if (!t) return { kind: 'empty' };
+  if ((EXAM_TEXT_FIELDS as string[]).includes(target)) {
+    const v = runTime(t);
+    return v ? { kind: 'value', value: v } : { kind: 'other' };
+  }
   if (!/^-?\d+(\.\d+)?$/.test(t)) return { kind: 'other' };
   const n = Math.round(Number(t) * 100) / 100;
-  return n < 0 || n > 100 ? { kind: 'range' } : { kind: 'number', value: n };
+  if ((EXAM_REPS_FIELDS as string[]).includes(target)) return Number.isInteger(n) && n >= 0 && n <= 1000 ? { kind: 'value', value: n } : { kind: 'range' };
+  return n < 0 || n > 100 ? { kind: 'range' } : { kind: 'value', value: n };
 }
 
 interface Parsed {
@@ -115,21 +147,51 @@ function parse(table: string[][]): Parsed {
 // ---------------- what goes where ----------------
 
 /** the grade now in the file for a target (a score field, or one of the course's grades) */
-const current = (cadetId: number, target: GradeTarget): number | null =>
-  target.startsWith('item:') ? gradeValue(cadetId, Number(target.slice(5))) : (examValue(cadetId, target as ExamKey) as number | null);
+const current = (cadetId: number, target: GradeTarget): number | string | null =>
+  target.startsWith('item:') ? gradeValue(cadetId, Number(target.slice(5))) : examValue(cadetId, target as ExamKey);
+const same = (a: number | string | null, b: number | string) => a !== null && String(a).trim() === String(b).trim();
 const items = () => db().all<{ id: number; name: string }>('SELECT id, name FROM grade_items ORDER BY id');
 
 function targetsList(): GradeImportPreview['targets'] {
   return [
     { value: 'skip', label: 'לא לייבא' },
-    ...EXAM_SCORE_FIELDS.map((k) => ({ value: k as GradeTarget, label: EVALUATION_FIELDS[k].label })),
+    ...EXAM_FIELDS.map((k) => ({ value: k as GradeTarget, label: EVALUATION_FIELDS[k].label })),
     ...items().map((i) => ({ value: `item:${i.id}` as GradeTarget, label: `ציון: ${i.name}` })),
     { value: 'new', label: 'ציון חדש בשם העמודה' },
   ];
 }
 
+const FITNESS: ExamTest[] = ['fitBase', 'fitMid', 'fitEnd'];
+
+/** a fitness test's column by its header, whichever test it is: the run, its score, push-ups, their score, the total */
+function fitnessSlot(header: string): 0 | 1 | 2 | 3 | 4 | null {
+  const k = searchKey(header).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
+  const score = /ציונ/.test(k); // searchKey writes final letters as regular ones
+  const run = /ריצה|ריצת|3 קמ|קמ$|זמן/.test(k);
+  const push = /סמיכה|שמיכה|שכס/.test(k);
+  if (run) return score ? 1 : 0;
+  if (push) return score ? 3 : 2;
+  if (/^(ציונ|ציונ סופי|ציונ כשג|כשג|ציונ כושר|ציונ כושר גופני|סהכ|ציונ משוקלל)$/.test(k)) return 4;
+  return null;
+}
+/** a sheet of a fitness test: it has a run or push-ups column */
+const isFitness = (headers: string[]) => headers.some((h) => fitnessSlot(h) === 0 || fitnessSlot(h) === 2);
+
+/** the fitness test a sheet is likely for: the first whose total no cadet has yet - or the last */
+function nextFitness(): ExamTest {
+  for (const t of FITNESS) {
+    const total = (EXAM_TESTS[t].fields as readonly ExamKey[])[4];
+    if (!db().all<{ cadet_id: number }>('SELECT cadet_id FROM evaluation_files').some((f) => examValue(f.cadet_id, total) !== null)) return t;
+  }
+  return 'fitEnd';
+}
+
 /** a column's default: the field its header names, a grade of the same name, a new grade - or nothing, when it holds no numbers */
-function suggest(header: string, numbers: number): GradeTarget {
+function suggest(header: string, numbers: number, fitness: ExamTest | null): GradeTarget {
+  if (fitness) {
+    const slot = fitnessSlot(header);
+    if (slot !== null) return (EXAM_TESTS[fitness].fields as readonly ExamKey[])[slot];
+  }
   const known = KNOWN.get(searchKey(header));
   if (known) return known;
   const same = items().find((i) => searchKey(i.name) === searchKey(header));
@@ -137,22 +199,25 @@ function suggest(header: string, numbers: number): GradeTarget {
   return numbers > 0 ? 'new' : 'skip';
 }
 
-const targetSchema = z.string().refine((t) => t === 'skip' || t === 'new' || /^item:\d+$/.test(t) || (EXAM_SCORE_FIELDS as string[]).includes(t), 'יעד לא מוכר');
+const targetSchema = z.string().refine((t) => t === 'skip' || t === 'new' || /^item:\d+$/.test(t) || (EXAM_FIELDS as string[]).includes(t), 'יעד לא מוכר');
 const importSchema = z.object({
   rows: z.array(z.array(z.string().max(500))).min(2, 'הגליון ריק').max(3000, 'הגליון גדול מדי'),
   /** column index -> where it goes; a column not given gets its default */
   mapping: z.record(z.string(), targetSchema).optional().default({}),
   /** false: a grade already in the file stays as it is */
   overwrite: z.boolean().optional().default(false),
+  /** a fitness test's sheet: which test it is (left out: the next one the course has no grades in) */
+  fitness: z.enum(['fitBase', 'fitMid', 'fitEnd']).optional(),
 });
 
 function plan(raw: unknown) {
-  const { rows: table, mapping, overwrite } = importSchema.parse(raw);
+  const { rows: table, mapping, overwrite, fitness: chosen } = importSchema.parse(raw);
   const parsed = parse(table);
+  const fitness = isFitness(parsed.header.grades.map((g) => g.header)) ? (chosen ?? nextFitness()) : null;
   const columns: GradeColumn[] = parsed.header.grades.map(({ index, header }) => {
-    const cells = parsed.rows.filter((r) => r.cadetId).map((r) => cellValue(r.cells[index]));
-    const numbers = cells.filter((c) => c.kind === 'number').length;
-    const target = (mapping[String(index)] as GradeTarget | undefined) ?? suggest(header, numbers);
+    const numbers = parsed.rows.filter((r) => r.cadetId && cellValue(r.cells[index]).kind === 'value').length;
+    const target = (mapping[String(index)] as GradeTarget | undefined) ?? suggest(header, numbers, fitness);
+    const cells = parsed.rows.filter((r) => r.cadetId).map((r) => cellValue(r.cells[index], target));
     return { index, header, target, values: 0, changes: 0, same: 0, other: cells.filter((c) => c.kind === 'other').length, outOfRange: cells.filter((c) => c.kind === 'range').length, changed: [] };
   });
   const used = columns.filter((c) => c.target !== 'skip' && c.target !== 'new').map((c) => c.target);
@@ -164,17 +229,20 @@ function plan(raw: unknown) {
     if (itemId && !db().get('SELECT 1 FROM grade_items WHERE id = ?', itemId)) throw badRequest('הציון שנבחר לא נמצא');
     for (const r of parsed.rows) {
       if (!r.cadetId) continue;
-      const v = cellValue(r.cells[col.index]);
-      if (v.kind !== 'number') continue;
+      const v = cellValue(r.cells[col.index], col.target);
+      if (v.kind !== 'value') continue;
       col.values++;
       const before = col.target === 'new' ? null : current(r.cadetId, col.target);
-      if (before === v.value) col.same++;
-      if (before === null || before === v.value) continue;
+      if (same(before, v.value)) {
+        col.same++;
+        continue;
+      }
+      if (before === null) continue;
       col.changes++;
       if (col.changed.length < 200) col.changed.push({ cadetId: r.cadetId, name: r.cadetName ?? r.name, before, after: v.value });
     }
   }
-  return { parsed, columns, overwrite };
+  return { parsed, columns, overwrite, fitness };
 }
 
 const labelOf = (t: GradeTarget) => (t.startsWith('item:') ? (items().find((i) => `item:${i.id}` === t)?.name ?? t) : (EVALUATION_FIELDS[t as ExamKey]?.label ?? t));
@@ -182,9 +250,10 @@ const labelOf = (t: GradeTarget) => (t.startsWith('item:') ? (items().find((i) =
 /** What the sheet would put where - nothing is written. */
 export function previewGrades(actor: UserRow, raw: unknown): GradeImportPreview {
   requireCommanderActor(actor);
-  const { parsed, columns } = plan(raw);
+  const { parsed, columns, fitness } = plan(raw);
   return {
     headerRow: parsed.header.row + 1,
+    fitness,
     columns,
     rows: parsed.rows.map(({ line, name, personalNumber, cadetId, cadetName }) => ({ line, name, personalNumber, cadetId, cadetName })),
     targets: targetsList(),
@@ -225,18 +294,18 @@ export function importGrades(actor: UserRow, raw: unknown): GradeImportResult {
       }
       for (const r of parsed.rows) {
         if (!r.cadetId) continue;
-        const v = cellValue(r.cells[col.index]);
-        if (v.kind !== 'number') continue;
+        const v = cellValue(r.cells[col.index], target);
+        if (v.kind !== 'value') continue;
         const before = current(r.cadetId, target);
-        if (before !== null && before !== v.value && !overwrite) {
-          result.kept++;
-          continue;
-        }
-        if (before === v.value) {
+        if (same(before, v.value)) {
           result.unchanged++;
           continue;
         }
-        const wrote = itemId ? setGrade(actor, r.cadetId, itemId, before, v.value) : setExamValue(actor, r.cadetId, target as ExamKey, v.value);
+        if (before !== null && !overwrite) {
+          result.kept++;
+          continue;
+        }
+        const wrote = itemId ? setGrade(actor, r.cadetId, itemId, before as number | null, v.value as number) : setExamValue(actor, r.cadetId, target as ExamKey, v.value);
         if (!wrote) continue;
         result.set++;
         if (before !== null) result.replaced++;

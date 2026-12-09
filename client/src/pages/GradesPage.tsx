@@ -11,8 +11,10 @@ import { matchesSearch } from '@shared/search';
 import { byTeamAndName } from '@shared/sort';
 import type { EvaluationExams, GradesBoard } from '@shared/types';
 import { ExamSheet } from '../components/ExamSheet';
+import { GradesImport } from '../components/GradesImport';
 import { Icon } from '../components/Icon';
 import { Empty, ErrorBox, Loading, PageHead, Seg } from '../components/ui';
+import { useSession } from '../lib/session';
 import { saveSheet } from '../lib/sheet';
 import { useApi } from '../lib/useApi';
 
@@ -117,6 +119,7 @@ function columnsOf(board: GradesBoard, detail: boolean): { groups: (Group & { sp
 type Sort = { key: string; dir: 1 | -1 } | null;
 
 export function GradesPage() {
+  const { can } = useSession();
   const board = useApi<GradesBoard>('/api/grades', ['cadets']);
   const [params, setParams] = useSearchParams();
   const team = params.get('team') ?? '';
@@ -181,6 +184,11 @@ export function GradesPage() {
                 <Icon name="edit" /> הזנת ציונים
               </button>
             )}
+            {can('imports') && (
+              <button className="btn" onClick={() => set('import', '1')} title="גליון ציונים או מבחן כושר (אקסל / Google Sheets) - לתיקי ההערכה של כל הצוערים">
+                <Icon name="upload" /> ייבוא ציונים
+              </button>
+            )}
             <button className="btn" disabled={!rows.length} onClick={exportSheet} title="ייצוא הטבלה המסוננת - נפתח ב-Google Sheets ובאקסל">
               <Icon name="download" /> Sheets / אקסל
             </button>
@@ -188,6 +196,7 @@ export function GradesPage() {
         }
       />
       {params.get('sheet') === '1' && <ExamSheet team={team} onClose={() => set('sheet', '')} />}
+      {can('imports') && params.get('import') === '1' && <GradesImport onClose={() => set('import', '')} />}
 
       <ErrorBox error={data ? null : board.error} />
       {!data ? (

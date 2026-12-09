@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { EvaluationChange, EvaluationFile, ExamSheet, GradesBoard } from '../../shared/types';
 import { db } from '../src/db';
+import { runTime } from '../src/grades';
 import { setup, staffMay, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -184,5 +185,38 @@ describe('every grade on one screen', () => {
     expect(e.rows).toHaveLength(2);
     expect(e.rows.every((r) => !r.canOpen)).toBe(true);
     expect(e.canEnter).toBe(true);
+  });
+});
+
+describe('a fitness test sheet (כש"ג)', () => {
+  // the course's own layout: running number, personal number, names, the run as Excel time, push-ups, pass, grade
+  const fit = [
+    ['מס"ד', 'מספר אישי', 'שם משפחה', 'שם פרטי', '3 ק"מ', 'שכיבות שמיכה', 'עבר/לא עבר', 'ציון'],
+    ['1', '1000001', 'כהן', 'נועה', '0.01246527777777778', '10', 'עבר', '74'],
+    ['2', '', 'לוי', 'עידו', '0.04166666666666666', '37', 'עבר', '-'], // 01:00:00 - didn't run
+  ];
+
+  it('reads run times the ways sheets write them', () => {
+    expect(['17:57', '0:17:57', '00:17:57', '17:57:00', '0.01246527777777778', '17.57', "17'57"].map(runTime)).toEqual(Array(7).fill('17:57'));
+    expect(['1:00:00', '0.04166666666666666', '-', '', 'לא רץ', '3:10'].map(runTime)).toEqual(Array(6).fill(null));
+  });
+
+  it('puts the run, the push-ups and the grade into the fitness test of each file - the one asked for', async () => {
+    const p = (await c.cmd.post('/api/evaluations/grades/preview', { rows: fit })).body;
+    expect(p.fitness).toBe('fitBase');
+    expect(Object.fromEntries(p.columns.map((x: { header: string; target: string }) => [x.header, x.target]))).toEqual({
+      '3 ק"מ': 'runResult',
+      'שכיבות שמיכה': 'pushups',
+      'עבר/לא עבר': 'skip',
+      'ציון': 'fitBaseScore',
+    });
+    expect((await c.cmd.post('/api/evaluations/grades/import', { rows: fit })).body).toMatchObject({ cadets: 2 });
+    expect((await file(a)).exams).toMatchObject({ runResult: '17:57', pushups: 10, fitBaseScore: 74 });
+    expect((await file(b)).exams).toMatchObject({ runResult: null, pushups: 37, fitBaseScore: null });
+
+    // the next sheet goes to the middle test once the first has its grades - or wherever it is sent
+    expect((await c.cmd.post('/api/evaluations/grades/preview', { rows: fit })).body.fitness).toBe('fitMid');
+    await c.cmd.post('/api/evaluations/grades/import', { rows: fit, fitness: 'fitEnd' });
+    expect((await file(a)).exams).toMatchObject({ endRunResult: '17:57', endPushups: 10, endFitScore: 74, midFitScore: null });
   });
 });

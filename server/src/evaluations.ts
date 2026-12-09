@@ -530,7 +530,7 @@ export function examValue(cadetId: number, field: keyof EvaluationExams): string
 }
 
 /** sets an exam or fitness field (a grade sheet's number) - kept in the file's history */
-export function setExamValue(actor: UserRow, cadetId: number, field: keyof EvaluationExams, value: number | null): boolean {
+export function setExamValue(actor: UserRow, cadetId: number, field: keyof EvaluationExams, value: number | string | null): boolean {
   const before = examValue(cadetId, field);
   if (same(before, value)) return false;
   ensureFile(cadetId);

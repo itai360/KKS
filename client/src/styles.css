@@ -18747,3 +18747,6 @@ a.grade-cadet:hover {
     padding: 7px 6px;
   }
 }
+
+/* the grade import: which fitness test a fitness sheet belongs to */
+.grade-fitness { display: grid; gap: 6px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2, var(--bg)); }

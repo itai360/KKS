@@ -1461,12 +1461,14 @@ export interface GradeColumn {
   /** numbers outside 0-100 - not imported */
   outOfRange: number;
   /** the cadets whose grade would change: what is in the file and what comes from the sheet (the first 200) */
-  changed: { cadetId: number; name: string; before: number; after: number }[];
+  changed: { cadetId: number; name: string; before: number | string; after: number | string }[];
 }
 
 export interface GradeImportPreview {
   /** the sheet's header row, counted from 1 as in the spreadsheet */
   headerRow: number;
+  /** a fitness test's sheet (a run or push-ups column): the test its columns go to; null for any other sheet */
+  fitness: ExamTest | null;
   columns: GradeColumn[];
   /** the cadets' rows: found, or not found in the course */
   rows: { line: number; name: string; personalNumber: string; cadetId: number | null; cadetName: string | null }[];

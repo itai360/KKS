@@ -3,7 +3,8 @@
 // file by file, or all of them at once.
 
 import { useState } from 'react';
-import type { GradeColumn, GradeImportPreview, GradeImportResult, GradeTarget } from '@shared/types';
+import { EXAM_TESTS } from '@shared/evaluation';
+import type { ExamTest, GradeColumn, GradeImportPreview, GradeImportResult, GradeTarget } from '@shared/types';
 import { api } from '../lib/api';
 import { emitLocalChange } from '../lib/realtime';
 import { Icon } from './Icon';
@@ -42,6 +43,8 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
   const [mapping, setMapping] = useState<Mapping>({});
   const [preview, setPreview] = useState<GradeImportPreview | null>(null);
   const [overwrite, setOverwrite] = useState(false);
+  // a fitness test's sheet: which test it is (until chosen, the one the server suggests)
+  const [fitness, setFitness] = useState<ExamTest | undefined>(undefined);
   const [showMissing, setShowMissing] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,18 +67,25 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
-  const look = async (s: Source, map: Mapping) => {
+  const look = async (s: Source, map: Mapping, fit = fitness) => {
     setPreview(null);
     setShowMissing(false);
     setOpen(null);
-    setPreview(await api.post<GradeImportPreview>('/api/evaluations/grades/preview', { rows: rowsOf(s), mapping: map }));
+    setPreview(await api.post<GradeImportPreview>('/api/evaluations/grades/preview', { rows: rowsOf(s), mapping: map, fitness: fit }));
+  };
+  /** another fitness test: the columns go to its fields, as suggested */
+  const pickFitness = (t: ExamTest) => {
+    setFitness(t);
+    setMapping({});
+    if (source) void run(() => look(source, {}, t));
   };
   /** a file on screen, with the columns as suggested */
   const show = async (list: Source[], i: number) => {
     setAt(i);
     setMapping({});
     setOverwrite(false);
-    await look(list[i], {});
+    setFitness(undefined);
+    await look(list[i], {}, undefined);
   };
   /** new files join the queue; the one on screen stays there */
   const enqueue = async (read: Source[]) => {
@@ -123,11 +133,11 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
     if (n >= 0) await show(list, n);
     else setPreview(null);
   };
-  const importOne = (s: Source, map: Mapping, replace = false) => api.post<GradeImportResult>('/api/evaluations/grades/import', { rows: rowsOf(s), mapping: map, overwrite: replace });
+  const importOne = (s: Source, map: Mapping, replace = false, fit?: ExamTest) => api.post<GradeImportResult>('/api/evaluations/grades/import', { rows: rowsOf(s), mapping: map, overwrite: replace, fitness: fit });
 
   const go = () =>
     run(async () => {
-      const r = await importOne(source!, mapping, overwrite);
+      const r = await importOne(source!, mapping, overwrite, preview?.fitness ?? undefined);
       const next = update(at, { status: 'done', result: r });
       emitLocalChange('cadets');
       toast({ title: `נכנסו ${r.set} ציונים`, body: many ? source!.file : `${r.cadets} צוערים`, tone: 'green' });
@@ -141,7 +151,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
       for (let i = 0; i < next.length; i++) {
         if (next[i].status !== 'pending') continue;
         try {
-          const r = await importOne(next[i], i === at ? mapping : {}, i === at && overwrite);
+          const r = await importOne(next[i], i === at ? mapping : {}, i === at && overwrite, i === at ? (preview?.fitness ?? undefined) : undefined);
           next = next.map((s, j) => (j === i ? { ...s, status: 'done' as Status, result: r } : s));
         } catch (e) {
           failed.push(`${next[i].file}: ${(e as Error).message}`);
@@ -301,6 +311,19 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
             )}
+            {preview.fitness && (
+              <div className="grade-fitness">
+                <span className="small strong">גליון של מבחן כושר - לאיזה מבחן הוא שייך?</span>
+                <div className="chips" role="radiogroup" aria-label="מבחן הכושר">
+                  {(['fitBase', 'fitMid', 'fitEnd'] as const).map((t) => (
+                    <button key={t} type="button" role="radio" aria-checked={preview.fitness === t} className={`chip${preview.fitness === t ? ' on' : ''}`} disabled={busy} onClick={() => pickFitness(t)}>
+                      {EXAM_TESTS[t].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="tiny muted">הריצה, שכיבות הסמיכה והציון נכנסים לשדות של המבחן הזה בתיק ההערכה של כל צוער, ומשם לעמוד הציונים.</span>
+              </div>
+            )}
             <div className="table-wrap">
               <table className="table grade-map">
                 <thead>
@@ -361,8 +384,9 @@ function GradeRow({
   const skip = col.target === 'skip';
   const notes = [
     !skip && col.same > 0 && (col.same === col.values ? 'כולם כבר בתיק' : `${col.same} כבר בתיק`),
-    col.other > 0 && `${col.other} תאים שאינם מספר`,
-    col.outOfRange > 0 && `${col.outOfRange} מחוץ לטווח 0-100`,
+    !skip && col.other > 0 && `${col.other} תאים שלא נקראו`,
+    skip && col.other > 0 && 'אין לעמודה שדה בתיק',
+    col.outOfRange > 0 && `${col.outOfRange} מחוץ לטווח`,
     skip && col.values === 0 && col.other === 0 && 'אין עדיין ציונים',
   ].filter(Boolean) as string[];
   const showChanges = !skip && col.changes > 0;
