@@ -1053,9 +1053,21 @@ interface WindowRow {
   approval_notes: string;
   signoff: string | null;
   risks_mine: string | null;
+  requests_mine: string | null;
   approved_events: string | null;
   updated_at: string;
   updated_by_name: string | null;
+}
+
+/** the window's requests as its writer has them; none - the draft */
+function readLines(raw: string | null | undefined): string[] | null {
+  if (!raw) return null;
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
+  } catch {
+    return null;
+  }
 }
 
 const windowRow = (weekId: number) =>
@@ -1144,6 +1156,7 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
 
   const row = windowRow(start.id);
   const approved = row?.status === 'approved' ? (JSON.parse(row.approved_events ?? '[]') as Approved[]) : null;
+  const requestsMine = readLines(row?.requests_mine);
   return {
     startWeekId: start.id,
     current: currentWeek(weeks, now)?.id === start.id,
@@ -1163,7 +1176,9 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
     risksEdited: readRisks(row?.risks_mine) !== null,
     absences: listAbsences({ from: start.startDate, to: last.endDate }),
     cadets,
-    requests: windowRequests(key, risks, cadets, written),
+    // as the writer has them, or drawn from the weeks' plans and the period
+    requests: requestsMine ?? windowRequests(key, risks, cadets, written),
+    requestsEdited: requestsMine !== null,
     visit: bestVisit(key),
     // where the activities came from: each Google calendar by its name, how many of the main blocks it held
     calendars: reads.map((r) => ({ name: r.name, count: withMarks(readEvents(r.events.map(fromCalendar).filter((e): e is RawEvent => !!e))).filter(isKey).length, error: r.error, loading: r.loading })),
@@ -1182,6 +1197,7 @@ const windowSchema = z.object({
   status: z.enum(['draft', 'ready']).optional(),
   signoff: signoffSchema,
   risks: risksSchema,
+  requests: lines,
 });
 
 function ensureWindow(weekId: number, actor: UserRow): void {
@@ -1200,6 +1216,8 @@ export function saveThreeWeek(actor: UserRow, weekId: number, raw: unknown): voi
     if (p.bluf !== undefined) db().run('UPDATE plan_windows SET bluf = ? WHERE week_id = ?', p.bluf, weekId);
     if (p.signoff !== undefined) db().run('UPDATE plan_windows SET signoff = ? WHERE week_id = ?', signoffValue(p.signoff), weekId);
     if (p.risks !== undefined) db().run('UPDATE plan_windows SET risks_mine = ? WHERE week_id = ?', risksValue(p.risks), weekId);
+    // none (or an empty list): back to the draft
+    if (p.requests !== undefined) db().run('UPDATE plan_windows SET requests_mine = ? WHERE week_id = ?', p.requests?.length ? JSON.stringify(p.requests) : null, weekId);
     if (p.status) db().run("UPDATE plan_windows SET status = ?, approved_by = '', approved_on = NULL, approval_notes = '', approved_events = NULL WHERE week_id = ?", p.status, weekId);
     db().run('UPDATE plan_windows SET updated_at = ?, updated_by = ? WHERE week_id = ?', nowIso(), actor.id, weekId);
   });

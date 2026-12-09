@@ -2231,6 +2231,8 @@ export interface ThreeWeekPlan {
   cadets: PlanDocument['cadets'];
   /** what is asked of the commander above */
   requests: string[];
+  /** the requests are in the writer's words (not the draft) */
+  requestsEdited: boolean;
   /** the moment that shows the course best, for the commander above to come and see */
   visit: PlanEvent | null;
   /** the Google calendars read with the course's schedule: by their names, how many of the period's main blocks

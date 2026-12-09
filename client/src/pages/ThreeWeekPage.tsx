@@ -375,9 +375,10 @@ export function ThreeWeekPage() {
   useReloadWhileLoading(!!doc?.calendars.some((c) => c.loading), reload, doc);
   const [editing, setEditing] = useState(false);
   const [editingRisks, setEditingRisks] = useState(false);
+  const [editingRequests, setEditingRequests] = useState(false);
   const [approving, setApproving] = useState(false);
   const [calendars, setCalendars] = useState(false);
-  // the parts closed to their headings on this device
+  // the parts, closed to their headings until one is opened
   const folds = useFolds();
   // the key schedule by hand: more of the schedule added (of a day tapped, or of the whole period), and any
   // of it taken out (with a way back)
@@ -835,7 +836,11 @@ export function ThreeWeekPage() {
         )}
 
         <section id="tw-requests" className={folds.cls('tw-requests')}>
-          <FoldTitle folds={folds} id="tw-requests">{n('tw-requests')}. בקשות מהמפקד הממונה</FoldTitle>
+          <div className="plan-h2">
+            <FoldTitle folds={folds} id="tw-requests">{n('tw-requests')}. בקשות מהמפקד הממונה</FoldTitle>
+            <Wording edited={doc.requestsEdited} />
+            {canEdit && <EditButton label="בקשות מהמפקד הממונה" onClick={() => setEditingRequests(true)} />}
+          </div>
           {doc.requests.length ? (
             <ol className="doc-list">
               {doc.requests.map((r, i) => (
@@ -868,6 +873,18 @@ export function ThreeWeekPage() {
       </article>
 
       {editingRisks && <RisksDialog risks={doc.risks.map(({ level, text, answer }) => ({ level, text, answer }))} edited={doc.risksEdited} onSave={(v) => save({ risks: v })} onClose={() => setEditingRisks(false)} />}
+      {editingRequests && (
+        <EditDialog
+          title="בקשות מהמפקד הממונה"
+          initial={doc.requests.join('\n')}
+          edited={doc.requestsEdited}
+          hint="בקשה בכל שורה."
+          onSave={(value) =>
+            save({ requests: value === null ? null : value.split('\n').map((l) => l.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim()).filter(Boolean) })
+          }
+          onClose={() => setEditingRequests(false)}
+        />
+      )}
       {editing && (
         <EditDialog
           title="השורה התחתונה"

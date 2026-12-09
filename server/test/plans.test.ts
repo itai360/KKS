@@ -516,6 +516,17 @@ describe('the three-week plan', () => {
     expect((await tw()).requests[0]).toBe('רכב נוסף לטקס');
   });
 
+  it('the requests of the commander above are written in their own words, and go back to the draft', async () => {
+    const draft = (await tw()).requests;
+    let d = (await c.cmd.patch(`/api/three-week/${weekIds[0]}`, { requests: ['תגבור שני מדריכים לניווט', 'אישור יציאה מוקדמת'] })).body as ThreeWeekPlan;
+    expect(d).toMatchObject({ requests: ['תגבור שני מדריכים לניווט', 'אישור יציאה מוקדמת'], requestsEdited: true });
+    // only the window's: the next four weeks keep their draft
+    expect((await tw(`/${weekIds[1]}`)).requestsEdited).toBe(false);
+    d = (await c.cmd.patch(`/api/three-week/${weekIds[0]}`, { requests: null })).body as ThreeWeekPlan;
+    expect(d).toMatchObject({ requests: draft, requestsEdited: false });
+    expect((await c.cmd.patch(`/api/three-week/${weekIds[0]}`, { requests: ['x'.repeat(501)] })).status).toBe(400);
+  });
+
   it('records the approval of the four weeks, and shows what changed in them since', async () => {
     expect((await c.cmd.post(`/api/three-week/${weekIds[0]}/approve`, { by: 'מח"ט', on: '2026-10-09' })).status).toBe(400); // not yet
     let d = (await c.cmd.post(`/api/three-week/${weekIds[0]}/approve`, { by: 'אל"ם ישראלי', on: '2026-10-01', notes: 'לתאם את הטקס מול ההורים' })).body as ThreeWeekPlan;

@@ -286,7 +286,7 @@ export function PlanPage() {
   const { data: doc, error, status, loading, setData } = useApi<PlanDocument>(`/api/plans/${id}`, TOPICS);
   const [editing, setEditing] = useState<PlanSectionKey | 'bluf' | 'risks' | null>(null);
   const [approving, setApproving] = useState(false);
-  // the parts closed to their headings on this device
+  // the parts, closed to their headings until one is opened
   const folds = useFolds();
   // the approval just recorded: its line at the foot of the document comes in, stamped
   const [justApproved, setJustApproved] = useState(false);

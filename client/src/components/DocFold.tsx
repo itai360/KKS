@@ -1,20 +1,10 @@
-// The parts of a plan document open and close by their headings ("1. השורה התחתונה"): read on a screen, one
-// keeps the parts one needs and closes the rest down to their line. Remembered on this device. Printed, and
-// in the Word file, the document is whole.
+// The parts of a plan document open and close by their headings ("1. השורה התחתונה"): read on a screen, every
+// part opens closed down to its line, and a tap on a heading opens the part (another tap closes it). A part
+// linked to (#plan-goals) - or tapped in the strip of parts - opens. Printed, and in the Word file, the
+// document is whole.
 
-import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Icon } from './Icon';
-
-const KEY = 'kks.docFolds';
-
-function stored(): string[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 
 export interface Folds {
   isOpen: (id: string) => boolean;
@@ -25,21 +15,17 @@ export interface Folds {
   cls: (id: string) => string | undefined;
 }
 
-/** the parts closed on this device, by the ids of their sections */
+/** the parts opened on this visit, by the ids of their sections: none at first - only the one linked to */
 export function useFolds(): Folds {
-  const [closed, setClosed] = useState<string[]>(stored);
-  useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(closed));
-    } catch {
-      // no storage (a private window): closed for this visit only
-    }
-  }, [closed]);
+  const [opened, setOpened] = useState<string[]>(() => {
+    const linked = typeof location === 'undefined' ? '' : decodeURIComponent(location.hash.slice(1));
+    return linked ? [linked] : [];
+  });
   return {
-    isOpen: (id) => !closed.includes(id),
-    toggle: (id) => setClosed((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id])),
-    open: (id) => setClosed((c) => (c.includes(id) ? c.filter((x) => x !== id) : c)),
-    cls: (id) => (closed.includes(id) ? 'is-folded' : undefined),
+    isOpen: (id) => opened.includes(id),
+    toggle: (id) => setOpened((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id])),
+    open: (id) => setOpened((o) => (o.includes(id) ? o : [...o, id])),
+    cls: (id) => (opened.includes(id) ? undefined : 'is-folded'),
   };
 }
 
