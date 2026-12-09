@@ -20,7 +20,7 @@ import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, Eva
 import { commanderIds, getUserRow, type UserRow } from './auth';
 import { cadetFeedbacks } from './cadetFeedback';
 import { cadetRow, canManageCadet, disciplineOrder, listExperiences, RECORD_BASE, toCadet, toRecord, type CadetRow, type RecordRow } from './cadets';
-import { badRequest, clock, forbidden, HttpError, notFound, nowIso, tz } from './core';
+import { badRequest, clock, forbidden, getSettings, HttpError, notFound, nowIso, tz } from './core';
 import { db } from './db';
 import { changed, logActivity, notify } from './journal';
 import { isCommander } from './taskRepo';
@@ -151,6 +151,10 @@ function openFile(actor: UserRow, cadetId: number): CadetRow {
   if (!canManageCadet(actor, c)) throw forbidden('תיק ההערכה פתוח רק למ"פ ולמפק"צ האחראי על הצוער');
   return c;
 }
+
+/** chosen by the commander (e.g. the training officer, קה"ד) to type in exam and fitness grades for every cadet -
+ *  those grades only, not the rest of the file */
+export const isGradeEditor = (actor: Pick<UserRow, 'id'>): boolean => (getSettings().gradeEditors ?? []).includes(actor.id);
 
 /** something in the file changed: who and when, for the file's header */
 export function touched(actor: UserRow, cadetId: number): void {
@@ -394,13 +398,13 @@ export function evaluationFile(actor: UserRow, cadetId: number): EvaluationFile 
 }
 
 /** The cadets whose files this user may open, with the state of each file. */
-export function listEvaluations(actor: UserRow): EvaluationListItem[] {
+export function listEvaluations(actor: UserRow, everyone = false): EvaluationListItem[] {
   const cadets = db()
     .all<CadetRow>(
       `SELECT c.*, t.name AS team_name, t.commander_id AS team_commander_id FROM cadets c LEFT JOIN teams t ON t.id = c.team_id
        ORDER BY CASE c.status WHEN 'active' THEN 0 ELSE 1 END`,
     )
-    .filter((c) => canManageCadet(actor, c))
+    .filter((c) => everyone || canManageCadet(actor, c))
     // active cadets first (the order SQL gave, kept by a stable sort), each part by team and name
     .sort((a, b) => Number(a.status !== 'active') - Number(b.status !== 'active') || byTeamAndName({ team: a.team_name, last: a.last_name, first: a.first_name }, { team: b.team_name, last: b.last_name, first: b.first_name }));
   const files = new Map(
@@ -561,10 +565,12 @@ const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null) || (typeof 
 
 /** sets fields of the file - all of them, or none when one of them changed meanwhile */
 export function updateEvaluationFields(actor: UserRow, cadetId: number, raw: unknown): void {
-  const c = openFile(actor, cadetId);
+  const c = cadetRow(cadetId);
   const { changes, base } = fieldsSchema.parse(raw);
   const fields = Object.keys(changes).filter((k): k is EvaluationField => Object.hasOwn(FIELD_RULES, k));
   const grades = Object.keys(changes).filter((k) => GRADE_KEY.test(k));
+  // a grade editor: the exam and fitness grades of any cadet, and nothing else in the file
+  if (!canManageCadet(actor, c) && !(isGradeEditor(actor) && fields.every((f) => EVALUATION_FIELDS[f].section === 'exams'))) openFile(actor, cadetId);
   if (!fields.length && !grades.length) throw badRequest('אין מה לשמור');
   if (fields.includes('summary') && !isCommander(actor)) throw forbidden('את סיכום המ"פ כותב המ"פ');
   const f = fileRow(cadetId);
@@ -626,7 +632,9 @@ const sheetTest = z.enum(TEST_ORDER as [ExamTest, ...ExamTest[]]);
 export function examSheet(actor: UserRow, raw: unknown): ExamSheet {
   const test = sheetTest.parse(raw);
   const files = new Map(db().all<FileRow & { cadet_id: number }>('SELECT * FROM evaluation_files').map((f) => [f.cadet_id, f]));
-  const rows = listEvaluations(actor)
+  // a grade editor types them in for every cadet
+  const all = isGradeEditor(actor) && !isCommander(actor);
+  const rows = (all ? listEvaluations(actor, true) : listEvaluations(actor))
     .filter((c) => c.status === 'active')
     .map((c) => {
       const exams = examsOf(files.get(c.cadetId));

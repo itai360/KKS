@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS: CourseSettings = {
   entryUnit: '',
   experienceTrackers: [],
   activityFileOwners: [],
+  gradeEditors: [],
 };
 
 let settingsCache: CourseSettings | null = null;

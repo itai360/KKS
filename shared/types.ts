@@ -95,6 +95,8 @@ export interface CourseSettings {
   experienceTrackers: number[];
   /** who looks after the activity files (תיקי פעילות), with each week's lead */
   activityFileOwners: number[];
+  /** who types in exam and fitness grades for every cadet (e.g. the training officer, קה"ד) - the commander chooses */
+  gradeEditors: number[];
 }
 
 /** a reservist in the contacts (מילואים): someone who comes to the course from time to time */

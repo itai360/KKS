@@ -35,6 +35,8 @@ import {
   saveTeam,
   updateCadet,
   updateExperience,
+  canManageCadet,
+  cadetRow,
 } from './cadets';
 import { badRequest, clock, config, notFound, tz } from './core';
 import { createEntry, deleteEntry, listEntries, markEntrySent, updateEntry } from './entries';
@@ -368,8 +370,10 @@ export function v3Router(): Router {
   r.get('/evaluations/:cadetId', (req, res) => res.json(evaluationFile(me(req), id(req.params.cadetId))));
   r.get('/evaluations/:cadetId/history', (req, res) => res.json(evaluationHistory(me(req), id(req.params.cadetId))));
   r.patch('/evaluations/:cadetId', (req, res) => {
-    updateEvaluationFields(me(req), id(req.params.cadetId), req.body);
-    res.json(evaluationFile(me(req), id(req.params.cadetId)));
+    const cadetId = id(req.params.cadetId);
+    updateEvaluationFields(me(req), cadetId, req.body);
+    // a grade editor (the קה"ד) wrote grades into a file not open to them: saved, without the file
+    res.json(canManageCadet(me(req), cadetRow(cadetId)) ? evaluationFile(me(req), cadetId) : { saved: true });
   });
   // a test added (or taken away) from one file is in the files of the whole course
   r.post('/evaluations/:cadetId/tests', (req, res) => {

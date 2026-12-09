@@ -145,4 +145,23 @@ describe('grades for every cadet at once', () => {
     // the cadet's own team commander does
     expect((await c.s1.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 90 } }] })).body).toEqual({ cadets: 1 });
   });
+
+  it('lets the grade editors (the קה"ד) type in exam and fitness grades for every cadet - and nothing else in the file', async () => {
+    // only the commander chooses them
+    expect((await c.s2.patch('/api/settings', { gradeEditors: [c.ids.s2] })).status).toBe(403);
+    expect((await c.cmd.patch('/api/settings', { gradeEditors: [c.ids.s2] })).status).toBe(200);
+    const s = (await c.s2.get('/api/evaluations/sheet/fitBase')).body as ExamSheet;
+    expect(s.rows.map((r) => r.fullName).sort()).toEqual(['נועה כהן', 'עידו לוי'].sort());
+    expect((await c.s2.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 85 } }] })).body).toEqual({ cadets: 1 });
+    expect((await c.s2.patch(`/api/evaluations/${a}`, { changes: { readingsB: 70 } })).status).toBe(200);
+    expect((await file(a)).exams).toMatchObject({ readingsA: 85, readingsB: 70 });
+    // the rest of the file stays closed to them
+    expect((await c.s2.get(`/api/evaluations/${a}`)).status).toBe(403);
+    expect((await c.s2.patch(`/api/evaluations/${a}`, { changes: { city: 'חיפה' } })).status).toBe(403);
+    expect((await c.s2.patch(`/api/evaluations/${a}`, { changes: { readingsA: 60, standing: 'risk' } })).status).toBe(403);
+    expect((await c.s2.get('/api/evaluations')).body).toEqual([]);
+    // taken off the list: no more
+    await c.cmd.patch('/api/settings', { gradeEditors: [] });
+    expect((await c.s2.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 60 } }] })).status).toBe(403);
+  });
 });
