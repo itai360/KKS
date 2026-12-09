@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { haptic } from '../lib/haptics';
 import { useTick } from '../lib/useApi';
+import { ask } from './Confirm';
 import { Icon } from './Icon';
 
 export interface ClockPart {
@@ -163,22 +164,35 @@ const clockAt = (t: number) => new Date(t).toLocaleTimeString('he-IL', { hour: '
 const minutesWord = (m: number) => (m === 1 ? 'דקה' : `${m} דק׳`);
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** the ring: the hour left, its parts marked on it */
-function Ring({ c, r: reading, size }: { c: MeetingClock; r: Reading; size: number }) {
-  const R = 44;
+/** a ring that empties as the time runs out: a fraction left, 1 full and 0 empty */
+function Ring({ left, size, stroke = 6 }: { left: number; size: number; stroke?: number }) {
+  const R = 50 - stroke / 2 - 1;
   const C = 2 * Math.PI * R;
-  const frac = Math.max(0, Math.min(1, reading.left / c.totalMs));
+  const frac = Math.max(0, Math.min(1, left));
   return (
     <svg className="mclock-ring" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
-      <circle className="mclock-ring-track" cx="50" cy="50" r={R} />
-      <circle className="mclock-ring-left" cx="50" cy="50" r={R} strokeDasharray={C} strokeDashoffset={C * (1 - frac)} transform="rotate(-90 50 50)" />
-      {/* where one part gives way to the next: a notch through the ring */}
-      {reading.bounds.slice(0, -1).map((b, i) => {
-        const a = (b.to / c.totalMs) * 2 * Math.PI - Math.PI / 2;
-        return <line key={i} className="mclock-ring-notch" x1={50 + (R - 7) * Math.cos(a)} y1={50 + (R - 7) * Math.sin(a)} x2={50 + (R + 7) * Math.cos(a)} y2={50 + (R + 7) * Math.sin(a)} />;
-      })}
+      <circle className="mclock-ring-track" cx="50" cy="50" r={R} style={{ strokeWidth: stroke }} />
+      <circle
+        className="mclock-ring-left"
+        cx="50"
+        cy="50"
+        r={R}
+        style={{ strokeWidth: stroke, opacity: frac > 0.002 ? 1 : 0 }}
+        strokeDasharray={C}
+        strokeDashoffset={C * (1 - frac)}
+        // from twelve o'clock, clockwise - as a clock goes
+        transform="rotate(-90 50 50)"
+      />
     </svg>
   );
+}
+
+/** a step of the order as the clock stands: on now, passed, how much of it ran, the hour it starts */
+export interface StepState {
+  now: boolean;
+  past: boolean;
+  fill: number;
+  startsAt: string;
 }
 
 /** the state the clock is in, for its colors: running, the last minutes, paused, over the hour */
@@ -199,7 +213,7 @@ export function goToPart(id: string) {
  * it, pause and start over - and under them the parts of the hour, each as long as its minutes, filling as the
  * meeting goes, each with the hour it starts.
  */
-export function MeetingClockCard({ c, steps }: { c: MeetingClock; steps: (p: ClockPart, state: { now: boolean; past: boolean }) => ReactNode }) {
+export function MeetingClockCard({ c, steps }: { c: MeetingClock; steps: (p: ClockPart, state: StepState) => ReactNode }) {
   useTick(1000);
   const r = readClock(c);
   const card = useRef<HTMLElement>(null);
@@ -224,77 +238,98 @@ export function MeetingClockCard({ c, steps }: { c: MeetingClock; steps: (p: Clo
   const part = r.at !== null ? c.parts[r.at] : null;
   const over = r.left < 0;
 
+  const next = r.at !== null && r.at + 1 < c.parts.length ? c.parts[r.at + 1] : null;
+  const partFrac = part ? r.partLeft / (part.minutes * 60_000) : 0;
+  const restart = async () => {
+    // a minute in, the time kept so far goes: asked first
+    if (r.elapsed > 60_000 && !(await ask({ title: 'להתחיל את השעה מחדש?', body: 'השעון יחזור ל-60 דקות, מהחלק הראשון.', confirm: 'התחלה מחדש', danger: true }))) return;
+    c.restart();
+  };
+
   return (
     <>
       <section ref={card} className={`card mclock ${tone(r)}`} aria-label="שעון השבועי">
         <div className="mclock-top">
-          <div className="mclock-dial" role="timer" aria-live="off" aria-label={over ? `חריגה של ${mmss(r.left)} דקות מהשעה` : `נשארו ${mmss(r.left)} דקות לשבועי`}>
-            <Ring c={c} r={r} size={112} />
+          {/* the part on now: what is left of it, large - the number the meeting goes by */}
+          <div className="mclock-dial" role="timer" aria-live="off" aria-label={over ? `חריגה של ${mmss(r.left)} דקות מהשעה` : part ? `נשארו ${mmss(r.partLeft)} דקות ל${part.title}` : ''}>
+            <Ring left={over ? 1 : partFrac} size={124} />
             <div className="mclock-dial-text">
-              <span className="mclock-time mono">{mmss(r.left, true)}</span>
-              <span className="mclock-time-label">{over ? 'חריגה' : r.paused ? 'מושהה' : 'נשארו'}</span>
+              <span className="mclock-time num">{over ? mmss(r.left, true) : mmss(r.partLeft)}</span>
+              <span className="mclock-time-label">{over ? 'חריגה' : r.paused ? 'מושהה' : 'לחלק הזה'}</span>
             </div>
           </div>
+
           <div className="mclock-now grow">
-            <span className="mclock-eyebrow">{over ? 'השעה הסתיימה' : r.paused ? 'השעון עומד' : `עכשיו · חלק ${r.at! + 1} מתוך ${c.parts.length}`}</span>
+            <span className="mclock-eyebrow">
+              {over ? (
+                'השעה הסתיימה'
+              ) : (
+                <>
+                  <span className="mclock-live" aria-hidden="true" />
+                  {r.paused ? 'השעון עומד' : 'עכשיו'} · חלק {r.at! + 1} מתוך {c.parts.length}
+                </>
+              )}
+            </span>
             {part ? (
               <button type="button" className="mclock-part" onClick={() => goToPart(part.id)}>
                 {part.title}
-                <Icon name="chevronLeft" size={18} />
+                <Icon name="chevronLeft" size={20} />
               </button>
             ) : (
               <span className="mclock-part">כדאי לסכם ולסגור</span>
             )}
             <span className="mclock-sub">
-              {part ? (
+              {over ? (
+                <>התחיל ב-{clockAt(r.origin)} · תוכנן לסיים ב-{clockAt(r.origin + c.totalMs)}</>
+              ) : next ? (
                 <>
-                  <b className="mono">{mmss(r.partLeft)}</b> לחלק הזה
-                  {r.at! + 1 < c.parts.length && <> · אחריו {c.parts[r.at! + 1].title}</>}
+                  אחריו <b>{next.title}</b> <span className="nowrap">· ב-<span className="num">{clockAt(r.origin + r.bounds[r.at! + 1].from)}</span></span>
                 </>
               ) : (
-                <>התחיל ב-{clockAt(r.origin)} · תוכנן לסיים ב-{clockAt(r.origin + c.totalMs)}</>
+                'החלק האחרון בשבועי'
               )}
             </span>
           </div>
-          <div className="mclock-controls no-print">
-            {r.paused ? (
-              <button type="button" className="mclock-btn is-main" onClick={c.resume} aria-label="המשך השעון">
-                <Icon name="play" size={20} />
-              </button>
-            ) : (
-              <button type="button" className="mclock-btn is-main" onClick={c.pause} aria-label="השהיית השעון" disabled={over}>
-                <Icon name="pause" size={20} />
-              </button>
+
+          {/* the whole hour, and the clock's own buttons */}
+          <div className="mclock-side">
+            {!over && (
+              <div className="mclock-total">
+                <span className="mclock-total-label">לכל השבועי</span>
+                <span className="mclock-total-time num">{mmss(r.left)}</span>
+                <span className="mclock-total-end">
+                  סיום ב-<span className="num">{clockAt(r.origin + c.totalMs)}</span>
+                </span>
+              </div>
             )}
-            <button type="button" className="mclock-btn" onClick={c.restart} aria-label="התחלת השעה מחדש" title="התחלה מחדש - 60 דקות">
-              <Icon name="repeat" size={18} />
-            </button>
+            <div className="mclock-controls no-print">
+              {r.paused ? (
+                <button type="button" className="mclock-btn is-main" onClick={c.resume} aria-label="המשך השעון" title="המשך">
+                  <Icon name="play" size={20} />
+                </button>
+              ) : (
+                <button type="button" className="mclock-btn is-main" onClick={c.pause} aria-label="השהיית השעון" title="השהיה" disabled={over}>
+                  <Icon name="pause" size={20} />
+                </button>
+              )}
+              <button type="button" className="mclock-btn" onClick={() => void restart()} aria-label="התחלת השעה מחדש" title="התחלה מחדש - 60 דקות">
+                <Icon name="repeat" size={17} />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* the hour, part by part as long as its minutes */}
-        <div className="mclock-track" aria-hidden="true">
+        {/* the order of the meeting: each part with the hour it starts, filling as it runs */}
+        <nav className="mclock-steps" aria-label="סדר השבועי">
           {c.parts.map((p, i) => {
             const b = r.bounds[i];
-            const fill = Math.max(0, Math.min(1, (r.elapsed - b.from) / (b.to - b.from)));
-            return (
-              <span key={p.id} className={`mclock-seg${i === r.at ? ' is-now' : ''}${fill >= 1 ? ' is-past' : ''}`} style={{ flexGrow: p.minutes }}>
-                <i style={{ transform: `scaleX(${fill})` }} />
-              </span>
-            );
+            return steps(p, {
+              now: i === r.at,
+              past: r.at === null || i < r.at,
+              fill: Math.max(0, Math.min(1, (r.elapsed - b.from) / (b.to - b.from))),
+              startsAt: clockAt(r.origin + b.from),
+            });
           })}
-        </div>
-        <div className="mclock-times mono" aria-hidden="true">
-          {c.parts.map((p, i) => (
-            <span key={p.id} style={{ flexGrow: p.minutes }}>
-              {clockAt(r.origin + r.bounds[i].from)}
-            </span>
-          ))}
-          <span className="mclock-times-end">{clockAt(r.origin + c.totalMs)}</span>
-        </div>
-
-        <nav className="mclock-steps" aria-label="סדר השבועי">
-          {c.parts.map((p, i) => steps(p, { now: i === r.at, past: r.at === null || i < r.at }))}
         </nav>
         <span className="sr-only" role="status">
           {said}
@@ -311,10 +346,10 @@ function MiniClock({ c, r, shown }: { c: MeetingClock; r: Reading; shown: boolea
   return (
     <div className={`mclock-mini no-print ${tone(r)}${shown ? ' is-shown' : ''}`} inert={!shown || undefined}>
       <button type="button" className="mclock-mini-go" onClick={() => (part ? goToPart(part.id) : window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }))}>
-        <Ring c={c} r={r} size={30} />
-        <span className="mclock-mini-time mono">{mmss(r.left, true)}</span>
+        <Ring left={!part ? 1 : r.partLeft / (part.minutes * 60_000)} size={30} stroke={12} />
+        <span className="mclock-mini-time num">{part ? mmss(r.partLeft) : mmss(r.left, true)}</span>
         <span className="mclock-mini-part">{part ? part.short : 'השעה הסתיימה'}</span>
-        {part && <span className="mclock-mini-left mono">{mmss(r.partLeft)}</span>}
+        {part && <span className="mclock-mini-left num">· {mmss(r.left)} לשבועי</span>}
       </button>
       {r.left >= 0 && (
         <button type="button" className="mclock-mini-btn" onClick={r.paused ? c.resume : c.pause} aria-label={r.paused ? 'המשך השעון' : 'השהיית השעון'}>

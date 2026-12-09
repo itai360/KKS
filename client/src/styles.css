@@ -17351,7 +17351,7 @@ html:has(.subtask-fold) {
 .mclock {
   --mc-tone: var(--ink);
   margin-bottom: 16px;
-  padding: 18px 18px 14px;
+  padding: 20px 20px 16px;
   overflow: hidden;
 }
 .mclock.is-late {
@@ -17366,13 +17366,14 @@ html:has(.subtask-fold) {
 .mclock-top {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 22px;
 }
+/* the part on now: a ring that empties with it, what is left of it inside */
 .mclock-dial {
   position: relative;
   flex: none;
-  width: 112px;
-  height: 112px;
+  width: 124px;
+  height: 124px;
 }
 .mclock-ring {
   display: block;
@@ -17380,20 +17381,13 @@ html:has(.subtask-fold) {
 }
 .mclock-ring-track {
   fill: none;
-  stroke: var(--line);
-  stroke-width: 7;
+  stroke: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .mclock-ring-left {
   fill: none;
   stroke: var(--mc-tone);
-  stroke-width: 7;
-  stroke-linecap: butt;
-  transition: stroke-dashoffset 1s linear, stroke 0.4s ease;
-}
-/* where one part gives way to the next: the card's color cut through the ring */
-.mclock-ring-notch {
-  stroke: var(--card);
-  stroke-width: 2.4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s linear, stroke 0.4s ease, opacity 0.3s ease;
 }
 .mclock-dial-text {
   position: absolute;
@@ -17405,32 +17399,77 @@ html:has(.subtask-fold) {
   line-height: 1;
 }
 .mclock-time {
-  font-size: 25px;
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   color: var(--mc-tone);
-  transition: color 0.4s ease;
+  transition: color 0.4s ease, opacity 0.3s ease;
+}
+.mclock.is-paused .mclock-time {
+  opacity: 0.55;
+}
+/* over the hour, "+04:10": a little smaller, to stay in the ring */
+.mclock.is-over .mclock-time {
+  font-size: 24px;
+}
+.mclock-time,
+.mclock-total-time,
+.mclock-mini-time {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.mclock .num,
+.weekly-step .num {
+  font-variant-numeric: tabular-nums;
+}
+.mclock .nowrap {
+  white-space: nowrap;
 }
 .mclock-time-label {
-  margin-top: 5px;
+  margin-top: 6px;
   font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
   color: var(--muted);
 }
 .mclock-now {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 .mclock-eyebrow {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
   color: var(--muted);
+}
+/* a live dot: it beats while the clock runs, and stands when it stops */
+.mclock-live {
+  --dot: var(--muted);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+.mclock:not(.is-paused):not(.is-over) .mclock-live {
+  --dot: var(--green);
+  animation: mclock-beat 2s ease-out infinite;
+}
+.mclock.is-late .mclock-live {
+  --dot: var(--orange);
+}
+@keyframes mclock-beat {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot) 50%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--dot) 0%, transparent);
+  }
 }
 .mclock-part {
   display: inline-flex;
@@ -17442,10 +17481,10 @@ html:has(.subtask-fold) {
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 800;
   line-height: 1.15;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   text-align: start;
   cursor: pointer;
 }
@@ -17464,11 +17503,42 @@ span.mclock-part {
 }
 .mclock-sub {
   font-size: 13.5px;
-  color: var(--ink-2);
+  color: var(--muted);
 }
 .mclock-sub b {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+/* the whole hour beside its buttons: quieter than the part */
+.mclock-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  padding-inline-start: 22px;
+  border-inline-start: 1px solid var(--line);
+}
+.mclock-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.1;
+}
+.mclock-total-label,
+.mclock-total-end {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mclock-total-time {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  color: var(--mc-tone);
+  color: var(--ink);
+}
+.mclock.is-over .mclock-total-time {
+  color: var(--red);
 }
 .mclock-controls {
   display: flex;
@@ -17479,8 +17549,8 @@ span.mclock-part {
 .mclock-btn {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border: 1px solid var(--line);
   border-radius: 50%;
   background: var(--card-2);
@@ -17508,54 +17578,62 @@ span.mclock-part {
     background: var(--hover);
   }
 }
-/* the hour, part by part, each as long as its minutes */
-.mclock-track {
-  display: flex;
-  gap: 3px;
-  margin-top: 16px;
-  height: 8px;
-}
-.mclock-seg {
-  position: relative;
-  flex-basis: 0;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--line);
-}
-.mclock-seg i {
-  position: absolute;
-  inset: 0;
-  background: var(--ink-2);
-  transform-origin: right center;
-  transition: transform 1s linear;
-}
-.mclock-seg.is-past i {
-  background: color-mix(in srgb, var(--ink) 45%, var(--line));
-}
-.mclock-seg.is-now i {
-  background: var(--mc-tone);
-}
-.mclock-times {
-  display: flex;
-  gap: 3px;
-  margin-top: 5px;
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.mclock-times > span {
-  flex-basis: 0;
-  min-width: 0;
-  white-space: nowrap;
-}
-.mclock-times > .mclock-times-end {
-  flex: none;
-}
 .mclock-steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 18px;
+}
+/* a step under the clock: the hour it starts beside its title, its lower edge filling as it runs */
+.weekly-step {
+  position: relative;
+  overflow: hidden;
+}
+.weekly-step-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.weekly-step-head .weekly-step-title {
+  flex: 1;
+  min-width: 0;
+}
+.weekly-step-at {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.weekly-step-time {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  pointer-events: none;
+}
+.weekly-step-time i {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  transform-origin: right center;
+  transition: transform 1s linear;
+}
+.weekly-step.is-now .weekly-step-time i {
+  background: var(--mc-tone);
+}
+.weekly-step.is-now .weekly-step-at {
+  color: var(--ink);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mclock-ring-left,
+  .weekly-step-time i {
+    transition: none;
+  }
+  .mclock:not(.is-paused):not(.is-over) .mclock-live {
+    animation: none;
+  }
 }
 /* a step: its minutes under its title; the part on now lit, those passed quieter */
 .weekly-step-meta {
@@ -17676,9 +17754,6 @@ span.mclock-part {
 .mclock-mini .mclock-ring-left {
   stroke-width: 12;
 }
-.mclock-mini .mclock-ring-notch {
-  display: none;
-}
 .mclock-mini-go {
   display: flex;
   align-items: center;
@@ -17708,6 +17783,7 @@ span.mclock-part {
 .mclock-mini-left {
   font-size: 12px;
   color: var(--muted);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .mclock-mini-btn {
@@ -17727,6 +17803,18 @@ span.mclock-part {
 .mclock-mini-go:active {
   scale: 0.94;
   transition-duration: 0.08s;
+}
+@media (max-width: 860px) {
+  .mclock-top {
+    flex-wrap: wrap;
+  }
+  .mclock-side {
+    flex-basis: 100%;
+    justify-content: space-between;
+    padding: 12px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
 }
 @media (max-width: 860px) {
   .weekly-agenda,
@@ -17818,14 +17906,28 @@ span.mclock-part {
     width: 44px;
     height: 44px;
   }
-  /* the hours under the line: the first, the end */
-  .mclock-times > span:not(:first-child):not(.mclock-times-end) {
-    visibility: hidden;
+  .mclock-side {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .mclock-total {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+  .mclock-total-time {
+    font-size: 17px;
+  }
+  .mclock-total-end {
+    flex-basis: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mclock-ring-left,
-  .mclock-seg i {
+  .mclock-ring-left {
     transition: none;
   }
   .mclock-mini {

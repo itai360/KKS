@@ -17,7 +17,7 @@ import { ask } from '../components/Confirm';
 import { useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
-import { MeetingClockCard, PartTime, goToPart, useMeetingClock, type ClockPart, type MeetingClock } from '../components/MeetingClock';
+import { MeetingClockCard, PartTime, goToPart, useMeetingClock, type ClockPart, type MeetingClock, type StepState } from '../components/MeetingClock';
 import { ProceduresPart, WeekBriefPart } from '../components/WeeklyParts';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useNewTask } from '../components/NewTask';
@@ -272,7 +272,7 @@ export function WeeklyPage() {
       )}
 
       {clock ? (
-        <MeetingClockCard c={clock} steps={(p, st) => <AgendaStep key={p.id} {...stepOf(SECTIONS[p.n - 1].key)} now={st.now} past={st.past} />} />
+        <MeetingClockCard c={clock} steps={(p, st) => <AgendaStep key={p.id} {...stepOf(SECTIONS[p.n - 1].key)} clock={st} />} />
       ) : (
         <nav className="weekly-agenda" aria-label="סדר השבועי">
           {SECTIONS.map((x) => (
@@ -339,7 +339,9 @@ export function WeeklyPage() {
  * points for discussion) a thin bar fills as they are; once all are, its number turns to a check - with a pop
  * when that happens here. While the clock runs, the part on now is lit, and those it has passed are quieter.
  */
-function AgendaStep({ n, id, title, text, progress, minutes, now, past }: { n: number; id: string; title: string; text: string; progress: number | null; minutes: number; now?: boolean; past?: boolean }) {
+function AgendaStep({ n, id, title, text, progress, minutes, clock }: { n: number; id: string; title: string; text: string; progress: number | null; minutes: number; clock?: StepState }) {
+  const now = clock?.now;
+  const past = clock?.past;
   const all = progress === 1;
   const was = useRef(all);
   const [justAll, setJustAll] = useState(false);
@@ -364,7 +366,10 @@ function AgendaStep({ n, id, title, text, progress, minutes, now, past }: { n: n
         {all ? <Icon name="check" size={14} /> : n}
       </span>
       <span className="grow">
-        <span className="weekly-step-title">{title}</span>
+        <span className="weekly-step-head">
+          <span className="weekly-step-title">{title}</span>
+          {clock && <span className="weekly-step-at num">{clock.startsAt}</span>}
+        </span>
         <span className="weekly-step-meta">
           <span className="weekly-step-min mono" aria-label={`${minutes} דקות`}>
             {minutes}׳
@@ -377,6 +382,12 @@ function AgendaStep({ n, id, title, text, progress, minutes, now, past }: { n: n
           </span>
         )}
       </span>
+      {/* the time of the part: its card's lower edge fills as it runs */}
+      {clock && (
+        <span className="weekly-step-time" aria-hidden="true">
+          <i style={{ transform: `scaleX(${clock.fill})` }} />
+        </span>
+      )}
     </a>
   );
 }
