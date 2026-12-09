@@ -1408,6 +1408,14 @@ export type EvaluationField =
 // ---------------- the grade sheet (server/src/grades.ts) ----------------
 
 /** where a column goes: a field of the file, one of the course's grades, a new grade, or nowhere */
+/** one test's fields for every cadet, to type in together (תיקי הערכה - הזנת ציונים לכולם) */
+export interface ExamSheet {
+  test: ExamTest;
+  /** the test's fields, in the file's order */
+  fields: (keyof EvaluationExams)[];
+  rows: { cadetId: number; fullName: string; personalNumber: string; teamId: number | null; teamName: string | null; values: Partial<EvaluationExams> }[];
+}
+
 export type GradeTarget = keyof EvaluationExams | `item:${number}` | 'new' | 'skip';
 
 export interface GradeColumn {

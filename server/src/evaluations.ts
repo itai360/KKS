@@ -14,9 +14,9 @@ import { z } from 'zod';
 import { COMMITTEE_DECISIONS, COMMITTEE_DECISION_LABELS, COMMITTEE_KINDS, committeeTo, DISCIPLINE_COMMITTEE_KIND, STANDING_LABELS, STANDINGS } from '../../shared/constants';
 import { isDateKey, localDateKey } from '../../shared/dates';
 import { byTeamAndName } from '../../shared/sort';
-import { EVALUATION_FIELDS, EVALUATION_SECTIONS, EXAM_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS, examsEntered, shownTests, type EvaluationSection } from '../../shared/evaluation';
+import { EVALUATION_FIELDS, EVALUATION_SECTIONS, EXAM_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS, examsEntered, TEST_ORDER, shownTests, type EvaluationSection } from '../../shared/evaluation';
 import { groupProblem, groupsText, TRAIT_AXES, traitPlace, type TraitGroup } from '../../shared/evaluationTraits';
-import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, EvaluationField, EvaluationFile, EvaluationListItem, EvaluationNote, EvaluationPoint, ExamTest } from '../../shared/types';
+import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, EvaluationField, EvaluationFile, EvaluationListItem, EvaluationNote, EvaluationPoint, ExamSheet, ExamTest } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
 import { cadetFeedbacks } from './cadetFeedback';
 import { cadetRow, canManageCadet, disciplineOrder, listExperiences, RECORD_BASE, toCadet, toRecord, type CadetRow, type RecordRow } from './cadets';
@@ -613,6 +613,73 @@ export function updateEvaluationFields(actor: UserRow, cadetId: number, raw: unk
     touched(actor, cadetId);
   });
   changed('cadets');
+}
+
+// ---------------- one test for every cadet at once ----------------
+// The grades of an exam or a fitness test typed in for all the cadets together, in the test's own fields
+// (a fitness test: run result and score, push-ups and their score, the total; an exam: first and second
+// date) - each cadet's file as if it was typed in there: the same checks, the same history.
+
+const sheetTest = z.enum(TEST_ORDER as [ExamTest, ...ExamTest[]]);
+
+/** a test's fields for every cadet this user may open: active cadets, by team and name */
+export function examSheet(actor: UserRow, raw: unknown): ExamSheet {
+  const test = sheetTest.parse(raw);
+  const files = new Map(db().all<FileRow & { cadet_id: number }>('SELECT * FROM evaluation_files').map((f) => [f.cadet_id, f]));
+  const rows = listEvaluations(actor)
+    .filter((c) => c.status === 'active')
+    .map((c) => {
+      const exams = examsOf(files.get(c.cadetId));
+      return {
+        cadetId: c.cadetId,
+        fullName: c.fullName,
+        personalNumber: c.personalNumber,
+        teamId: c.teamId,
+        teamName: c.teamName,
+        values: Object.fromEntries(EXAM_TESTS[test].fields.map((k) => [k, exams[k]])) as Partial<EvaluationExams>,
+      };
+    });
+  return { test, fields: [...EXAM_TESTS[test].fields], rows };
+}
+
+const sheetSchema = z.object({
+  test: sheetTest,
+  rows: z
+    .array(
+      z.object({
+        cadetId: z.number().int(),
+        changes: z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
+        base: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).optional(),
+      }),
+    )
+    .max(1000),
+});
+
+/** writes the grades typed for every cadet - all of them, or none when one is wrong */
+export function saveExamSheet(actor: UserRow, raw: unknown): { cadets: number } {
+  const { test, rows } = sheetSchema.parse(raw);
+  const fields = EXAM_TESTS[test].fields as readonly string[];
+  const wrote = rows.filter((r) => Object.keys(r.changes).length);
+  for (const r of wrote) if (Object.keys(r.changes).some((k) => !fields.includes(k))) throw badRequest('שדה שלא שייך למבחן שנבחר');
+  if (!wrote.length) return { cadets: 0 };
+  db().tx(() => {
+    // a test the course has not added yet comes with its grades
+    if (!EXAM_TESTS[test].always) db().run('INSERT INTO evaluation_tests(test, added_by, added_at) VALUES (?, ?, ?) ON CONFLICT(test) DO NOTHING', test, actor.id, nowIso());
+    for (const r of wrote) {
+      try {
+        updateEvaluationFields(actor, r.cadetId, { changes: r.changes, base: r.base });
+      } catch (e) {
+        if (e instanceof HttpError) {
+          const c = db().get<{ first_name: string; last_name: string }>('SELECT first_name, last_name FROM cadets WHERE id = ?', r.cadetId);
+          throw new HttpError(e.status, c ? `${fullName(c)}: ${e.message}` : e.message);
+        }
+        throw e;
+      }
+    }
+  });
+  logActivity({ userId: actor.id, action: 'evaluation_sheet', text: `${actor.display_name} הזין ציוני "${EXAM_TESTS[test].label}" ל-${wrote.length} צוערים בתיקי ההערכה` });
+  changed('cadets');
+  return { cadets: wrote.length };
 }
 
 // ---------------- the exams the course has reached ----------------

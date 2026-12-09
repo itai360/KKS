@@ -21,6 +21,7 @@ import type { Committee, CommitteeDetail, EvaluationFile, EvaluationListItem, Te
 import { NoteDots, NotesBadge, noteTone, timeLabel } from '../components/Discipline';
 import { DocPager, useDocNav, WordButton, type DocLink } from '../components/DocNav';
 import { FileDocument, fileParts, HistoryDialog, LiveFile } from '../components/EvaluationFile';
+import { ExamSheet } from '../components/ExamSheet';
 import { GradesImport } from '../components/GradesImport';
 import { Icon } from '../components/Icon';
 import { CadetFeedbacksCard } from '../components/CadetFeedbacks';
@@ -83,8 +84,12 @@ export function EvaluationsPage() {
           <>
           {/* every cadet's file, for the course that follows (קמ"נים) */}
           <CadetFilesExport cadets={shown} />
+          {/* one test's grades for every cadet, typed in together */}
+          <button className="btn btn-primary" disabled={!all.length} onClick={() => set('sheet', '1')}>
+            <Icon name="edit" /> הזנת ציונים לכולם
+          </button>
           {can('imports') && (
-            <button className="btn btn-primary" onClick={() => set('import', '1')}>
+            <button className="btn" onClick={() => set('import', '1')}>
               <Icon name="upload" /> ייבוא ציונים
             </button>
           )}
@@ -120,6 +125,7 @@ export function EvaluationsPage() {
         }
       />
       {can('imports') && params.get('import') === '1' && <GradesImport onClose={() => set('import', '')} />}
+      {params.get('sheet') === '1' && <ExamSheet team={team} onClose={() => set('sheet', '')} />}
       {myTeams.length > 1 && (
         <div className="chips chips-scroll mb-12">
           <button className={`chip${!team ? ' on' : ''}`} onClick={() => set('team', '')}>

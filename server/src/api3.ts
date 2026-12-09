@@ -82,6 +82,8 @@ import {
   refreshCommitteeVersion,
   removeExamTest,
   updateEvaluationFields,
+  examSheet,
+  saveExamSheet,
   updateNote,
   updatePoint,
 } from './evaluations';
@@ -359,6 +361,9 @@ export function v3Router(): Router {
   r.post('/evaluations/committees/:id/refresh', requireCommander, (req, res) => res.json(evaluationFile(me(req), refreshCommitteeVersion(me(req), id(req.params.id)))));
   r.post('/evaluations/committees/:id/decision', requireCommander, (req, res) => res.json(evaluationFile(me(req), decideCommittee(me(req), id(req.params.id), req.body))));
   r.delete('/evaluations/committees/:id', requireCommander, (req, res) => res.json(evaluationFile(me(req), cancelCommittee(me(req), id(req.params.id)))));
+  // one test's grades for every cadet the user may open, typed in together
+  r.get('/evaluations/sheet/:test', (req, res) => res.json(examSheet(me(req), req.params.test)));
+  r.post('/evaluations/sheet', (req, res) => res.json(saveExamSheet(me(req), req.body)));
   r.get('/evaluations/:cadetId', (req, res) => res.json(evaluationFile(me(req), id(req.params.cadetId))));
   r.get('/evaluations/:cadetId/history', (req, res) => res.json(evaluationHistory(me(req), id(req.params.cadetId))));
   r.patch('/evaluations/:cadetId', (req, res) => {

@@ -3,7 +3,7 @@
 // here are made up.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { EvaluationChange, EvaluationFile } from '../../shared/types';
+import type { EvaluationChange, EvaluationFile, ExamSheet } from '../../shared/types';
 import { db } from '../src/db';
 import { setup, staffMay, type Ctx } from './helpers';
 
@@ -98,5 +98,51 @@ describe('the grade sheet', () => {
     expect((await c.s1.del(`/api/evaluations/grade-items/${unused}`)).status).toBe(403);
     expect((await c.cmd.del(`/api/evaluations/grade-items/${unused}`)).status).toBe(200);
     expect((await file(a)).grades).toEqual([]);
+  });
+});
+
+describe('grades for every cadet at once', () => {
+  it("shows a test's fields for every cadet, and writes what was typed into each file", async () => {
+    const s = (await c.cmd.get('/api/evaluations/sheet/fitMid')).body as ExamSheet;
+    expect(s.fields).toEqual(['midRunResult', 'midRunScore', 'midPushups', 'midPushupsScore', 'midFitScore']);
+    expect(s.rows.map((r) => r.fullName).sort()).toEqual(['נועה כהן', 'עידו לוי'].sort());
+    const r = await c.cmd.post('/api/evaluations/sheet', {
+      test: 'fitMid',
+      rows: [
+        { cadetId: a, changes: { midRunResult: '10:45', midRunScore: 88, midPushups: 40, midPushupsScore: 92.5, midFitScore: 90 }, base: { midRunResult: null } },
+        { cadetId: b, changes: { midFitScore: 71 } },
+      ],
+    });
+    expect(r.body).toEqual({ cadets: 2 });
+    const fa = await file(a);
+    expect(fa.exams).toMatchObject({ midRunResult: '10:45', midRunScore: 88, midPushups: 40, midPushupsScore: 92.5, midFitScore: 90 });
+    // the test is in the files of the course from now on
+    expect(fa.tests).toContain('fitMid');
+    expect((await file(b)).exams.midFitScore).toBe(71);
+    const history = (await c.cmd.get(`/api/evaluations/${a}/history`)).body as EvaluationChange[];
+    expect(history.map((h) => h.label)).toEqual(expect.arrayContaining(['כושר גופני אמצע - ציון כש"ג', 'כושר גופני אמצע - תוצאת ריצה']));
+    // emptied: the grade goes out of the file
+    await c.cmd.post('/api/evaluations/sheet', { test: 'fitMid', rows: [{ cadetId: b, changes: { midFitScore: null } }] });
+    expect((await file(b)).exams.midFitScore).toBeNull();
+  });
+
+  it('writes all of it or none of it, and only into the files its user may open', async () => {
+    const bad = await c.cmd.post('/api/evaluations/sheet', {
+      test: 'readings',
+      rows: [
+        { cadetId: a, changes: { readingsA: 90 } },
+        { cadetId: b, changes: { readingsA: 120 } },
+      ],
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toContain('עידו לוי');
+    expect((await file(a)).exams.readingsA).toBeNull();
+    // a field of another test is not taken
+    expect((await c.cmd.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { finalA: 90 } }] })).status).toBe(400);
+    // a team commander of another team sees no one and writes nothing
+    expect(((await c.s2.get('/api/evaluations/sheet/readings')).body as ExamSheet).rows).toEqual([]);
+    expect((await c.s2.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 90 } }] })).status).toBe(403);
+    // the cadet's own team commander does
+    expect((await c.s1.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 90 } }] })).body).toEqual({ cadets: 1 });
   });
 });

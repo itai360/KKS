@@ -18285,3 +18285,23 @@ span.mclock-part {
   font-size: inherit;
   font-weight: 600;
 }
+
+/* ---------------- grades for every cadet at once (components/ExamSheet.tsx) ---------------- */
+.exam-sheet td {
+  vertical-align: middle;
+}
+.exam-sheet .exam-cell {
+  width: 100%;
+  min-width: 72px;
+  padding: 6px 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.exam-sheet .exam-cell.is-changed {
+  border-color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
+}
+.exam-sheet .exam-cell.is-wrong {
+  border-color: var(--red, #d33);
+  background: color-mix(in srgb, var(--red, #d33) 8%, transparent);
+}
