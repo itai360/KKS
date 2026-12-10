@@ -1341,7 +1341,8 @@ function RecordForm({
   // an exemption on this subject: maybe it is allowed
   const exempted = chosen ? cadet.exemptions.find((x) => x === chosen.category || x === chosen.name || chosen.name.includes(x) || (chosen.category && x.includes(chosen.category))) : undefined;
   const beyond = !!chosen && occurrence > chosen.steps.length;
-  const formal = formalSet ?? !!step?.note;
+  // a discipline note is the course commander's alone (the ladder's word goes to him as a recommendation)
+  const formal = isCommander && (formalSet ?? !!step?.note);
   const letter = letterSet !== undefined ? letterSet : beyond ? null : (step?.letter ?? null);
   const pickOffense = (key: string) => {
     setOffense(key);
@@ -1381,7 +1382,8 @@ function RecordForm({
       const res = await api.post<CadetDetail>(`/api/cadets/${cadet.id}/records`, {
         kind,
         offense: kind === 'discipline' ? offense : '',
-        formal: note,
+        // anyone but the commander: the ladder's note goes to him as a recommendation (the server keeps it a record)
+        formal: isCommander ? note : kind === 'discipline' && !!step?.note,
         category,
         body: body.trim(),
         score: kind === 'evaluation' ? score : null,
@@ -1469,7 +1471,13 @@ function RecordForm({
           )}
         </div>
       )}
-      {kind === 'discipline' && (
+      {kind === 'discipline' && !isCommander && (
+        <div className="small muted">
+          {step?.note ? <b>המדרג קובע הערת משמעת. </b> : null}
+          הערת משמעת (מתוך {DISCIPLINE_NOTE_LIMIT}) ניתנת רק על ידי מפקד הקורס{step?.note ? ' - הוא יקבל ממך המלצה, ויוכל להפוך את הרישום להערת משמעת' : ''}.
+        </div>
+      )}
+      {kind === 'discipline' && isCommander && (
         <label className="check">
           <input type="checkbox" checked={formal} onChange={(e) => setFormalSet(e.target.checked)} />
           <span>
@@ -1582,6 +1590,7 @@ function RecordForm({
 
 function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet; all: CadetRecord[] }) {
   const toast = useToast();
+  const { isCommander } = useSession();
   return (
     <div className="list">
       {records.map((r) => (
@@ -1610,6 +1619,32 @@ function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet
               {r.authorName} · <span className="mono">{shortDate(r.occurredOn)}</span>
               {r.weekName && ` · ${r.weekName}`}
             </span>
+            {isCommander && r.kind === 'discipline' && !r.formal && (
+              <button
+                className="btn btn-sm btn-ghost"
+                title="הערת משמעת נספרת לשלוש - והשלישית מעלה לוועדה"
+                onClick={async () => {
+                  const n = cadet.disciplineNotes + 1;
+                  if (
+                    !(await ask({
+                      title: `לתת ל${cadet.fullName} הערת משמעת על הרישום הזה?`,
+                      body: `זו תהיה הערת המשמעת ה-${n} מתוך ${DISCIPLINE_NOTE_LIMIT}${n >= DISCIPLINE_NOTE_LIMIT && cadet.status === 'active' ? ` - והוא יעלה ${committeeTo(DISCIPLINE_COMMITTEE_KIND)}` : ''}.`,
+                      confirm: 'מתן הערת משמעת',
+                    }))
+                  )
+                    return;
+                  try {
+                    await api.post(`/api/records/${r.id}/note`, {});
+                    toast({ title: `ניתנה הערת משמעת ל${cadet.fullName} (${n} מתוך ${DISCIPLINE_NOTE_LIMIT})`, tone: 'green' });
+                    emitLocalChange('cadets');
+                  } catch (e) {
+                    toast({ title: (e as Error).message, tone: 'red' });
+                  }
+                }}
+              >
+                הערת משמעת
+              </button>
+            )}
             {r.canDelete && (
               <button
                 className="icon-btn"

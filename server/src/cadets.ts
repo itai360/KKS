@@ -661,7 +661,12 @@ const formalNotes = (cadetId: number) =>
   db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND formal = 1", cadetId)!.n;
 
 /** told: how the team commander hears of it, when not as the kind's own word ("רישום משמעת") */
-export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof recordSchema>, opts: { told?: string } = {}): number {
+/**
+ * A discipline note (הערת משמעת - the three that send a cadet to a committee) is the course commander's alone:
+ * anyone else's record is kept as discipline, and the commander is asked - he turns it into a note (noteFromRecord)
+ * `suggest`: the ladder says a note for this time
+ */
+export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof recordSchema>, opts: { told?: string; suggest?: boolean } = {}): number {
   const c = cadetRow(cadetId);
   const r = recordSchema.parse(raw);
   const manage = canManageCadet(actor, c);
@@ -670,7 +675,8 @@ export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof r
   const name = `${c.first_name} ${c.last_name}`.trim();
   const discipline = r.kind === 'discipline';
   const offense = discipline ? r.offense : '';
-  const formal = discipline && r.formal;
+  const formal = discipline && r.formal && isCommander(actor);
+  const askCommander = discipline && !isCommander(actor) && (r.formal || !!opts.suggest);
   const talk = r.kind === 'talk' && r.answers ? talkForm(r.category, r.answers) : null;
   let id = 0;
   db().tx(() => {
@@ -713,6 +719,13 @@ export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof r
       talk?.form ?? null,
     ).id;
     if (formal) disciplineNoteGiven(actor, c, name, id);
+    if (askCommander) {
+      notify(
+        commanderIds(),
+        { type: 'cadet_record', category: 'action', title: `${actor.display_name} ממליץ על הערת משמעת ל${name}`, body: `${r.title || offense.split(' · ').pop() || 'רישום משמעת'} - בתיק הצוער אפשר להפוך את הרישום להערת משמעת`, link: `/cadets/${cadetId}` },
+        actor.id,
+      );
+    }
     // someone else wrote in the file of a cadet of the team: its commander hears (a discipline note, above, already)
     const told = r.kind === 'evaluation' ? 'הערכה' : r.kind === 'note' ? 'הערה' : discipline && !formal ? (opts.told ?? 'רישום משמעת') : null;
     if (told && c.team_commander_id && c.team_commander_id !== actor.id) {
@@ -758,7 +771,8 @@ export function reportProcedure(actor: UserRow, raw: unknown): ProcedureSaved {
   const p = disciplinePreview(r.cadetId, offense, r.ladder);
   const step = p.step ?? null;
   const body = [procedureBody(r), step ? `לפי מדרג האכיפה (${timeWord(p.occurrence)}): ${step.text.replace(/\n/g, ' · ')}` : ''].filter(Boolean).join('\n');
-  const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body, formal: r.formal }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})` });
+  const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body, formal: r.formal }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})`, suggest: !!step?.note });
+  const formal = r.formal && isCommander(actor);
   return {
     recordId,
     occurrence: p.occurrence,
@@ -766,9 +780,9 @@ export function reportProcedure(actor: UserRow, raw: unknown): ProcedureSaved {
     step,
     beyond: !!p.beyond,
     why: p.why ?? null,
-    formal: r.formal,
+    formal,
     notes: formalNotes(r.cadetId),
-    committee: r.formal && !!db().get('SELECT 1 FROM committees WHERE cadet_id = ? AND decision IS NULL', r.cadetId),
+    committee: formal && !!db().get('SELECT 1 FROM committees WHERE cadet_id = ? AND decision IS NULL', r.cadetId),
   };
 }
 
@@ -844,6 +858,22 @@ export function updateTalk(actor: UserRow, id: number, raw: unknown): number {
     `UPDATE cadet_records SET category = ?, body = ?, form = ?, follow_up = ?${on ? ', occurred_on = ?, week_id = ?' : ''} WHERE id = ?`,
     ...[p.category, talk.body, talk.form, talk.next, ...(on ? [on, weekForDate(on)] : []), id],
   );
+  changed('cadets');
+  return r.cadet_id;
+}
+
+/** the course commander turns a discipline record (his or another's) into a discipline note */
+export function noteFromRecord(actor: UserRow, id: number): number {
+  if (!isCommander(actor)) throw forbidden('הערת משמעת ניתנת רק על ידי מפקד הקורס');
+  const r = db().get<{ cadet_id: number; kind: string; formal: number }>('SELECT cadet_id, kind, formal FROM cadet_records WHERE id = ?', id);
+  if (!r) throw notFound();
+  if (r.kind !== 'discipline') throw badRequest('רק רישום משמעת אפשר להפוך להערת משמעת');
+  if (r.formal) return r.cadet_id;
+  const c = cadetRow(r.cadet_id);
+  db().tx(() => {
+    db().run('UPDATE cadet_records SET formal = 1 WHERE id = ?', id);
+    disciplineNoteGiven(actor, c, `${c.first_name} ${c.last_name}`.trim(), id);
+  });
   changed('cadets');
   return r.cadet_id;
 }

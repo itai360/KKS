@@ -133,7 +133,8 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
   const exemption = cadet ? procedureExemption(theKind, cadet.exemptions) : undefined;
   // what the ladder says for this time, today - the server's word (the course's rule for the week in it)
   const said = chosen && preview ? { step: preview.step ?? null, beyond: !!preview.beyond, why: preview.why ?? null } : null;
-  const formal = formalSet ?? !!said?.step?.note;
+  // a discipline note is the course commander's; for anyone else the ladder's word goes to him as a recommendation
+  const formal = isCommander && (formalSet ?? !!said?.step?.note);
 
   const toggleDress = (item: string) => setDress((d) => (d.includes(item) ? d.filter((x) => x !== item) : [...d, item]));
 
@@ -331,7 +332,12 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
             )}
           </div>
         )}
-        {cadet && chosen && preview && (
+        {cadet && chosen && preview && !isCommander && said?.step?.note && (
+          <div className="small proc-formal">
+            <b>המדרג קובע הערת משמעת</b> - היא ניתנת רק על ידי מפקד הקורס. הרישום יישמר, ומפקד הקורס יקבל המלצה להפוך אותו להערת משמעת.
+          </div>
+        )}
+        {cadet && chosen && preview && isCommander && (
           <label className="check proc-formal">
             <input type="checkbox" checked={formal} onChange={(e) => setFormalSet(e.target.checked)} />
             <span>

@@ -34,6 +34,7 @@ import {
   listTeams,
   saveTeam,
   updateCadet,
+  noteFromRecord,
   announceCadetStatus,
   updateExperience,
   canManageCadet,
@@ -233,6 +234,8 @@ export function v3Router(): Router {
     const c = talkCadet(me(req), p.cadetId);
     res.json({ answers: await summarizeTalk(p.type, p.transcript, c.first_name) });
   });
+  // a discipline record becomes a discipline note - the course commander's
+  r.post('/records/:id/note', (req, res) => res.json(cadetDetail(me(req), noteFromRecord(me(req), id(req.params.id)))));
   r.delete('/records/:id', (req, res) => {
     deleteRecord(me(req), id(req.params.id));
     res.json({ ok: true });

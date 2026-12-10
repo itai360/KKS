@@ -688,6 +688,7 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (v
 }
 
 function Fields({ item, cadets, people, offenses, set }: { item: SmartItem; cadets: Cadet[]; people: { id: number; displayName: string }[]; offenses: DisciplineGuide['offenses']; set: (p: Partial<SmartFields>) => void }) {
+  const commander = useSession().isCommander;
   const f = item.fields;
   const cadet = (
     <Field label="צוער" required>
@@ -723,9 +724,13 @@ function Fields({ item, cadets, people, offenses, set }: { item: SmartItem; cade
           <Field label="פירוט" className="span-2">
             <Area value={f.details} onChange={(details) => set({ details })} label="פירוט" />
           </Field>
-          <Check checked={f.formal} onChange={(formal) => set({ formal })}>
-            הערת משמעת (נספרת לשלוש)
-          </Check>
+          {commander ? (
+            <Check checked={f.formal} onChange={(formal) => set({ formal })}>
+              הערת משמעת (נספרת לשלוש)
+            </Check>
+          ) : (
+            f.formal && <span className="small muted span-2">הערת משמעת ניתנת רק על ידי מפקד הקורס - הרישום יישמר כרישום משמעת, ומפקד הקורס יקבל המלצה ממך.</span>
+          )}
         </div>
       );
     case 'procedure':

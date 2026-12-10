@@ -119,10 +119,16 @@ describe('cadets and teams (section 31)', () => {
     expect(await kinds(c.s3)).toEqual([]);
     expect(notificationsOf(c.ids.s1).map((n) => n.title)).toContain('מפק"צ 2 הוסיף רישום משמעת על דניאל כהן');
 
-    // a discipline note from another team's staff counts toward the limit, and the commanders hear of it
+    // a discipline note is the course commander's alone: anyone else's is kept as a record, the commander asked
     await c.s2.post(`/api/cadets/${a}/records`, { kind: 'discipline', body: 'הגיע ללא ציוד', formal: true });
-    expect((await c.cmd.get(`/api/cadets/${a}`)).body.cadet.disciplineNotes).toBe(1);
-    for (const id of [c.ids.cmd, c.ids.s1]) expect(notificationsOf(id).map((n) => n.title)).toContain('מפק"צ 2 נתן הערת משמעת לדניאל כהן (1 מתוך 3)');
+    const file = (await c.cmd.get(`/api/cadets/${a}`)).body;
+    expect(file.cadet.disciplineNotes).toBe(0);
+    expect(notificationsOf(c.ids.cmd).map((n) => n.title)).toContain('מפק"צ 2 ממליץ על הערת משמעת לדניאל כהן');
+    // he turns it into a note - his, nobody else's - and the team commander hears of it
+    const rec = file.records.find((r: { body: string }) => r.body === 'הגיע ללא ציוד').id;
+    expect((await c.s1.post(`/api/records/${rec}/note`)).status).toBe(403);
+    expect((await c.cmd.post(`/api/records/${rec}/note`)).body.cadet.disciplineNotes).toBe(1);
+    expect(notificationsOf(c.ids.s1).map((n) => n.title)).toContain('מפקד הקורס נתן הערת משמעת לדניאל כהן (1 מתוך 3)');
   });
 
   it('tells whoever records discipline without seeing the rest which time it is and the notes so far - not the records', async () => {
@@ -130,9 +136,9 @@ describe('cadets and teams (section 31)', () => {
     const offense = 'זמנים · איחור למסדר';
     const preview = async () => (await c.s2.get(`/api/cadets/${a}/discipline-preview?offense=${encodeURIComponent(offense)}`)).body;
     expect(await preview()).toEqual({ occurrence: 1, notes: 0, refers: false });
-    // the team commander recorded it twice, both discipline notes: the next note would go to a committee
-    await c.s1.post(`/api/cadets/${a}/records`, { kind: 'discipline', offense, body: 'פעם ראשונה', formal: true });
-    await c.s1.post(`/api/cadets/${a}/records`, { kind: 'discipline', offense, body: 'פעם שנייה', formal: true });
+    // the course commander recorded it twice, both discipline notes: the next note would go to a committee
+    await c.cmd.post(`/api/cadets/${a}/records`, { kind: 'discipline', offense, body: 'פעם ראשונה', formal: true });
+    await c.cmd.post(`/api/cadets/${a}/records`, { kind: 'discipline', offense, body: 'פעם שנייה', formal: true });
     expect(await preview()).toEqual({ occurrence: 3, notes: 2, refers: true });
     expect((await c.s2.get(`/api/cadets/${a}`)).body.records).toEqual([]);
   });

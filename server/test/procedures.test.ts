@@ -239,9 +239,10 @@ describe('by the course’s enforcement ladder', () => {
     // the second time the ladder calls for a discipline note, with the course's wording
     const preview = (await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_left' }), ladder: 'נשק · הפקרת נשק' })).body;
     expect(preview).toMatchObject({ occurrence: 2, notes: 0 });
+    // a discipline note is the course commander's: the team commander's report is kept, and the commander asked
     const second = (await report({ formal: true })).body as ProcedureSaved;
-    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: true, notes: 1 });
-    expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('נתן הערת משמעת'))).toBe(true);
+    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: false, notes: 0 });
+    expect(notificationsOf(c.ids.cmd).some((n) => n.title === 'מפק"צ 1 ממליץ על הערת משמעת לנועם לוי' || n.title.includes('ממליץ על הערת משמעת'))).toBe(true);
     // the case written in the cadet's file by its name counts too
     await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: 'נשק · הפקרת נשק', body: 'נרשם בתיק' });
     expect(((await report({})).body as ProcedureSaved).occurrence).toBe(4);
@@ -258,7 +259,7 @@ describe('by the course’s enforcement ladder', () => {
     expect((await ask()).body).toMatchObject({ occurrence: 1, step: { text: 'כתיבת תחקיר\nשיחת מפק"צ\nהערת משמעת', note: true, letter: 1 }, why: 'מחוץ לשבוע סף: הערת משמעת כבר בפעם הראשונה' });
     // a day of the threshold week: the table's step
     expect((await ask('2026-09-22')).body).toMatchObject({ step: { note: false, letter: null }, why: 'בשבוע סף: בפעם הראשונה בלי הערת משמעת' });
-    const saved = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
+    const saved = (await c.cmd.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
     expect(saved).toMatchObject({ occurrence: 1, step: { note: true, letter: 1 }, formal: true, notes: 1 });
     // the second time is the table's, the week aside
     expect((await ask()).body).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, why: null });

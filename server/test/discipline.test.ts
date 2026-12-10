@@ -162,21 +162,21 @@ describe('discipline notes', () => {
       ['איחור למסדר', 1, false],
     ]);
 
-    const first = (await c.s1.post(`/api/cadets/${cadet}/records`, record({ formal: true, offense: 'זמנים · איחור למסדר', occurredOn: '2026-09-30' }))).body as CadetDetail;
+    const first = (await c.cmd.post(`/api/cadets/${cadet}/records`, record({ formal: true, offense: 'זמנים · איחור למסדר', occurredOn: '2026-09-30' }))).body as CadetDetail;
     expect(first.cadet).toMatchObject({ disciplineNotes: 1, status: 'active', notesCommittee: null });
     expect(first.records[0]).toMatchObject({ formal: true, noteNumber: 1, occurrence: 3 });
-    expect(notificationsOf(c.ids.cmd).map((n) => n.title)).toContain('מפק"צ 1 נתן הערת משמעת לנועם לוי (1 מתוך 3)');
+    expect(notificationsOf(c.ids.s1).map((n) => n.title)).toContain('מפקד הקורס נתן הערת משמעת לנועם לוי (1 מתוך 3)'); // the team commander hears
 
-    await c.s1.post(`/api/cadets/${cadet}/records`, record({ formal: true, occurredOn: '2026-10-01' }));
-    const third = (await c.s1.post(`/api/cadets/${cadet}/records`, record({ formal: true, title: 'יציאה בלי אישור', occurredOn: '2026-10-01' }))).body as CadetDetail;
+    await c.cmd.post(`/api/cadets/${cadet}/records`, record({ formal: true, occurredOn: '2026-10-01' }));
+    const third = (await c.cmd.post(`/api/cadets/${cadet}/records`, record({ formal: true, title: 'יציאה בלי אישור', occurredOn: '2026-10-01' }))).body as CadetDetail;
     expect(third.cadet).toMatchObject({ disciplineNotes: 3, status: 'active', notesCommittee: { decision: null } });
     expect(third.records.filter((r) => r.formal).map((r) => r.noteNumber)).toEqual([3, 2, 1]);
-    expect(notificationsOf(c.ids.cmd).at(-1)).toMatchObject({ title: 'נועם לוי קיבל הערת משמעת 3 מתוך 3 ועולה לוועדת הערכה', category: 'exception' });
-    expect(notificationsOf(c.ids.s1)).toEqual([]); // the one who gave it
+    expect(notificationsOf(c.ids.s1).at(-1)).toMatchObject({ title: 'נועם לוי קיבל הערת משמעת 3 מתוך 3 ועולה לוועדת הערכה', category: 'exception' });
+    expect(notificationsOf(c.ids.cmd).filter((n) => n.title.includes('הערת משמעת'))).toEqual([]); // the one who gave it
 
     // the committee: in the evaluation file, with the reason and the file as it was, the third note included
     const committee = (await c.s1.get(`/api/evaluations/committees/${third.cadet.notesCommittee!.id}`)).body as CommitteeDetail;
-    expect(committee.committee).toMatchObject({ kind: 'ועדת הערכה', referredByName: 'מפק"צ 1', decision: null });
+    expect(committee.committee).toMatchObject({ kind: 'ועדת הערכה', referredByName: 'מפקד הקורס', decision: null });
     expect(committee.committee.reason).toBe('קיבל 3 הערות משמעת:\n1. 30.09.2026 - איחור למסדר\n2. 01.10.2026 - הערת משמעת\n3. 01.10.2026 - יציאה בלי אישור');
     expect(committee.file.discipline.filter((r) => r.formal)).toHaveLength(3);
     const [row] = (await c.cmd.get('/api/evaluations')).body as EvaluationListItem[];
@@ -188,7 +188,7 @@ describe('discipline notes', () => {
     expect(await list(c.s2)).toMatchObject({ disciplineNotes: 0, notesCommittee: null });
 
     // a note given by mistake is deleted before the committee decides: the referral is cancelled
-    await c.s1.del(`/api/records/${third.records[0].id}`);
+    await c.cmd.del(`/api/records/${third.records[0].id}`);
     d = await detail();
     expect(d.cadet).toMatchObject({ disciplineNotes: 2, notesCommittee: null });
     expect((await c.cmd.get(`/api/evaluations/${cadet}`)).body.committees).toEqual([]);
@@ -197,14 +197,14 @@ describe('discipline notes', () => {
   it('the committee decides; a decided committee stays, and an open one is not doubled', async () => {
     // a committee the commander opened by hand: the third note does not open another
     const manual = (await c.cmd.post(`/api/evaluations/${cadet}/committees`, { kind: 'ועדת חריגים' })).body as EvaluationFile;
-    for (let i = 0; i < 3; i++) await c.s1.post(`/api/cadets/${cadet}/records`, record({ formal: true }));
+    for (let i = 0; i < 3; i++) await c.cmd.post(`/api/cadets/${cadet}/records`, record({ formal: true }));
     let file = (await c.cmd.get(`/api/evaluations/${cadet}`)).body as EvaluationFile;
     expect(file.committees.map((x) => x.kind)).toEqual(['ועדת חריגים']);
     expect((await detail()).cadet.notesCommittee).toBeNull();
     await c.cmd.del(`/api/evaluations/committees/${manual.committees[0].id}`);
 
     // the fourth note, with no committee open, opens one; its decision dismisses
-    const d = (await c.s1.post(`/api/cadets/${cadet}/records`, record({ formal: true }))).body as CadetDetail;
+    const d = (await c.cmd.post(`/api/cadets/${cadet}/records`, record({ formal: true }))).body as CadetDetail;
     const id = d.cadet.notesCommittee!.id;
     await c.cmd.post(`/api/evaluations/committees/${id}/decision`, { decision: 'dismissed', text: 'הוחלט להדיח' });
     expect((await detail()).cadet).toMatchObject({ status: 'dropped', notesCommittee: { id, decision: 'dismissed' } });
@@ -217,7 +217,7 @@ describe('discipline notes', () => {
 
   it('the commanders see this week, who has notes, and the latest records - of their own cadets', async () => {
     await c.s1.post(`/api/cadets/${cadet}/records`, record({ offense: 'זמנים · איחור למסדר', occurredOn: '2026-09-28' }));
-    await c.s1.post(`/api/cadets/${cadet}/records`, record({ offense: 'זמנים · איחור למסדר', formal: true, occurredOn: '2026-09-30' }));
+    await c.cmd.post(`/api/cadets/${cadet}/records`, record({ offense: 'זמנים · איחור למסדר', formal: true, occurredOn: '2026-09-30' }));
     await c.s1.post(`/api/cadets/${cadet}/records`, record({ title: 'ישן', occurredOn: '2026-09-20' })); // last week
     const o = (await c.s1.get('/api/discipline/overview')).body as DisciplineOverview;
     expect(o).toMatchObject({ managed: 1, week: { events: 2, notes: 1, byCategory: [{ category: 'זמנים', count: 2 }] } });
@@ -257,7 +257,7 @@ describe('discipline notes', () => {
     const log = (await c.s1.get('/api/discipline/log?from=2026-09-27&to=2026-10-03')).body as DisciplineLogEntry[];
     expect(log.map((r) => [r.occurredOn, r.category, r.offense, r.occurrence, r.formal, r.noteNumber, r.authorName])).toEqual([
       ['2026-09-28', 'זמנים', 'איחור למסדר', 1, false, null, 'מפק"צ 1'],
-      ['2026-09-30', 'זמנים', 'איחור למסדר', 2, true, 1, 'מפק"צ 1'],
+      ['2026-09-30', 'זמנים', 'איחור למסדר', 2, true, 1, 'מפקד הקורס'],
     ]);
     expect((await c.s1.get('/api/discipline/log')).body).toHaveLength(3);
     expect((await c.s2.get('/api/discipline/log')).body).toEqual([]);
@@ -265,7 +265,7 @@ describe('discipline notes', () => {
 
   it('a cadet who already left gets no committee', async () => {
     await c.cmd.patch(`/api/cadets/${cadet}`, { status: 'dropped' });
-    for (let i = 0; i < 3; i++) await c.s1.post(`/api/cadets/${cadet}/records`, record({ formal: true }));
+    for (let i = 0; i < 3; i++) await c.cmd.post(`/api/cadets/${cadet}/records`, record({ formal: true }));
     expect((await detail()).cadet).toMatchObject({ status: 'dropped', disciplineNotes: 3, notesCommittee: null });
   });
 
