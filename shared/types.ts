@@ -1220,6 +1220,8 @@ export interface Cadet {
   emergency: CadetEmergency;
   notes: string;
   status: CadetStatus;
+  /** why the cadet left (הודח / פרש), as whoever changed the status wrote it - '' while active */
+  statusReason: string;
   recordCount: number;
   lastRecordAt: string | null;
   avgScore: number | null;

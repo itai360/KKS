@@ -18750,3 +18750,10 @@ a.grade-cadet:hover {
 
 /* the grade import: which fitness test a fitness sheet belongs to */
 .grade-fitness { display: grid; gap: 6px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2, var(--bg)); }
+
+/* a cadet out of the course: why, and the news to the staff again */
+.status-reason { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 14px; margin-bottom: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel, transparent); }
+.status-reason.t-red { border-color: color-mix(in srgb, var(--red, #c0392b) 35%, var(--line)); background: color-mix(in srgb, var(--red, #c0392b) 7%, transparent); }
+.status-reason.t-blue { border-color: color-mix(in srgb, var(--blue, #2c6cb0) 35%, var(--line)); background: color-mix(in srgb, var(--blue, #2c6cb0) 7%, transparent); }
+.status-reason-text { flex: 1 1 240px; line-height: 1.5; }
+.status-reason-actions { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -324,12 +324,13 @@ function CadetForm({ cadet, teams, defaultTeam, onClose }: { cadet?: Cadet; team
   const [teamId, setTeamId] = useState<string>(String(cadet?.teamId ?? defaultTeam ?? teams[0]?.id ?? ''));
   const [status, setStatus] = useState<CadetStatus>(cadet?.status ?? 'active');
   const [notes, setNotes] = useState(cadet?.notes ?? '');
+  const [statusReason, setStatusReason] = useState(cadet?.statusReason ?? '');
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setError(null);
     // the notes are the personal file's: whoever does not see them does not send them
     const seesNotes = !cadet || cadet.canManage;
-    const body = { firstName, lastName, personalNumber, phone, ...(seesNotes ? { notes } : {}), status, ...(isCommander || !cadet || cadet.canMove ? { teamId: teamId ? Number(teamId) : null } : {}) };
+    const body = { firstName, lastName, personalNumber, phone, ...(seesNotes ? { notes } : {}), status, ...(cadet && status !== 'active' ? { statusReason: statusReason.trim() } : {}), ...(isCommander || !cadet || cadet.canMove ? { teamId: teamId ? Number(teamId) : null } : {}) };
     // moved away by the team commander: the cadet is another team's now, out of their list
     const movedAway = !!cadet && !isCommander && !!teamId && Number(teamId) !== cadet.teamId;
     try {
@@ -395,6 +396,11 @@ function CadetForm({ cadet, teams, defaultTeam, onClose }: { cadet?: Cadet; team
                 </option>
               ))}
             </Select>
+          </Field>
+        )}
+        {cadet && status === 'dropped' && (
+          <Field label="למה הודח / פרש?" className="span-2" hint={cadet.status !== 'dropped' ? 'כל הסגל יקבל עדכון לטלפון, עם הסיבה' : undefined}>
+            <textarea className="textarea" rows={2} value={statusReason} onChange={(e) => setStatusReason(e.target.value)} placeholder="למשל: פרש לבקשתו / הודח בוועדת הערכה" />
           </Field>
         )}
         {(!cadet || cadet.canManage) && (
@@ -822,6 +828,7 @@ export function CadetPage() {
           </>
         }
       />
+      <StatusReason cadet={c} />
       {team.length > 1 && (
         <div className="eval-nav no-print">
           <DocPager prev={prev} next={next} noun="צוערי הצוות" position={`${at + 1} מתוך ${team.length}${c.teamName ? ` ב${c.teamName}` : ''}`} />
@@ -915,21 +922,87 @@ export function CadetPage() {
 
 /** The cadet's status next to the name: green while active, red when dismissed or withdrew; managers change it right there. */
 function StatusPill({ cadet }: { cadet: Cadet }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [to, setTo] = useState<CadetStatus | null>(null);
   const tone = `status-pill t-${CADET_STATUS_TONES[cadet.status]}`;
   if (!cadet.canEdit) return <span className={tone}>{CADET_STATUS_LABELS[cadet.status]}</span>;
-  const change = async (status: CadetStatus) => {
-    if (
-      status === 'dropped' &&
-      !(await ask({ title: `לסמן את ${cadet.fullName} כ"${CADET_STATUS_LABELS.dropped}"?`, body: 'הצוער יצא מרשימת הצוערים הפעילים. התיק נשמר, ואפשר להחזיר אותו בכל עת.', confirm: 'סימון' }))
-    )
-      return;
+  return (
+    <>
+      <Select fit className={tone} value={cadet.status} onChange={(e) => setTo(e.target.value as CadetStatus)} aria-label="סטטוס הצוער" title="שינוי סטטוס">
+        {CADET_STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {CADET_STATUS_LABELS[s]}
+          </option>
+        ))}
+      </Select>
+      {to && <StatusDialog cadet={cadet} to={to} onClose={() => setTo(null)} />}
+    </>
+  );
+}
+
+/** A status change - and, leaving the course, why: it goes with the news to every staff member's phone. */
+function StatusDialog({ cadet, to, onClose }: { cadet: Cadet; to: CadetStatus; onClose: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState(to === cadet.status ? cadet.statusReason : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/api/cadets/${cadet.id}`, { status: to, ...(to !== 'active' ? { statusReason: reason.trim() } : {}) });
+      emitLocalChange('cadets');
+      toast({ title: `${cadet.fullName}: ${CADET_STATUS_LABELS[to]} - הסגל עודכן`, tone: CADET_STATUS_TONES[to] });
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={`${cadet.fullName} - ${CADET_STATUS_LABELS[to]}`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-primary" disabled={busy} onClick={() => void save()}>
+            <Icon name="bell" /> שמירה ועדכון הסגל
+          </button>
+          <button className="btn btn-ghost" onClick={onClose}>
+            ביטול
+          </button>
+        </>
+      }
+    >
+      <p className="muted mb-12">
+        {to === 'dropped'
+          ? 'הצוער יצא מרשימת הצוערים הפעילים. התיק נשמר, ואפשר להחזיר אותו בכל עת.'
+          : to === 'graduated'
+            ? 'הצוער יסומן כמי שסיים את הקורס. התיק נשמר.'
+            : 'הצוער יחזור לרשימת הצוערים הפעילים.'}{' '}
+        כל הסגל יקבל עדכון לטלפון.
+      </p>
+      {to === 'dropped' && (
+        <Field label="למה הודח / פרש?">
+          <textarea className="textarea" rows={3} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="למשל: פרש לבקשתו / הודח בוועדת הערכה" />
+        </Field>
+      )}
+      <ErrorBox error={error} />
+    </Modal>
+  );
+}
+
+/** Out of the course: why, and the news to the staff once more (it went when the status changed). */
+function StatusReason({ cadet }: { cadet: Cadet }) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (cadet.status === 'active' || (!cadet.statusReason && !cadet.canEdit)) return null;
+  const resend = async () => {
+    if (!(await ask({ title: `לשלוח שוב לכל הסגל את העדכון על ${cadet.fullName}?`, body: `"${CADET_STATUS_LABELS[cadet.status]}"${cadet.statusReason ? ` - ${cadet.statusReason}` : ''}`, confirm: 'שליחה' }))) return;
     setBusy(true);
     try {
-      await api.patch(`/api/cadets/${cadet.id}`, { status });
-      emitLocalChange('cadets');
-      toast({ title: `${cadet.fullName}: ${CADET_STATUS_LABELS[status]}`, tone: CADET_STATUS_TONES[status] });
+      const r = await api.post<{ sent: number }>(`/api/cadets/${cadet.id}/status-news`, {});
+      toast({ title: `העדכון נשלח ל-${r.sent} אנשי סגל`, tone: 'green' });
     } catch (e) {
       toast({ title: (e as Error).message, tone: 'red' });
     } finally {
@@ -937,13 +1010,71 @@ function StatusPill({ cadet }: { cadet: Cadet }) {
     }
   };
   return (
-    <Select fit className={tone} value={cadet.status} disabled={busy} onChange={(e) => void change(e.target.value as CadetStatus)} aria-label="סטטוס הצוער" title="שינוי סטטוס">
-      {CADET_STATUSES.map((s) => (
-        <option key={s} value={s}>
-          {CADET_STATUS_LABELS[s]}
-        </option>
-      ))}
-    </Select>
+    <div className={`status-reason t-${CADET_STATUS_TONES[cadet.status]}`}>
+      <div className="status-reason-text">
+        <span className="strong">{CADET_STATUS_LABELS[cadet.status]}</span>
+        {cadet.statusReason ? <span> - {cadet.statusReason}</span> : cadet.status === 'dropped' && <span className="muted"> - לא נכתבה סיבה</span>}
+      </div>
+      {cadet.canEdit && (
+        <div className="status-reason-actions">
+          {cadet.status === 'dropped' && (
+            <button className="btn btn-sm btn-ghost" onClick={() => setEditing(true)}>
+              <Icon name="edit" /> {cadet.statusReason ? 'עריכת הסיבה' : 'הוספת סיבה'}
+            </button>
+          )}
+          <button className="btn btn-sm" disabled={busy} onClick={() => void resend()}>
+            <Icon name="bell" /> שליחת עדכון לסגל
+          </button>
+        </div>
+      )}
+      {editing && <ReasonDialog cadet={cadet} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+/** the reason alone - and, once written, the news with it to the staff if asked */
+function ReasonDialog({ cadet, onClose }: { cadet: Cadet; onClose: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState(cadet.statusReason);
+  const [tell, setTell] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.patch(`/api/cadets/${cadet.id}`, { statusReason: reason.trim() });
+      const r = tell ? await api.post<{ sent: number }>(`/api/cadets/${cadet.id}/status-news`, {}) : null;
+      emitLocalChange('cadets');
+      toast({ title: r ? `הסיבה נשמרה ונשלחה ל-${r.sent} אנשי סגל` : 'הסיבה נשמרה', tone: 'green' });
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={`למה ${cadet.fullName} הודח / פרש?`}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-primary" disabled={busy} onClick={() => void save()}>
+            שמירה
+          </button>
+          <button className="btn btn-ghost" onClick={onClose}>
+            ביטול
+          </button>
+        </>
+      }
+    >
+      <Field label="הסיבה">
+        <textarea className="textarea" rows={3} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="למשל: פרש לבקשתו / הודח בוועדת הערכה" />
+      </Field>
+      <label className="check mt-12">
+        <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} /> לשלוח לכל הסגל עדכון לטלפון, עם הסיבה
+      </label>
+      <ErrorBox error={error} />
+    </Modal>
   );
 }
 

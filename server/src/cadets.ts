@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 import {
+  CADET_STATUS_LABELS,
   CADET_STATUSES,
   committeeTo,
   DISCIPLINE_COMMITTEE_KIND,
@@ -24,7 +25,7 @@ import { DRESS_ITEMS, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, proc
 import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
 import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team } from '../../shared/types';
-import { commanderIds, getUserRow, type UserRow } from './auth';
+import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
 import { enforcedCase, ladderStepOn } from './discipline';
@@ -111,6 +112,7 @@ export interface CadetRow {
   emergency_address: string;
   notes: string;
   status: CadetStatus;
+  status_reason: string;
 }
 
 const CADET_BASE = `
@@ -206,6 +208,7 @@ export function toCadet(actor: UserRow, c: CadetRow, records: RecordRow[]): Cade
     emergency: { name: c.emergency_name ?? '', relation: c.emergency_relation ?? '', phone: c.emergency_phone ?? '', address: c.emergency_address ?? '' },
     notes: canManageCadet(actor, c) ? c.notes : '',
     status: c.status,
+    statusReason: c.status === 'active' ? '' : (c.status_reason ?? ''),
     recordCount: visible.length,
     lastRecordAt: visible.reduce<string | null>((m, r) => (m && m > r.created_at ? m : r.created_at), null),
     avgScore: scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null,
@@ -332,6 +335,7 @@ export const cadetSchema = z.object({
     .optional(),
   notes: z.string().max(4000).optional().default(''),
   status: z.enum(CADET_STATUSES).optional().default('active'),
+  statusReason: z.string().trim().max(1000).optional(),
 });
 
 function teamCommander(teamId: number | null | undefined): number | null {
@@ -339,6 +343,36 @@ function teamCommander(teamId: number | null | undefined): number | null {
   const t = db().get<{ commander_id: number | null }>('SELECT commander_id FROM teams WHERE id = ?', teamId);
   if (!t) throw badRequest('הצוות לא נמצא');
   return t.commander_id;
+}
+
+/** the cadet's status, as news to every staff member's phone (besides who changed it) */
+function tellStaff(actor: UserRow, cadetId: number): void {
+  const c = cadetRow(cadetId);
+  const name = `${c.first_name} ${c.last_name}`.trim();
+  const title =
+    c.status === 'active' ? `${name} חזר לסטטוס פעיל` : c.status === 'dropped' ? `${name} - ${CADET_STATUS_LABELS.dropped}` : `${name} סיים את הקורס`;
+  const body = [c.team_name, c.status !== 'active' && c.status_reason].filter(Boolean).join(' · ');
+  notify([...commanderIds(), ...staffIds()], { type: 'cadet_status', category: 'info', title, body, link: `/cadets/${cadetId}`, ref: `cadet:${cadetId}` }, actor.id);
+}
+
+/** many cadets' status at once (the list's bulk action): one message, not one a cadet */
+export function tellStaffMany(actor: UserRow, cadetIds: number[]): void {
+  if (cadetIds.length === 1) return tellStaff(actor, cadetIds[0]);
+  if (!cadetIds.length) return;
+  const rows = cadetIds.map(cadetRow);
+  const status = rows[0].status;
+  const names = rows.map((c) => `${c.first_name} ${c.last_name}`.trim());
+  const title = `${cadetIds.length} צוערים - ${status === 'active' ? 'חזרו לסטטוס פעיל' : status === 'graduated' ? 'סיימו את הקורס' : CADET_STATUS_LABELS.dropped}`;
+  const body = names.length > 8 ? `${names.slice(0, 8).join(', ')} ועוד ${names.length - 8}` : names.join(', ');
+  notify([...commanderIds(), ...staffIds()], { type: 'cadet_status', category: 'info', title, body, link: '/cadets' }, actor.id);
+}
+
+/** says the cadet's status to the staff again - e.g. once the reason is written */
+export function announceCadetStatus(actor: UserRow, cadetId: number): number {
+  const c = cadetRow(cadetId);
+  if (!canEditCadet(actor, c)) throw forbidden();
+  tellStaff(actor, cadetId);
+  return [...new Set([...commanderIds(), ...staffIds()])].filter((u) => u !== actor.id).length;
 }
 
 export function createCadet(actor: UserRow, raw: z.input<typeof cadetSchema>): number {
@@ -365,7 +399,8 @@ export function createCadet(actor: UserRow, raw: z.input<typeof cadetSchema>): n
   return id;
 }
 
-export function updateCadet(actor: UserRow, id: number, raw: Partial<z.input<typeof cadetSchema>>): void {
+/** returns whether the status changed; `quiet` leaves the news to the staff to the caller (a bulk change says it once) */
+export function updateCadet(actor: UserRow, id: number, raw: Partial<z.input<typeof cadetSchema>>, { quiet = false } = {}): boolean {
   const cur = cadetRow(id);
   if (!canEditCadet(actor, cur)) throw forbidden();
   const p = patchSchema(cadetSchema).parse(raw);
@@ -394,14 +429,20 @@ export function updateCadet(actor: UserRow, id: number, raw: Partial<z.input<typ
     nowIso(),
     id,
   );
-  if (p.status && p.status !== cur.status) {
+  const status = p.status ?? cur.status;
+  // why he left: kept while he is out of the course, gone once he is back
+  const reason = status === 'active' ? '' : (p.statusReason ?? cur.status_reason ?? '');
+  if (reason !== (cur.status_reason ?? '')) db().run('UPDATE cadets SET status_reason = ? WHERE id = ?', reason, id);
+  if (status !== cur.status) {
     logActivity({ userId: actor.id, action: 'cadet_status', text: `${actor.display_name} עדכן את סטטוס הצוער ${cur.first_name} ${cur.last_name}` });
+    if (!quiet) tellStaff(actor, id);
   }
   if (p.teamId !== undefined && p.teamId !== cur.team_id) {
     const to = p.teamId ? db().get<{ name: string }>('SELECT name FROM teams WHERE id = ?', p.teamId)?.name : null;
     logActivity({ userId: actor.id, action: 'cadet_team', text: `${actor.display_name} העביר את הצוער ${cur.first_name} ${cur.last_name} ${to ? `לצוות ${to}` : 'אל מחוץ לצוותים'}` });
   }
   changed('cadets');
+  return status !== cur.status;
 }
 
 export function deleteCadet(actor: UserRow, id: number): void {

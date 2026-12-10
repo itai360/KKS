@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { CADET_STATUSES, PRIORITIES } from '../../shared/constants';
 import { addDays, localDateKey, localTime, zonedIso } from '../../shared/dates';
 import type { UserRow } from './auth';
-import { deleteCadet, deleteExperience, deleteTeam, updateCadet } from './cadets';
+import { deleteCadet, deleteExperience, deleteTeam, tellStaffMany, updateCadet } from './cadets';
 import { badRequest, forbidden, HttpError, nowIso, tz } from './core';
 import { db } from './db';
 import { deleteDebrief } from './debriefs';
@@ -25,7 +25,8 @@ import type { StaffAbility } from '../../shared/permissions';
 
 type Value = string | number | boolean | null | undefined;
 /** commander: the commander's alone; ability: the commander's, and the staff's where he lets them */
-type Op = { commander?: boolean; ability?: StaffAbility; run: (actor: UserRow, id: number, value: Value) => void };
+/** `run` may say the item really changed (true); `after` then gets those - e.g. to tell about all of them at once */
+type Op = { commander?: boolean; ability?: StaffAbility; run: (actor: UserRow, id: number, value: Value) => unknown; after?: (actor: UserRow, changedIds: number[]) => void };
 
 const toId = (v: Value) => (v === null || v === undefined || v === '' ? null : Number(v));
 const days = (v: Value) => {
@@ -73,7 +74,7 @@ const OPS: Record<string, Record<string, Op>> = {
   cadets: {
     delete: { run: (a, id) => deleteCadet(a, id) },
     team: { run: (a, id, v) => updateCadet(a, id, { teamId: toId(v) }) },
-    status: { run: (a, id, v) => updateCadet(a, id, { status: oneOf(CADET_STATUSES, v) }) },
+    status: { run: (a, id, v) => updateCadet(a, id, { status: oneOf(CADET_STATUSES, v) }, { quiet: true }), after: tellStaffMany },
   },
   teams: {
     delete: { commander: true, run: (_a, id) => deleteTeam(id) },
@@ -166,16 +167,18 @@ export function runBulk(actor: UserRow, raw: z.input<typeof bulkSchema>): BulkRe
   if (op.commander && !isCommander(actor)) throw forbidden('הפעולה הזו שמורה למפקד הקורס');
   if (op.ability && !may(actor, op.ability)) throw forbidden('מפקד הקורס לא פתח את הפעולה הזו לסגל');
   const result: BulkResult = { done: 0, failed: [] };
+  const changedIds: number[] = [];
   db().tx(() => {
     for (const id of [...new Set(ids)]) {
       try {
-        db().tx(() => op.run(actor, id, value)); // an item that fails is rolled back alone
+        if (db().tx(() => op.run(actor, id, value)) === true) changedIds.push(id); // an item that fails is rolled back alone
         result.done++;
       } catch (e) {
         result.failed.push({ id, error: e instanceof HttpError ? e.message : 'שגיאה' });
         if (!(e instanceof HttpError)) console.error('[bulk]', entity, action, id, e);
       }
     }
+    op.after?.(actor, changedIds);
   });
   return result;
 }

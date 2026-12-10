@@ -34,6 +34,7 @@ import {
   listTeams,
   saveTeam,
   updateCadet,
+  announceCadetStatus,
   updateExperience,
   canManageCadet,
   cadetRow,
@@ -189,6 +190,8 @@ export function v3Router(): Router {
     updateCadet(me(req), id(req.params.id), req.body);
     res.json(cadetDetail(me(req), id(req.params.id)));
   });
+  // the cadet's status to every staff member's phone again (it goes by itself when the status changes)
+  r.post('/cadets/:id/status-news', (req, res) => res.json({ sent: announceCadetStatus(me(req), id(req.params.id)) }));
   // the course commander, or the cadet's team commander
   r.delete('/cadets/:id', (req, res) => {
     deleteCadet(me(req), id(req.params.id));
