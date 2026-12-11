@@ -355,7 +355,7 @@ export function halfSpan(week: number): [number, number] {
 
 /** a week's own words, from its name on the weeks screen: "שבוע 3 - שטח" → "שטח" (none when it is only a number) */
 export function weekTitleOf(name: string): string {
-  return name.replace(/^\s*שבוע\s*\d+(?:\s*-\s*\d+)?\s*[-–:,]?\s*/, '').trim();
+  return name.replace(/^\s*שבוע\s*\d+(?:\s*-\s*\d+)?\s*[-–:,·|]?\s*/, '').trim();
 }
 
 const titleWords = (title: string) =>

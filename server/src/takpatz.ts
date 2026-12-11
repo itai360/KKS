@@ -3,6 +3,7 @@
 // one is checked here against the team of the cadet it touches, whatever the screen shows. The cadets
 // are the course's own (one list); what the takpatz adds to each is theirs by the cadet's id.
 
+import { planWeeksOf } from './takpatzWeeks';
 import { z } from 'zod';
 import { isDateKey } from '../../shared/dates';
 import {
@@ -27,8 +28,6 @@ import {
   weekClashes,
   slotWeeks,
   weekOfSlot,
-  weekTitleOf,
-  type CatalogKind,
   weekRange,
   type PlacementStatus,
   type StageKey,
@@ -288,31 +287,11 @@ function teamTracking(teamId: number, cadets: TakpatzCadet[], placements: Takpat
   return out.sort((a, b) => weekOf(a) - weekOf(b) || a.cadetName.localeCompare(b.cadetName, 'he') || a.label.localeCompare(b.label, 'he'));
 }
 
-/** the plan's weeks by the weeks screen: each number's title there (its name without "שבוע N"), the usual one where
- * the screen has none */
-function planWeeks(): { n: number; title: string; label: string; startDate: string | null; endDate: string | null }[] {
-  const course = new Map(
-    db()
-      .all<{ number: number; name: string; start_date: string; end_date: string }>('SELECT number, name, start_date, end_date FROM weeks ORDER BY start_date, number')
-      .map((w) => [w.number, w]),
-  );
-  return TAKPATZ_WEEKS.map((w) => {
-    const c = course.get(w.n);
-    return { n: w.n, title: (c && weekTitleOf(c.name)) || w.title, label: w.label ?? String(w.n), startDate: c?.start_date ?? null, endDate: c?.end_date ?? null };
-  });
-}
-
-/** a command experience's week by the weeks screen's titles - unless the commander set it by hand */
-function liveWeek<T extends { kind: CatalogKind; name: string; week: number | null }>(r: T, weeks = planWeeks()): T {
-  if (r.kind !== 'command_team' || r.week !== weekOfSlot(r.kind, r.name)) return r;
-  return { ...r, week: weekOfSlot(r.kind, r.name, weeks) ?? r.week };
-}
+const planWeeks = () => planWeeksOf(db());
 
 function catalog(): TakpatzCatalogItem[] {
-  const weeks = planWeeks();
   return db()
-    .all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week FROM takpatz_catalog ORDER BY half, sort, id')
-    .map((r) => liveWeek(r, weeks));
+    .all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week FROM takpatz_catalog ORDER BY half, sort, id');
 }
 
 /** the options of a column (the thirds), in their order */
@@ -724,7 +703,7 @@ interface SlotRow {
 function slotRow(id: number): SlotRow {
   const r = db().get<SlotRow>('SELECT id, half, kind, name, week FROM takpatz_catalog WHERE id = ?', id);
   if (!r) throw notFound('ההתנסות לא נמצאה במאגר');
-  return liveWeek(r);
+  return r;
 }
 
 /** the team's placements in a slot of the main plan, in their order */
@@ -1089,8 +1068,11 @@ export function addCatalogItem(actor: UserRow, raw: unknown): TakpatzCatalogItem
   const x = catalogSchema.parse(raw);
   const sort = (db().get<{ s: number | null }>('SELECT max(sort) AS s FROM takpatz_catalog')?.s ?? 0) + 1;
   // the command of a week is in that week (by its name), unless said otherwise
-  const week = x.week !== undefined ? x.week : weekOfSlot(x.kind, x.name);
-  db().run('INSERT INTO takpatz_catalog(half, kind, name, sort, week, created_at) VALUES (?, ?, ?, ?, ?, ?)', x.half, x.kind, x.name, sort, week, nowIso());
+  const week = x.week !== undefined ? x.week : weekOfSlot(x.kind, x.name, planWeeks());
+  db().run(
+    'INSERT INTO takpatz_catalog(half, kind, name, sort, week, week_set, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    x.half, x.kind, x.name, sort, week, x.week !== undefined ? 1 : 0, nowIso(),
+  );
   changed('takpatz');
   return catalog();
 }
@@ -1106,6 +1088,8 @@ export function updateCatalogItem(actor: UserRow, id: number, raw: unknown): Tak
   const week = x.week !== undefined ? x.week : cur.week;
   db().tx(() => {
     db().run('UPDATE takpatz_catalog SET name = ?, sort = ?, week = ? WHERE id = ?', x.name ?? cur.name, x.sort ?? cur.sort, week, id);
+    // a week set by hand stays; "ללא שבוע"... also by hand
+    if (x.week !== undefined) db().run('UPDATE takpatz_catalog SET week_set = 1 WHERE id = ?', id);
     // its week moved: those placed in it move with it, in every team (one record each, no copies)
     if (week !== cur.week) {
       db().run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = 1 WHERE catalog_id = ?', week, week, id);

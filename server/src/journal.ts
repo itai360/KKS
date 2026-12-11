@@ -8,6 +8,7 @@ import { sendPush } from './push';
 import { pushContent } from './pushText';
 import { broadcast, pushNotification, pushNotificationState, type Topic } from './realtime';
 import { forgetStaffGroups } from './staffGroups';
+import { syncSlotWeeks } from './takpatzWeeks';
 
 /** something automation does once (a reminder, a daily brief): true the first time for a key */
 export function firstTime(key: string): boolean {
@@ -21,6 +22,11 @@ export const taskChanges = (): number => taskChangeCount;
 export function changed(...topics: Topic[]): void {
   forgetStaffGroups();
   if (topics.includes('tasks')) taskChangeCount++;
+  // the weeks screen changed: the takpatz's weeks follow it
+  if (topics.includes('weeks')) {
+    syncSlotWeeks(db());
+    if (!topics.includes('takpatz')) topics = [...topics, 'takpatz'];
+  }
   db().onCommit(() => broadcast(...topics));
 }
 

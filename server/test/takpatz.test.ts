@@ -651,15 +651,23 @@ describe('the halves and the weeks', () => {
     expect((await c.cmd.patch(`/api/takpatz/placements/${p.id}`, { cadetId: stranger })).status).toBe(400);
   });
 
-  it('the weeks are the weeks screen\'s: their titles, and the week of a command experience by them', async () => {
-    const put = (n: number, name: string, start: string) =>
-      db().run('INSERT INTO weeks(number, name, start_date, end_date, created_at) VALUES (?, ?, ?, ?, ?)', n, name, start, start, '2026-10-01').id;
-    const made = [put(3, 'שבוע 3 - פרט', '2026-11-01'), put(4, 'שבוע 4 - שטח', '2026-11-08'), put(5, 'שבוע 5', '2026-11-15')];
+  it('the weeks are the weeks screen\'s, in its order: titles, command experiences and those planned in them', async () => {
+    const field = await slot('ממ"ש שטח');
+    const planned = (await c.s1.post('/api/takpatz/slots/assign', { cadetId: ids['גלעד'], catalogId: field.id })).body.placement;
+    expect(planned).toMatchObject({ weekFrom: 3, weekTo: 3 });
+    // the course's weeks by the calendar's numbers, פרט before שטח
+    const names = ['סף', 'לבנת היסוד', 'המקצוע הצבאי', 'פרט', 'שטח', 'מנהיגות', 'זהות', 'סד"ח', 'מסכמים', 'מסכמים'];
+    const made: number[] = [];
+    for (const [i, name] of names.entries()) {
+      const start = `2027-0${1 + Math.floor(i / 4)}-${String(1 + (i % 4) * 7).padStart(2, '0')}`;
+      made.push((await c.cmd.post('/api/weeks', { name: `שבוע ${40 + i} - ${name}`, startDate: start, endDate: start })).body.id);
+    }
     try {
       const v = (await c.s1.get(`/api/takpatz/teams/${team1}`)).body;
-      expect(v.weeks.slice(3, 6).map((w: { title: string }) => w.title)).toEqual(['פרט', 'שטח', 'מנהיגות']);
+      expect(v.weeks.map((w: { title: string }) => w.title)).toEqual(['סף', 'לבנת היסוד', 'המקצוע הצבאי', 'פרט', 'שטח', 'מנהיגות', 'זהות', 'סד"ח', 'מסכמים']);
       expect(await slot('ממ"ש שטח')).toMatchObject({ week: 4 });
       expect(await slot('ממ"ש פרט', 2)).toMatchObject({ week: 3 });
+      expect((await placementsOf()).find((x) => x.id === planned.id)).toMatchObject({ weekFrom: 4, weekTo: 4 });
       const p = (await c.s1.post('/api/takpatz/slots/assign', { cadetId: ids['גלעד'], catalogId: (await slot('מ"כ שטח')).id })).body.placement;
       expect(p).toMatchObject({ weekFrom: 4, weekTo: 4 });
     } finally {
