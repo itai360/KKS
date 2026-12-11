@@ -353,9 +353,23 @@ export function halfSpan(week: number): [number, number] {
   return HALF_WEEKS[halfOfWeek(week) ?? 1];
 }
 
-/** the week a command experience's name says (the commanding of a week: "ממ"ש שטח", "מ"כ שטח") - none for others */
-export function weekOfSlot(kind: CatalogKind, name: string): number | null {
+/** a week's own words, from its name on the weeks screen: "שבוע 3 - שטח" → "שטח" (none when it is only a number) */
+export function weekTitleOf(name: string): string {
+  return name.replace(/^\s*שבוע\s*\d+(?:\s*-\s*\d+)?\s*[-–:,]?\s*/, '').trim();
+}
+
+const titleWords = (title: string) =>
+  flatWords(title)
+    .split(' ')
+    .filter((w) => w.length >= 3 && w !== 'שבוע');
+
+/** the week a command experience's name says (the commanding of a week: "ממ"ש שטח", "מ"כ שטח") - none for others.
+ * The weeks' titles are the course's own (the weeks screen) when given; the usual titles otherwise */
+export function weekOfSlot(kind: CatalogKind, name: string, weeks: readonly { n: number; title: string }[] = TAKPATZ_WEEKS): number | null {
   if (kind !== 'command_team') return null;
+  const words = flatWords(name).split(' ');
+  const hit = weeks.find((w) => titleWords(w.title).some((t) => words.includes(t) || words.includes(t.replace(/^ה/, '')) || words.includes(`ה${t}`)));
+  if (hit) return hit.n;
   const n = flatWords(name);
   return WEEK_WORDS.find(([re]) => re.test(n))?.[1] ?? null;
 }

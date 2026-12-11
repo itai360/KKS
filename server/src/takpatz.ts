@@ -27,6 +27,8 @@ import {
   weekClashes,
   slotWeeks,
   weekOfSlot,
+  weekTitleOf,
+  type CatalogKind,
   weekRange,
   type PlacementStatus,
   type StageKey,
@@ -286,8 +288,31 @@ function teamTracking(teamId: number, cadets: TakpatzCadet[], placements: Takpat
   return out.sort((a, b) => weekOf(a) - weekOf(b) || a.cadetName.localeCompare(b.cadetName, 'he') || a.label.localeCompare(b.label, 'he'));
 }
 
+/** the plan's weeks by the weeks screen: each number's title there (its name without "שבוע N"), the usual one where
+ * the screen has none */
+function planWeeks(): { n: number; title: string; label: string; startDate: string | null; endDate: string | null }[] {
+  const course = new Map(
+    db()
+      .all<{ number: number; name: string; start_date: string; end_date: string }>('SELECT number, name, start_date, end_date FROM weeks ORDER BY start_date, number')
+      .map((w) => [w.number, w]),
+  );
+  return TAKPATZ_WEEKS.map((w) => {
+    const c = course.get(w.n);
+    return { n: w.n, title: (c && weekTitleOf(c.name)) || w.title, label: w.label ?? String(w.n), startDate: c?.start_date ?? null, endDate: c?.end_date ?? null };
+  });
+}
+
+/** a command experience's week by the weeks screen's titles - unless the commander set it by hand */
+function liveWeek<T extends { kind: CatalogKind; name: string; week: number | null }>(r: T, weeks = planWeeks()): T {
+  if (r.kind !== 'command_team' || r.week !== weekOfSlot(r.kind, r.name)) return r;
+  return { ...r, week: weekOfSlot(r.kind, r.name, weeks) ?? r.week };
+}
+
 function catalog(): TakpatzCatalogItem[] {
-  return db().all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week FROM takpatz_catalog ORDER BY half, sort, id');
+  const weeks = planWeeks();
+  return db()
+    .all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week FROM takpatz_catalog ORDER BY half, sort, id')
+    .map((r) => liveWeek(r, weeks));
 }
 
 /** the options of a column (the thirds), in their order */
@@ -314,11 +339,6 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
   const cadets = teamCadets(t.id);
   const placements = teamPlacements(t.id);
   const tracking = teamTracking(t.id, cadets, placements);
-  const courseWeeks = new Map(
-    db()
-      .all<{ number: number; start_date: string; end_date: string }>('SELECT number, start_date, end_date FROM weeks ORDER BY start_date')
-      .map((w) => [w.number, w]),
-  );
   const history = db()
     .all<{ at: string; who: string | null; text: string }>(
       'SELECT h.at, u.display_name AS who, h.text FROM takpatz_history h LEFT JOIN users u ON u.id = h.actor_id WHERE h.team_id = ? ORDER BY h.id DESC LIMIT 40',
@@ -328,7 +348,7 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
   return {
     team: { id: t.id, name: t.name, commanderId: t.commander_id, commanderName: t.commander_name },
     courseName: getSettings().courseName,
-    weeks: TAKPATZ_WEEKS.map((w) => ({ n: w.n, title: w.title, label: w.label ?? String(w.n), startDate: courseWeeks.get(w.n)?.start_date ?? null, endDate: courseWeeks.get(w.n)?.end_date ?? null })),
+    weeks: planWeeks(),
     catalog: catalog(),
     cadets,
     placements,
@@ -704,7 +724,7 @@ interface SlotRow {
 function slotRow(id: number): SlotRow {
   const r = db().get<SlotRow>('SELECT id, half, kind, name, week FROM takpatz_catalog WHERE id = ?', id);
   if (!r) throw notFound('ההתנסות לא נמצאה במאגר');
-  return r;
+  return liveWeek(r);
 }
 
 /** the team's placements in a slot of the main plan, in their order */
