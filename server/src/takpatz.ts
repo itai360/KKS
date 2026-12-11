@@ -25,6 +25,7 @@ import {
   takpatzMetrics,
   TRACK_STAGES,
   weekClashes,
+  slotWeeks,
   weekOfSlot,
   weekRange,
   type PlacementStatus,
@@ -449,7 +450,8 @@ const placementFields = {
   slotSort: z.number().int().min(0).max(100000).optional(),
 };
 export const placementSchema = z.object({ cadetId: z.number().int().positive(), ...placementFields }).strict();
-const placementPatch = z.object(placementFields).partial().strict();
+/** a patch may also move the placement to another cadet of the team (the board's drag between rows) */
+const placementPatch = z.object({ cadetId: z.number().int().positive(), ...placementFields }).partial().strict();
 
 interface PlacementInput {
   cadetId: number;
@@ -559,7 +561,9 @@ function letGoOfTracking(placementId: number): TrackingRow | null {
 export function updatePlacement(actor: UserRow, id: number, raw: unknown): TakpatzPlacement {
   const patch = placementPatch.parse(raw);
   const cur = placementRow(id);
-  const c = requireCadet(actor, cur.cadet_id);
+  const was = requireCadet(actor, cur.cadet_id);
+  const c = patch.cadetId !== undefined && patch.cadetId !== cur.cadet_id ? requireCadet(actor, patch.cadetId) : was;
+  if (c.team_id !== was.team_id) throw badRequest('אפשר להעביר שיבוץ רק לצוער אחר באותו צוות');
   const merged: PlacementInput = {
     cadetId: c.id,
     board: patch.board ?? cur.board,
@@ -577,7 +581,8 @@ export function updatePlacement(actor: UserRow, id: number, raw: unknown): Takpa
   db().tx(() => {
     if (p.status !== cur.status || p.catalogId !== cur.catalog_id || p.board !== cur.board) requireFreeFinalSlot(p, id);
     db().run(
-      'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = ?, notes = ?, status = ?, slot_sort = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+      'UPDATE takpatz_placements SET cadet_id = ?, board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = ?, notes = ?, status = ?, slot_sort = ?, updated_by = ?, updated_at = ? WHERE id = ?',
+      c.id,
       p.board,
       p.category,
       p.catalogId,
@@ -593,9 +598,13 @@ export function updatePlacement(actor: UserRow, id: number, raw: unknown): Takpa
       id,
     );
     if (p.board !== 'main') letGoOfTracking(id);
-    else db().run('UPDATE takpatz_tracking SET label = ?, week = ? WHERE placement_id = ?', p.label, p.weekFrom, id);
-    const was = { label: cur.label, weekFrom: cur.week_from, weekTo: cur.week_to, board: cur.board };
-    log(actor, c.team_id, c.id, describe(was) === describe(p) ? `${c.name}: עודכן ${describe(p)}` : `${c.name}: ${describe(was)} עכשיו ${describe(p)}`);
+    else db().run('UPDATE takpatz_tracking SET cadet_id = ?, label = ?, week = ? WHERE placement_id = ?', c.id, p.label, p.weekFrom, id);
+    if (c.id !== was.id) {
+      log(actor, c.team_id, c.id, `"${p.label}" עבר מ${was.name} ל${c.name}`);
+      return;
+    }
+    const before = { label: cur.label, weekFrom: cur.week_from, weekTo: cur.week_to, board: cur.board };
+    log(actor, c.team_id, c.id, describe(before) === describe(p) ? `${c.name}: עודכן ${describe(p)}` : `${c.name}: ${describe(before)} עכשיו ${describe(p)}`);
   });
   return toPlacement(placementRow(id));
 }
@@ -754,8 +763,8 @@ export function assignToSlot(actor: UserRow, raw: unknown): SlotResult {
         category: slotCategory(slot.kind),
         catalogId: slot.id,
         label: slot.name,
-        weekFrom: slot.week,
-        weekTo: slot.week,
+        weekFrom: slotWeeks(slot)[0],
+        weekTo: slotWeeks(slot)[1],
         span: 1,
         notes: x.notes ?? '',
         status,
@@ -800,18 +809,19 @@ export function moveToSlot(actor: UserRow, id: number, raw: unknown): SlotResult
         db().run("UPDATE takpatz_placements SET status = 'final', updated_by = ?, updated_at = ? WHERE id = ?", actor.id, nowIso(), x.restoreFinalId);
       }
       db().run(
-        'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = 1, updated_by = ?, updated_at = ? WHERE id = ?',
+        'UPDATE takpatz_placements SET board = ?, category = ?, catalog_id = ?, label = ?, week_from = ?, week_to = ?, span = ?, updated_by = ?, updated_at = ? WHERE id = ?',
         'main',
         slotCategory(slot.kind),
         slot.id,
         slot.name,
-        slot.week,
-        slot.week,
+        slotWeeks(slot)[0],
+        slotWeeks(slot)[1],
+        slotWeeks(slot)[0] === null ? 1 : slotWeeks(slot)[1]! - slotWeeks(slot)[0]! + 1,
         actor.id,
         nowIso(),
         id,
       );
-      db().run('UPDATE takpatz_tracking SET label = ?, week = ? WHERE placement_id = ?', slot.name, slot.week, id);
+      db().run('UPDATE takpatz_tracking SET label = ?, week = ? WHERE placement_id = ?', slot.name, slotWeeks(slot)[0], id);
       log(actor, c.team_id, c.id, `${c.name}: "${cur.label}" עכשיו "${slot.name}"`);
     }
     placeInOrder(c.team_id!, slot.id, id, x.beforeId);

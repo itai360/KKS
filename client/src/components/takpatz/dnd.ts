@@ -38,8 +38,9 @@ export function targetAt(x: number, y: number): { key: string; target: Target } 
   return null;
 }
 
-/** does the place take what is carried: a slot takes a cadet or a placement; a week, only its own row's placement */
-export const accepts = (p: Payload, t: Target) => (t.kind === 'slot' ? true : p.kind === 'placement' && p.cadetId === t.cadetId);
+/** does the place take what is carried: a slot takes a cadet or a placement; a week, a placement - of its own row,
+ * or of another cadet's (it moves to that cadet) */
+export const accepts = (p: Payload, t: Target) => (t.kind === 'slot' ? true : p.kind === 'placement');
 
 const EDGE = 56;
 const LONG_PRESS = 230;

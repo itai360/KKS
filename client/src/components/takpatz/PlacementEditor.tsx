@@ -7,6 +7,10 @@ import {
   BOARD_LABELS,
   CATEGORY_INFO,
   HALF_LABELS,
+  HALF_WEEKS,
+  halfOfWeek,
+  halfSpan,
+  isHalfRole,
   TAKPATZ_CATEGORIES,
   TAKPATZ_HALVES,
   type TakpatzBoard,
@@ -60,18 +64,31 @@ export function PlacementEditor({ view, draft, onClose, onSaved }: { view: Takpa
     setCategory(c);
     if (chosen && chosen.kind !== c) setCatalogId(null);
   };
+  /** a role of a half (ס' מ"פ, קל"ג...) lasts its whole half: its weeks are set as it is chosen */
+  const spanHalf = (weeks: [number, number]) => {
+    setInWeeks('in');
+    setWeekFrom(weeks[0]);
+    setWeekTo(weeks[1]);
+  };
   const pickItem = (id: number) => {
     const item = view.catalog.find((x) => x.id === id)!;
     setCatalogId(id);
     // a broad company experience is named by the role it takes; the slot is where it is
-    if (item.kind !== 'broad_company' || !label || label === chosen?.name) setLabel(item.name);
+    const named = item.kind !== 'broad_company' || !label || label === chosen?.name;
+    if (named) setLabel(item.name);
+    if (isHalfRole(named ? item.name : label)) spanHalf(HALF_WEEKS[item.half]);
+  };
+  const pickRole = (r: string) => {
+    setLabel(r);
+    if (isHalfRole(r)) spanHalf(chosen ? HALF_WEEKS[chosen.half] : halfSpan(weekFrom));
   };
   const typeLabel = (v: string) => {
     setLabel(v);
     if (category === 'broad_company') return;
-    const half = inWeeks === 'in' ? (weekFrom <= 4 ? 1 : 2) : null;
+    const half = inWeeks === 'in' ? halfOfWeek(weekFrom) : null;
     const same = items.filter((x) => x.name === v.trim());
     setCatalogId((same.find((x) => x.half === half) ?? same[0])?.id ?? null);
+    if (isHalfRole(v)) spanHalf(halfSpan(weekFrom));
   };
 
   const body = (out = inWeeks === 'out') => ({
@@ -210,7 +227,7 @@ export function PlacementEditor({ view, draft, onClose, onSaved }: { view: Takpa
           <Field label="תפקיד" hint="התפקיד הוא מה שמופיע בתא של הצוער">
             <div className="tk-chips">
               {roleNames.map((r) => (
-                <button key={r} type="button" className={`tk-chip${label === r ? ' on' : ''}`} style={catStyle(category)} onClick={() => setLabel(r)} aria-pressed={label === r}>
+                <button key={r} type="button" className={`tk-chip${label === r ? ' on' : ''}`} style={catStyle(category)} onClick={() => pickRole(r)} aria-pressed={label === r}>
                   {r}
                 </button>
               ))}

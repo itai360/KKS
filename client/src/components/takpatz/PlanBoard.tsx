@@ -10,6 +10,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { createPortal } from 'react-dom';
 import {
   CATEGORY_INFO,
+  halfOfWeek,
+  halfSpan,
+  isHalfRole,
+  LAST_WEEK,
   PLACEMENT_STATUSES,
   slotCategory,
   STATUS_NAMES,
@@ -36,6 +40,9 @@ import { Halves } from './Halves';
 import type { PlacementDraft } from './PlacementEditor';
 
 type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
+
+/** a role's name without its half ("סמפ א" - "סמפ") */
+const baseName = (name: string) => name.replace(/\s+[אב]['׳]?$/, '').trim();
 export type PlanMode = 'all' | 'weeks' | 'goals';
 
 // ---------------- the columns of "תקפצ א" ----------------
@@ -269,7 +276,8 @@ function MainTable({ mode, onOpenCadet, onAdd, onFocus, onSaveProfile }: { mode:
                     weeks.map((x) => x.n),
                   ).map((cell) => {
                     const key = `week:${c.id}:${cell.week}`;
-                    const takes = (carrying && carrying.cadetId === c.id) || (pickedPlacement && pickedPlacement.cadetId === c.id);
+                    // a placement carried (or picked) goes to any cadet's week: another row moves it to that cadet
+                    const takes = !!carrying || !!pickedPlacement;
                     return (
                       <td
                         key={cell.week}
@@ -280,7 +288,7 @@ function MainTable({ mode, onOpenCadet, onAdd, onFocus, onSaveProfile }: { mode:
                         data-week={cell.week}
                         onClick={() => {
                           if (b.readOnly || b.wasDrag()) return;
-                          if (pickedPlacement?.cadetId === c.id) return b.tapWeek(c.id, cell.week);
+                          if (pickedPlacement) return b.tapWeek(c.id, cell.week);
                           if (!cell.list.length) onAdd({ board: 'main', cadetId: c.id, weekFrom: cell.week, weekTo: cell.week });
                         }}
                         aria-label={cell.list.length ? undefined : `שיבוץ ל${c.name} בשבוע ${cell.week}`}
@@ -399,6 +407,7 @@ function ChipMenu({
   onStatus,
   onPick,
   onMoveBy,
+  onResize,
   onEdit,
   onRemove,
 }: {
@@ -408,6 +417,7 @@ function ChipMenu({
   onStatus: (s: PlacementStatus) => void;
   onPick: (copy: boolean) => void;
   onMoveBy: (d: -1 | 1) => void;
+  onResize: (d: -1 | 1) => void;
   onEdit: () => void;
   onRemove: () => void;
 }) {
@@ -459,6 +469,16 @@ function ChipMenu({
               </button>
               <button type="button" role="menuitem" disabled={i >= siblings.length - 1} onClick={() => onMoveBy(1)}>
                 <Icon name="arrowUp" size={14} className="tk-flip" /> אחר כך
+              </button>
+            </div>
+          )}
+          {p.weekFrom !== null && !isHalfRole(p.label) && (
+            <div className="tk-menu-row">
+              <button type="button" role="menuitem" disabled={p.weekTo! >= LAST_WEEK} onClick={() => onResize(1)}>
+                <Icon name="plus" size={14} /> שבוע נוסף
+              </button>
+              <button type="button" role="menuitem" disabled={p.weekTo === p.weekFrom} onClick={() => onResize(-1)}>
+                <span aria-hidden="true" className="strong">-</span> שבוע פחות
               </button>
             </div>
           )}
@@ -738,20 +758,54 @@ export function PlanBoard({
     });
   };
 
-  const toWeek = async (p: TakpatzPlacement, week: number) => {
-    const len = p.weekFrom !== null ? p.weekTo! - p.weekFrom : 0;
+  /** to a week - of the same cadet, or of another (the placement becomes theirs); a role of a half takes the whole
+   * half of the week it is dropped in (and the role's slot of that half, where the catalog has one) */
+  const toWeek = async (p: TakpatzPlacement, week: number, cadetId = p.cadetId) => {
     const last = view.weeks[view.weeks.length - 1].n;
-    const from = Math.min(week, last - len);
-    if (from === p.weekFrom) return;
-    setPlacements((l) => l.map((x) => (x.id === p.id ? { ...x, weekFrom: from, weekTo: from + len } : x)));
-    const ok = await save(() => api.patch(`/api/takpatz/placements/${p.id}`, { weekFrom: from, weekTo: from + len }));
+    let from: number;
+    let to: number;
+    if (isHalfRole(p.label)) [from, to] = halfSpan(week);
+    else {
+      const len = p.weekFrom !== null ? p.weekTo! - p.weekFrom : 0;
+      from = Math.min(week, last - len);
+      to = from + len;
+    }
+    const halfNow = halfOfWeek(from);
+    const slot = p.catalogId ? view.catalog.find((x) => x.id === p.catalogId) : undefined;
+    // "סמפ א" dropped in the second half: "סמפ ב"
+    const twin =
+      slot && isHalfRole(slot.name) && halfNow && slot.half !== halfNow
+        ? view.catalog.find((x) => x.half === halfNow && x.kind === slot.kind && baseName(x.name) === baseName(slot.name))
+        : undefined;
+    if (from === p.weekFrom && to === p.weekTo && cadetId === p.cadetId) return;
+    const patch = { weekFrom: from, weekTo: to, ...(cadetId !== p.cadetId ? { cadetId } : {}), ...(twin ? { catalogId: twin.id, label: p.label === slot!.name ? twin.name : p.label } : {}) };
+    setPlacements((l) => l.map((x) => (x.id === p.id ? { ...x, ...patch } : x)));
+    const ok = await save(() => api.patch(`/api/takpatz/placements/${p.id}`, patch));
     if (ok === null) return;
-    const others = placements.filter((x) => x.id !== p.id && x.cadetId === p.cadetId && x.weekFrom !== null && x.weekFrom <= from + len && from <= x.weekTo!);
+    const others = placements.filter((x) => x.id !== p.id && x.cadetId === cadetId && x.weekFrom !== null && x.weekFrom <= to && from <= x.weekTo!);
     warnClashes(
-      p.cadetId,
+      cadetId,
       others.map((o) => `${o.label} (${weekRange(o.weekFrom, o.weekTo)})`),
     );
-    pushUndo({ label: `העברת "${p.label}" לשבוע אחר`, run: () => api.patch(`/api/takpatz/placements/${p.id}`, { weekFrom: p.weekFrom, weekTo: p.weekTo }) });
+    const moved = cadetId !== p.cadetId;
+    if (moved) toast({ title: `"${p.label}" עבר מ${names.get(p.cadetId)} ל${names.get(cadetId)}`, tone: 'green' });
+    pushUndo({
+      label: moved ? `העברת "${p.label}" ל${names.get(cadetId)}` : `העברת "${p.label}" לשבוע אחר`,
+      run: () => api.patch(`/api/takpatz/placements/${p.id}`, { cadetId: p.cadetId, weekFrom: p.weekFrom, weekTo: p.weekTo, ...(twin ? { catalogId: p.catalogId, label: p.label } : {}) }),
+    });
+  };
+
+  /** an experience of a few weeks: a week more, or a week less, at its end */
+  const resize = async (p: TakpatzPlacement, d: -1 | 1) => {
+    setMenu(null);
+    if (p.weekFrom === null || p.weekTo === null) return;
+    const last = view.weeks[view.weeks.length - 1].n;
+    const to = Math.min(last, Math.max(p.weekFrom, p.weekTo + d));
+    if (to === p.weekTo) return;
+    setPlacements((l) => l.map((x) => (x.id === p.id ? { ...x, weekTo: to } : x)));
+    const ok = await save(() => api.patch(`/api/takpatz/placements/${p.id}`, { weekTo: to }));
+    if (ok === null) return;
+    pushUndo({ label: `${d > 0 ? 'הארכת' : 'קיצור'} "${p.label}"`, run: () => api.patch(`/api/takpatz/placements/${p.id}`, { weekTo: p.weekTo }) });
   };
 
   const remove = async (p: TakpatzPlacement) => {
@@ -820,7 +874,7 @@ export function PlanBoard({
     }
     const p = placements.find((x) => x.id === payload.id);
     if (!p) return;
-    if (t.kind === 'week') void toWeek(p, t.week);
+    if (t.kind === 'week') void toWeek(p, t.week, t.cadetId);
     else if (copy) void assign(p.cadetId, t.slotId, t.beforeId, 'option');
     else void moveTo(p, t.slotId, t.beforeId);
   };
@@ -840,10 +894,10 @@ export function PlanBoard({
   };
   const tapWeek = (cadetId: number, week: number) => {
     const pk = picked;
-    if (pk?.kind !== 'placement' || pk.cadetId !== cadetId) return;
+    if (pk?.kind !== 'placement') return;
     setPicked(null);
     const p = placements.find((x) => x.id === pk.id);
-    if (p) void toWeek(p, week);
+    if (p) void toWeek(p, week, cadetId);
   };
 
   // Escape lets go of what was picked; Ctrl+Z takes the last change back (not while typing)
@@ -1044,6 +1098,7 @@ export function PlanBoard({
               setFocus(menuP.cadetId);
             }}
             onMoveBy={(d) => void moveBy(menuP, d)}
+            onResize={(d) => void resize(menuP, d)}
             onEdit={() => {
               setMenu(null);
               onEdit(menuP);

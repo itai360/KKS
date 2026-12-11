@@ -6,7 +6,7 @@ import { ADDED_DOMAINS, ADDED_TRACKS, COURSE_TRACKS, PT_KEYWORDS } from '../../s
 import { courseIsoWeekNumber } from '../../shared/dates';
 import { byHe } from '../../shared/sort';
 import { DEFAULT_TAKPATZ_CATALOG, EARLIER_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
-import { DEFAULT_THIRD_OPTIONS, weekOfSlot, type CatalogKind } from '../../shared/takpatz';
+import { DEFAULT_THIRD_OPTIONS, HALF_WEEKS, isHalfRole, weekOfSlot, type CatalogKind } from '../../shared/takpatz';
 
 export type Param = SQLInputValue | boolean | undefined;
 
@@ -2230,7 +2230,46 @@ function V94_CADET_STATUS_REASON(db: Db): void {
   if (!db.all<{ name: string }>('PRAGMA table_info(cadets)').some((c) => c.name === 'status_reason')) db.exec("ALTER TABLE cadets ADD COLUMN status_reason TEXT NOT NULL DEFAULT ''");
 }
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON];
+// The takpatz's weeks in the course's order (שטח before פרט, זהות before סד"ח): each command experience to the week
+// its name says - with the cadets placed in it on that week - ממ"ש פרט in the second half, מ"כ שטח and קצין סק"מ
+// where missing, and the roles that last a half placed across their half's weeks (shared/takpatz.ts)
+function V95_TAKPATZ_WEEKS_AND_HALVES(db: Db): void {
+  if (!db.get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'takpatz_catalog'")) return;
+  const flat = (x: string) => x.replace(/["'״׳.]/g, '').replace(/\s+/g, ' ').trim();
+  const now = new Date().toISOString();
+  const rows = () => db.all<{ id: number; half: number; kind: CatalogKind; name: string; week: number | null }>('SELECT id, half, kind, name, week FROM takpatz_catalog');
+  // ממ"ש פרט: the second half's (unless it is there already)
+  const prat = rows().filter((r) => r.kind === 'command_team' && flat(r.name) === 'ממש פרט');
+  if (!prat.some((r) => r.half === 2)) for (const r of prat.filter((x) => x.half === 1)) db.run('UPDATE takpatz_catalog SET half = 2 WHERE id = ?', r.id);
+  const add = (half: number, kind: CatalogKind, name: string) => {
+    if (rows().some((r) => r.half === half && r.kind === kind && flat(r.name) === flat(name))) return;
+    const sort = db.get<{ s: number | null }>('SELECT max(sort) AS s FROM takpatz_catalog WHERE half = ? AND kind = ?', half, kind)?.s ?? 0;
+    db.run('INSERT INTO takpatz_catalog(half, kind, name, sort, week, created_at) VALUES (?, ?, ?, ?, ?, ?)', half, kind, name, sort + 1, weekOfSlot(kind, name), now);
+  };
+  add(1, 'command_team', 'מ"כ שטח');
+  add(1, 'role', 'ק סק"מ');
+  add(2, 'role', 'ק סק"מ');
+  for (const r of rows()) {
+    const placements = db.all<{ id: number; week_from: number | null; week_to: number | null }>('SELECT id, week_from, week_to FROM takpatz_placements WHERE catalog_id = ?', r.id);
+    const set = (id: number, from: number, to: number) => {
+      db.run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = ? WHERE id = ?', from, to, to - from + 1, id);
+      db.run('UPDATE takpatz_tracking SET week = ? WHERE placement_id = ?', from, id);
+    };
+    if (isHalfRole(r.name)) {
+      // a half's role: across its half, where it was in no week or in one week only
+      const [from, to] = HALF_WEEKS[r.half === 2 ? 2 : 1];
+      for (const p of placements) if (p.week_from === null || p.week_from === p.week_to) set(p.id, from, to);
+      continue;
+    }
+    const week = weekOfSlot(r.kind, r.name);
+    if (week === r.week) continue;
+    db.run('UPDATE takpatz_catalog SET week = ? WHERE id = ?', week, r.id);
+    // the cadets placed in it on its old week: on its week now
+    if (week !== null) for (const p of placements) if (p.week_from === r.week && p.week_to === r.week) set(p.id, week, week);
+  }
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON, V95_TAKPATZ_WEEKS_AND_HALVES];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {

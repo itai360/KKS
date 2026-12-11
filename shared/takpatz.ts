@@ -10,11 +10,11 @@ export const TAKPATZ_WEEKS: readonly { n: number; title: string; label?: string 
   { n: 0, title: 'סף' },
   { n: 1, title: 'לבנת היסוד' },
   { n: 2, title: 'המקצוע הצבאי' },
-  { n: 3, title: 'פרט' },
-  { n: 4, title: 'שטח' },
+  { n: 3, title: 'שטח' },
+  { n: 4, title: 'פרט' },
   { n: 5, title: 'מנהיגות' },
-  { n: 6, title: 'סד"ח' },
-  { n: 7, title: 'זהות' },
+  { n: 6, title: 'זהות' },
+  { n: 7, title: 'סד"ח' },
   { n: 8, title: 'מסכמים', label: '8-9' },
 ];
 
@@ -51,6 +51,10 @@ export const ROLE_KIND_LABEL = 'תפקידים';
 export const TAKPATZ_HALVES = [1, 2] as const;
 export type TakpatzHalf = (typeof TAKPATZ_HALVES)[number];
 export const HALF_LABELS: Record<TakpatzHalf, string> = { 1: "חציון א'", 2: "חציון ב'" };
+/** the weeks of each half: the first from לבנת היסוד to פרט, the second from מנהיגות to the end - the threshold
+ * week (סף) is in neither */
+export const HALF_WEEKS: Record<TakpatzHalf, [from: number, to: number]> = { 1: [1, 4], 2: [5, 8] };
+export const halfOfWeek = (n: number): TakpatzHalf | null => (n >= HALF_WEEKS[2][0] ? 2 : n >= HALF_WEEKS[1][0] ? 1 : null);
 
 /** the two plans: the main one, and a second one beside it (the spreadsheet's "Sheet8") */
 export const TAKPATZ_BOARDS = ['main', 'alt'] as const;
@@ -322,13 +326,32 @@ const WEEK_WORDS: [RegExp, number][] = [
   [/סף/, 0],
   [/היסוד/, 1],
   [/המקצוע/, 2],
-  [/פרט/, 3],
-  [/שטח/, 4],
+  [/שטח/, 3],
+  [/פרט/, 4],
   [/מנהיגות/, 5],
-  [/סדח/, 6],
-  [/זהות/, 7],
+  [/זהות/, 6],
+  [/סדח/, 7],
   [/סיום|מסכמים/, 8],
 ];
+
+/** the roles that last a whole half (ס' מ"פ, קל"ג, קה"ד, קחו"ם, the officers of a field) - every other
+ * experience is a week's, or a few weeks' */
+const HALF_ROLES: RegExp[] = [/^ס ?מפ(?: |$)/, /^קלג(?: |$)/, /^קהד(?: |$)/, /^קחום(?: |$)/, /^קבט(?: |$)/, /^קאח(?: |$)/, /^(?:ק|קצין) ?(?:שטח|ניווטים|ניווט|פרט|אקדמיה|סקמ)(?: |$)/];
+export function isHalfRole(name: string): boolean {
+  const n = flatWords(name).replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
+  return HALF_ROLES.some((re) => re.test(n));
+}
+
+/** the weeks a cadet placed in a slot is planned in: a half role - its whole half; another - the week its name says */
+export function slotWeeks(slot: { half: number; name: string; week: number | null }): [number | null, number | null] {
+  if (isHalfRole(slot.name)) return HALF_WEEKS[slot.half === 2 ? 2 : 1];
+  return [slot.week, slot.week];
+}
+
+/** a half role moved to a week: all of that week's half (the threshold week - the first half) */
+export function halfSpan(week: number): [number, number] {
+  return HALF_WEEKS[halfOfWeek(week) ?? 1];
+}
 
 /** the week a command experience's name says (the commanding of a week: "ממ"ש שטח", "מ"כ שטח") - none for others */
 export function weekOfSlot(kind: CatalogKind, name: string): number | null {
