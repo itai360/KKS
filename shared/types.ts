@@ -1649,6 +1649,8 @@ export interface DisciplinePreview {
   beyond?: boolean;
   /** why the step is not the table's own (the course's rule for the week) */
   why?: string | null;
+  /** not keeping to procedures in the threshold week (שבוע סף): recorded and counted, without punishment or a note */
+  threshold?: boolean;
 }
 
 export interface CadetDetail {

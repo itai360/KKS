@@ -441,21 +441,25 @@ export function setEnforced(actor: UserRow, raw: unknown): DisciplineGuide {
 
 // ---------------- what the ladder says, on a day ----------------
 // The table says what is done each time. One rule of the course's is not in it, for it is by the week (the
-// commander's word): a weapon left the first time is the table's step - without a discipline note - in the
-// threshold week (שבוע סף) alone; in any other week the first time is a discipline note with the rest, in the
-// document's wording for the first time.
+// commander's word): in the threshold week (שבוע סף) not keeping to procedures is not punished - the event is
+// recorded and counted (the next one is the second time), without the ladder's step and without a discipline
+// note. In any other week a weapon left the first time is a discipline note already, in the document's wording
+// for the first time.
 
 /** the threshold week (שבוע סף): the week the day falls in says so in its name or topic */
-function inThresholdWeek(day: string): boolean {
+export function inThresholdWeek(day: string): boolean {
   const w = db().get<{ name: string; topic: string }>('SELECT name, topic FROM weeks WHERE start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1', day, day);
   return !!w && (titleSays('סף')(w.name) || titleSays('סף')(w.topic ?? ''));
 }
 
+export const THRESHOLD_STEP: DisciplineStep = { text: 'ללא עונש - שבוע סף', note: false, committee: false, letter: null };
+export const THRESHOLD_WHY = 'שבוע סף: אי עמידה בנהלים ללא עונש - האירוע נרשם ונספר';
+
 /** what the ladder says for the n-th time of a case on a day - past its last step, the last step */
 export function ladderStepOn(o: DisciplineOffense, letters: DisciplineLetter[], n: number, day: string): { step: DisciplineStep | null; beyond: boolean; why: string | null } {
   const { step, beyond } = ladderStep(o, n);
+  if (inThresholdWeek(day)) return { step: THRESHOLD_STEP, beyond: false, why: THRESHOLD_WHY };
   if (n !== 1 || !step || step.note || !isCaseOf('weapon_left', o)) return { step, beyond, why: null };
-  if (inThresholdWeek(day)) return { step, beyond, why: 'בשבוע סף: בפעם הראשונה בלי הערת משמעת' };
   return {
     step: { ...step, text: `${step.text}\nהערת משמעת`, note: true, letter: matchLetter(letters, o, 1) },
     beyond,

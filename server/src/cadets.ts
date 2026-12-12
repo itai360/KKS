@@ -28,7 +28,7 @@ import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Exp
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
-import { enforcedCase, ladderStepOn } from './discipline';
+import { enforcedCase, inThresholdWeek, ladderStepOn, THRESHOLD_WHY } from './discipline';
 import { referForDiscipline } from './evaluations';
 import { changed, logActivity, notify } from './journal';
 import { isCommander, visibleTasks } from './taskRepo';
@@ -770,7 +770,9 @@ export function reportProcedure(actor: UserRow, raw: unknown): ProcedureSaved {
   const offense = procedureOffense(r);
   const p = disciplinePreview(r.cadetId, offense, r.ladder);
   const step = p.step ?? null;
-  const body = [procedureBody(r), step ? `לפי מדרג האכיפה (${timeWord(p.occurrence)}): ${step.text.replace(/\n/g, ' · ')}` : ''].filter(Boolean).join('\n');
+  // the threshold week: no discipline note, whoever reports
+  if (p.threshold) r.formal = false;
+  const body = [procedureBody(r), p.threshold && !step ? 'שבוע סף: ללא עונש' : '', step ? `לפי מדרג האכיפה (${timeWord(p.occurrence)}): ${step.text.replace(/\n/g, ' · ')}` : ''].filter(Boolean).join('\n');
   const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body, formal: r.formal }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})`, suggest: !!step?.note });
   const formal = r.formal && isCommander(actor);
   return {
@@ -908,6 +910,8 @@ export function disciplinePreview(cadetId: number, offense: string, ladder?: str
   const notes = formalNotes(cadetId);
   const open = !!db().get('SELECT 1 FROM committees WHERE cadet_id = ? AND decision IS NULL', cadetId);
   const out: DisciplinePreview = { occurrence: prior + 1, notes, refers: c.status === 'active' && notes + 1 >= DISCIPLINE_NOTE_LIMIT && !open };
+  // not keeping to procedures in the threshold week: recorded and counted, not punished
+  if ((lc || offense.startsWith(`${PROCEDURE_SUBJECT} · `)) && inThresholdWeek(day ?? today())) Object.assign(out, { threshold: true, why: THRESHOLD_WHY });
   return lc ? { ...out, ...ladderStepOn(lc.offense, lc.letters, out.occurrence, day ?? today()) } : out;
 }
 

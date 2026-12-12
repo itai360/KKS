@@ -134,7 +134,9 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
   // what the ladder says for this time, today - the server's word (the course's rule for the week in it)
   const said = chosen && preview ? { step: preview.step ?? null, beyond: !!preview.beyond, why: preview.why ?? null } : null;
   // a discipline note is the course commander's; for anyone else the ladder's word goes to him as a recommendation
-  const formal = isCommander && (formalSet ?? !!said?.step?.note);
+  // the threshold week (שבוע סף): recorded and counted, without punishment or a note
+  const threshold = !!preview?.threshold;
+  const formal = isCommander && !threshold && (formalSet ?? !!said?.step?.note);
 
   const toggleDress = (item: string) => setDress((d) => (d.includes(item) ? d.filter((x) => x !== item) : [...d, item]));
 
@@ -303,19 +305,24 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
         )}
 
         {cadet && chosen && preview && (
-          <div className={`ladder-hint ${said?.step?.note || said?.step?.committee ? 't-red' : 't-orange'}`} role="status">
+          <div className={`ladder-hint ${threshold ? 't-gray' : said?.step?.note || said?.step?.committee ? 't-red' : 't-orange'}`} role="status">
             <div className="strong">
               {timeLabel(preview.occurrence)} של {cadet.firstName} · {chosen.name}
             </div>
             {said?.step ? (
               <div className="proc-step">
-                {said.beyond ? 'מעבר לשלבים שבמדרג - הצעד האחרון: ' : 'לפי המדרג: '}
+                {threshold ? '' : said.beyond ? 'מעבר לשלבים שבמדרג - הצעד האחרון: ' : 'לפי המדרג: '}
                 {said.step.text.split('\n').join(' · ')}
               </div>
             ) : (
               <div>אין במדרג צעד לפעם הזו.</div>
             )}
             {said?.why && <div className="tiny proc-why">{said.why}</div>}
+          </div>
+        )}
+        {cadet && theKind && preview && !chosen && threshold && (
+          <div className="tiny proc-why" role="status">
+            {preview.why}
           </div>
         )}
         {cadet && theKind && preview && (!chosen || exemption) && (
@@ -337,7 +344,7 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
             <b>המדרג קובע הערת משמעת</b> - היא ניתנת רק על ידי מפקד הקורס. הרישום יישמר, ומפקד הקורס יקבל המלצה להפוך אותו להערת משמעת.
           </div>
         )}
-        {cadet && chosen && preview && isCommander && (
+        {cadet && chosen && preview && isCommander && !threshold && (
           <label className="check proc-formal">
             <input type="checkbox" checked={formal} onChange={(e) => setFormalSet(e.target.checked)} />
             <span>

@@ -226,23 +226,26 @@ describe('by the course’s enforcement ladder', () => {
     expect(ladderStep(late, 5)).toMatchObject({ step: { text: 'הערה + שיחה' }, beyond: true });
   });
 
-  it('saved: which time it is - with the case’s own records - what the ladder says, written with it, and the note it calls for', async () => {
+  it('saved: which time it is - with the case’s own records - and in the threshold week no punishment, the event counted', async () => {
     await paste();
-    // the threshold week: a weapon left the first time as the table says
+    // the threshold week: not keeping to procedures is recorded and counted, not punished
     await c.cmd.post('/api/weeks', { name: 'שבוע סף', startDate: '2026-09-27', endDate: '2026-10-03' });
     const cadet = await cadetOfTeam1();
-    const report = (extra: object) => c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', ...extra });
+    const report = (extra: object, agent = c.s1) => agent.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', ...extra });
     const first = (await report({ details: 'השאיר בחדר האוכל' })).body as ProcedureSaved;
-    expect(first).toMatchObject({ occurrence: 1, offense: 'נשק · הפקרת נשק', step: { note: false, committee: false }, beyond: false, why: 'בשבוע סף: בפעם הראשונה בלי הערת משמעת', formal: false, notes: 0, committee: false });
+    const why = 'שבוע סף: אי עמידה בנהלים ללא עונש - האירוע נרשם ונספר';
+    expect(first).toMatchObject({ occurrence: 1, offense: 'נשק · הפקרת נשק', step: { text: 'ללא עונש - שבוע סף', note: false, committee: false }, beyond: false, why, formal: false, notes: 0, committee: false });
     const body = (await records(c.cmd, cadet)).find((r) => r.id === first.recordId)!.body;
-    expect(body).toBe('השאיר בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): כתיבת תחקיר · שיחת מפק"צ');
-    // the second time the ladder calls for a discipline note, with the course's wording
+    expect(body).toBe('השאיר בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): ללא עונש - שבוע סף');
     const preview = (await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_left' }), ladder: 'נשק · הפקרת נשק' })).body;
-    expect(preview).toMatchObject({ occurrence: 2, notes: 0 });
-    // a discipline note is the course commander's: the team commander's report is kept, and the commander asked
-    const second = (await report({ formal: true })).body as ProcedureSaved;
-    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: false, notes: 0 });
-    expect(notificationsOf(c.ids.cmd).some((n) => n.title === 'מפק"צ 1 ממליץ על הערת משמעת לנועם לוי' || n.title.includes('ממליץ על הערת משמעת'))).toBe(true);
+    expect(preview).toMatchObject({ occurrence: 2, notes: 0, threshold: true, step: { note: false } });
+    // the second time, the commander's own report asking for a note: still no note this week - and no recommendation
+    const second = (await report({ formal: true }, c.cmd)).body as ProcedureSaved;
+    expect(second).toMatchObject({ occurrence: 2, step: { note: false }, why, formal: false, notes: 0 });
+    expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('ממליץ על הערת משמעת'))).toBe(false);
+    // a report without the ladder: the same
+    expect((await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'phone' })).body).toMatchObject({ occurrence: 1, formal: false, step: null, why });
+    expect((await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'phone' }) })).body).toMatchObject({ occurrence: 2, threshold: true, why });
     // the case written in the cadet's file by its name counts too
     await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: 'נשק · הפקרת נשק', body: 'נרשם בתיק' });
     expect(((await report({})).body as ProcedureSaved).occurrence).toBe(4);
@@ -258,11 +261,15 @@ describe('by the course’s enforcement ladder', () => {
     // today is in the field week
     expect((await ask()).body).toMatchObject({ occurrence: 1, step: { text: 'כתיבת תחקיר\nשיחת מפק"צ\nהערת משמעת', note: true, letter: 1 }, why: 'מחוץ לשבוע סף: הערת משמעת כבר בפעם הראשונה' });
     // a day of the threshold week: the table's step
-    expect((await ask('2026-09-22')).body).toMatchObject({ step: { note: false, letter: null }, why: 'בשבוע סף: בפעם הראשונה בלי הערת משמעת' });
+    expect((await ask('2026-09-22')).body).toMatchObject({ threshold: true, step: { text: 'ללא עונש - שבוע סף', note: false, letter: null }, why: 'שבוע סף: אי עמידה בנהלים ללא עונש - האירוע נרשם ונספר' });
     const saved = (await c.cmd.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
     expect(saved).toMatchObject({ occurrence: 1, step: { note: true, letter: 1 }, formal: true, notes: 1 });
     // the second time is the table's, the week aside
     expect((await ask()).body).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, why: null });
+    // a discipline note is the course commander's: the team commander's report is kept, and the commander asked
+    const second = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
+    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: false, notes: 1 });
+    expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('ממליץ על הערת משמעת'))).toBe(true);
     // another case the first time: the table's, in any week
     expect((await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_back' }), ladder: 'נשק · נשק מאחור' })).body).toMatchObject({ step: { text: 'הערה במקום', note: false }, why: null });
   });
