@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { byCadet, caseWords, kindOfCase, kindsLine, ladderCaseOf, ladderStep, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import type { DisciplineGuide } from '../../shared/types';
+import { Db, migrate } from '../src/db';
 import { notificationsOf, setup, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -304,5 +305,38 @@ describe('by the course’s enforcement ladder', () => {
     ]);
     // a case the ladder does not have: as before, without a step
     expect((await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'phone', ladder: 'אין · כזה' })).body).toMatchObject({ occurrence: 1, offense: null, step: null });
+  });
+});
+
+describe('the threshold week’s rule on the reports already kept', () => {
+  it('a discipline note on a report of the threshold week is taken back - the report stays, counted - and the committee it opened is cancelled', () => {
+    const old = new Db(':memory:');
+    migrate(old, 96);
+    old.run("INSERT INTO users(id, username, password_hash, display_name, role, created_at) VALUES (1, 'u', 'x', 'מפקד', 'commander', '2026-10-01')");
+    old.run("INSERT INTO cadets(id, first_name, last_name, status, created_at, updated_at) VALUES (1, 'נועם', 'לוי', 'active', '2026-10-01', '2026-10-01')");
+    old.run("INSERT INTO weeks(id, number, name, start_date, end_date, created_at) VALUES (1, 38, 'שבוע 38 - סף', '2026-09-13', '2026-09-19', '2026-09-01')");
+    old.run("INSERT INTO weeks(id, number, name, start_date, end_date, created_at) VALUES (2, 39, 'שבוע 39 - לבנת היסוד', '2026-09-20', '2026-09-26', '2026-09-01')");
+    const rec = (id: number, offense: string, body: string, formal: number, day: string) =>
+      old.run("INSERT INTO cadet_records(id, cadet_id, kind, offense, body, formal, author_id, occurred_on, created_at) VALUES (?, 1, 'discipline', ?, ?, ?, 1, ?, ?)", id, offense, body, formal, day, `${day}T09:00:00.000Z`);
+    rec(1, 'אי עמידה בנהלים · הפקרת נשק', 'בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): כתיבת תחקיר · הערת משמעת', 1, '2026-09-15');
+    rec(2, 'אי עמידה בנהלים · טלפון', '', 0, '2026-09-16');
+    rec(3, 'אי עמידה בנהלים · הפקרת נשק', 'לפי מדרג האכיפה (פעם שנייה): הערת משמעת', 1, '2026-09-22');
+    rec(4, 'זמנים · משהו אחר', 'נרשם ידנית', 0, '2026-09-17'); // not a report of procedures, nor the ladder's
+    rec(5, 'אי עמידה בנהלים · דיגום', '', 1, '2026-09-18');
+    rec(6, 'אי עמידה בנהלים · דיגום', '', 1, '2026-09-23');
+    old.run("INSERT INTO committees(cadet_id, kind, referred_by, referred_at, snapshot, snapshot_at, from_record) VALUES (1, 'ועדת הערכה', 1, '2026-09-23', '{}', '2026-09-23', 6)");
+    migrate(old);
+    expect(old.all('SELECT id, formal, body FROM cadet_records ORDER BY id')).toEqual([
+      { id: 1, formal: 0, body: 'בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): ללא עונש - שבוע סף' },
+      { id: 2, formal: 0, body: 'שבוע סף: ללא עונש' },
+      { id: 3, formal: 1, body: 'לפי מדרג האכיפה (פעם שנייה): הערת משמעת' },
+      { id: 4, formal: 0, body: 'נרשם ידנית' },
+      { id: 5, formal: 0, body: 'שבוע סף: ללא עונש' },
+      { id: 6, formal: 1, body: '' },
+    ]);
+    // four notes before, two now: the committee the third opened, undecided, is cancelled
+    expect(old.all('SELECT from_record FROM committees')).toEqual([]);
+    expect(old.all("SELECT text FROM activity WHERE action = 'discipline_guide'")).toEqual([{ text: 'כלל שבוע סף הוחל למפרע: הערת המשמעת של נועם לוי על אי עמידה בנהלים בשבוע סף בוטלה (האירוע נשאר רשום ונספר)' }]);
+    old.close();
   });
 });
