@@ -77,6 +77,8 @@ export function PlacementEditor({ view, draft, onClose, onSaved }: { view: Takpa
     const named = item.kind !== 'broad_company' || !label || label === chosen?.name;
     if (named) setLabel(item.name);
     if (isHalfRole(named ? item.name : label)) spanHalf(HALF_WEEKS[item.half]);
+    // an experience of its weeks ("ממ"ש שטח", "מ"כ ניווטים" over a few): there
+    else if (item.week !== null) spanHalf([item.week, item.weekTo ?? item.week]);
   };
   const pickRole = (r: string) => {
     setLabel(r);

@@ -59,19 +59,25 @@ export function planWeeksOf(d: Db): PlanWeek[] {
 export function syncSlotWeeks(d: Db): void {
   if (!d.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'takpatz_catalog'")) return;
   const weeks = planWeeksOf(d);
-  const rows = d.all<{ id: number; kind: 'command_team'; name: string; week: number | null }>(
-    "SELECT id, kind, name, week FROM takpatz_catalog WHERE kind = 'command_team' AND week_set = 0",
+  // a few weeks' experience (week_to, since V98) moves with all of them
+  const hasTo = d.all<{ name: string }>('PRAGMA table_info(takpatz_catalog)').some((c) => c.name === 'week_to');
+  const rows = d.all<{ id: number; kind: 'command_team'; name: string; week: number | null; week_to: number | null }>(
+    `SELECT id, kind, name, week, ${hasTo ? 'week_to' : 'NULL AS week_to'} FROM takpatz_catalog WHERE kind = 'command_team' AND week_set = 0`,
   );
-  const moves = rows
-    .map((r) => ({ r, to: weekOfSlot(r.kind, r.name, weeks) }))
-    .filter((m): m is { r: (typeof rows)[number]; to: number } => m.to !== null && m.to !== m.r.week);
-  for (const { r, to } of moves) {
-    d.run('UPDATE takpatz_catalog SET week = ? WHERE id = ?', to, r.id);
+  const last = TAKPATZ_WEEKS[TAKPATZ_WEEKS.length - 1].n;
+  for (const r of rows) {
+    const to = weekOfSlot(r.kind, r.name, weeks);
+    if (to === null || to === r.week) continue;
+    const oldTo = r.week === null ? null : (r.week_to ?? r.week);
+    const newTo = r.week === null || r.week_to === null ? null : Math.min(last, r.week_to + to - r.week);
+    if (hasTo) d.run('UPDATE takpatz_catalog SET week = ?, week_to = ? WHERE id = ?', to, newTo !== null && newTo > to ? newTo : null, r.id);
+    else d.run('UPDATE takpatz_catalog SET week = ? WHERE id = ?', to, r.id);
     if (r.week === null) continue;
+    const end = newTo !== null && newTo > to ? newTo : to;
     d.run(
       'UPDATE takpatz_tracking SET week = ? WHERE week = ? AND placement_id IN (SELECT id FROM takpatz_placements WHERE catalog_id = ? AND week_from = ? AND week_to = ?)',
-      to, r.week, r.id, r.week, r.week,
+      to, r.week, r.id, r.week, oldTo,
     );
-    d.run('UPDATE takpatz_placements SET week_from = ?, week_to = ? WHERE catalog_id = ? AND week_from = ? AND week_to = ?', to, to, r.id, r.week, r.week);
+    d.run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = ? WHERE catalog_id = ? AND week_from = ? AND week_to = ?', to, end, end - to + 1, r.id, r.week, oldTo);
   }
 }

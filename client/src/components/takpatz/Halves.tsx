@@ -16,6 +16,8 @@ import {
   TAKPATZ_HALVES,
   TAKPATZ_WEEKS,
   weekName,
+  weekRange,
+  isHalfRole,
   type CatalogKind,
   type TakpatzCatalogItem,
   type TakpatzHalf,
@@ -78,6 +80,9 @@ function Slot({ item, managing, mutate, row }: { item: TakpatzCatalogItem; manag
     await mutate(() => api.del(`/api/takpatz/catalog/${item.id}`));
   };
   const setWeek = (v: string) => mutate(() => api.patch(`/api/takpatz/catalog/${item.id}`, { week: v === '' ? null : Number(v) }));
+  // an experience of a few weeks: up to which week (the same week - one week)
+  const setWeekTo = (v: string) => mutate(() => api.patch(`/api/takpatz/catalog/${item.id}`, { weekTo: v === '' ? null : Number(v) }));
+  const spans = item.kind !== 'role' && !isHalfRole(item.name);
   const saveNote = (v: string) => mutate(() => api.put(`/api/takpatz/teams/${b.view.team.id}/slot-notes/${item.id}`, { note: v }));
   const body = (
     <div
@@ -113,10 +118,20 @@ function Slot({ item, managing, mutate, row }: { item: TakpatzCatalogItem; manag
           </Select>
         ) : (
           item.week !== null && (
-            <span className="tk-slot-week" title="משובץ כאן - משובץ גם בשבוע הזה בתקפ״צ">
-              {weekName(item.week)}
+            <span className="tk-slot-week" title="משובץ כאן - משובץ גם בשבועות האלה בתקפ״צ">
+              {weekRange(item.week, item.weekTo ?? item.week)}
             </span>
           )
+        )}
+        {managing && spans && item.week !== null && (
+          <Select fit className="select tk-slot-weekpick" value={item.weekTo ?? ''} onChange={(e) => void setWeekTo(e.target.value)} aria-label={`עד איזה שבוע ${item.name}`}>
+            <option value="">שבוע אחד</option>
+            {TAKPATZ_WEEKS.filter((w) => w.n > item.week!).map((w) => (
+              <option key={w.n} value={w.n}>
+                עד {weekName(w.n)}
+              </option>
+            ))}
+          </Select>
         )}
         {managing && (
           <button type="button" className="icon-btn" onClick={() => void remove()} aria-label={`הוצאת ${item.name} מהמאגר`}>
@@ -160,7 +175,7 @@ export function Halves({ managing, mutate }: { managing: boolean; mutate: Mutate
     });
   const isOpen = (h: TakpatzHalf) => !folded.includes(h);
   // the week's filter: the experiences of that week alone
-  const shown = (x: TakpatzCatalogItem) => filters.week === null || x.week === filters.week;
+  const shown = (x: TakpatzCatalogItem) => filters.week === null || (x.week !== null && x.week <= filters.week && filters.week <= (x.weekTo ?? x.week));
   const roles = (h: TakpatzHalf) => view.catalog.filter((x) => x.half === h && x.kind === 'role');
   // a folded half still says how many are placed in it
   const halfOf = new Map(view.catalog.map((x) => [x.id, x.half]));

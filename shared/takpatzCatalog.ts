@@ -9,7 +9,7 @@ const of = (half: TakpatzHalf, kind: CatalogKind, names: string[]) => names.map(
 export const DEFAULT_TAKPATZ_CATALOG: { half: TakpatzHalf; kind: CatalogKind; name: string }[] = [
   ...of(1, 'broad_company', ['תפקידן רוחב X', 'תפקידן רוחב Y']),
   ...of(1, 'broad_team', ['קה"ד', 'א. סימולציות', 'קחו"ם']),
-  ...of(1, 'command_team', ['ממ"ש היסוד', 'ממ"ש המקצוע', 'ממ"ש שטח', 'מ"כ שטח']),
+  ...of(1, 'command_team', ['ממ"ש היסוד', 'ממ"ש המקצוע', 'ממ"ש שטח', 'מ"כ שטח', 'מ"כ ניווטים']),
   ...of(1, 'instruct_team', ['סק"ן כוכבים', 'סק"ם מלחמה X', 'סק"ם מלחמה Y']),
   ...of(1, 'instruct_company', ['קרוסלת כלים', "התנסות אוכ'"]),
   ...of(1, 'role', ['סמפ א', 'קלג א', 'קאח א', 'קהד א', 'ק. אקדמיה', 'קחום א', 'קבט א', 'ק ניווטים', 'ק שטח', 'ק פרט', 'ק סק"מ']),

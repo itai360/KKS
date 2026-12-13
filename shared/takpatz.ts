@@ -131,6 +131,8 @@ export interface TakpatzCatalogItem {
   sort: number;
   /** the week of the plan the experience is in ("ממ"ש שטח" - week 4): a cadet placed in it is planned in that week */
   week: number | null;
+  /** an experience of a few weeks ("מ"כ ניווטים"): its last week (null - the one week) */
+  weekTo: number | null;
 }
 
 export interface TakpatzCadet {
@@ -343,9 +345,9 @@ export function isHalfRole(name: string): boolean {
 }
 
 /** the weeks a cadet placed in a slot is planned in: a half role - its whole half; another - the week its name says */
-export function slotWeeks(slot: { half: number; name: string; week: number | null }): [number | null, number | null] {
+export function slotWeeks(slot: { half: number; name: string; week: number | null; weekTo?: number | null }): [number | null, number | null] {
   if (isHalfRole(slot.name)) return HALF_WEEKS[slot.half === 2 ? 2 : 1];
-  return [slot.week, slot.week];
+  return [slot.week, slot.week === null ? null : Math.max(slot.week, slot.weekTo ?? slot.week)];
 }
 
 /** a half role moved to a week: all of that week's half (the threshold week - the first half) */

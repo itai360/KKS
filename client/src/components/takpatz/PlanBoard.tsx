@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  slotWeeks,
   CATEGORY_INFO,
   halfOfWeek,
   halfSpan,
@@ -693,8 +694,8 @@ export function PlanBoard({
       category: slotCategory(slot.kind),
       catalogId: slot.id,
       label: slot.name,
-      weekFrom: slot.week,
-      weekTo: slot.week,
+      weekFrom: slotWeeks(slot)[0],
+      weekTo: slotWeeks(slot)[1],
       span: 1,
       notes: '',
       status,
@@ -730,8 +731,8 @@ export function PlanBoard({
               catalogId: slot.id,
               label: slot.id === back ? x.label : slot.name,
               category: slotCategory(slot.kind),
-              weekFrom: slot.id === back ? x.weekFrom : slot.week,
-              weekTo: slot.id === back ? x.weekTo : slot.week,
+              weekFrom: slot.id === back ? x.weekFrom : slotWeeks(slot)[0],
+              weekTo: slot.id === back ? x.weekTo : slotWeeks(slot)[1],
               slotSort: beforeId ? (l.find((y) => y.id === beforeId)?.slotSort ?? 0) - 0.5 : 1e6,
             }
           : x,

@@ -291,7 +291,7 @@ const planWeeks = () => planWeeksOf(db());
 
 function catalog(): TakpatzCatalogItem[] {
   return db()
-    .all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week FROM takpatz_catalog ORDER BY half, sort, id');
+    .all<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week, week_to AS weekTo FROM takpatz_catalog ORDER BY half, sort, id');
 }
 
 /** the options of a column (the thirds), in their order */
@@ -698,10 +698,11 @@ interface SlotRow {
   kind: TakpatzCatalogItem['kind'];
   name: string;
   week: number | null;
+  weekTo: number | null;
 }
 
 function slotRow(id: number): SlotRow {
-  const r = db().get<SlotRow>('SELECT id, half, kind, name, week FROM takpatz_catalog WHERE id = ?', id);
+  const r = db().get<SlotRow>('SELECT id, half, kind, name, week, week_to AS weekTo FROM takpatz_catalog WHERE id = ?', id);
   if (!r) throw notFound('ההתנסות לא נמצאה במאגר');
   return r;
 }
@@ -1079,21 +1080,24 @@ export function addCatalogItem(actor: UserRow, raw: unknown): TakpatzCatalogItem
 
 export function updateCatalogItem(actor: UserRow, id: number, raw: unknown): TakpatzCatalogItem[] {
   requireCatalogKeeper(actor);
-  const x = z
-    .object({ name: z.string().trim().min(1).max(60).optional(), sort: z.number().int().optional(), week: z.number().int().min(FIRST_WEEK).max(LAST_WEEK).nullable().optional() })
-    .strict()
-    .parse(raw);
-  const cur = db().get<TakpatzCatalogItem>('SELECT * FROM takpatz_catalog WHERE id = ?', id);
+  const wk = z.number().int().min(FIRST_WEEK).max(LAST_WEEK);
+  const x = z.object({ name: z.string().trim().min(1).max(60).optional(), sort: z.number().int().optional(), week: wk.nullable().optional(), weekTo: wk.nullable().optional() }).strict().parse(raw);
+  const cur = db().get<TakpatzCatalogItem>('SELECT id, half, kind, name, sort, week, week_to AS weekTo FROM takpatz_catalog WHERE id = ?', id);
   if (!cur) throw notFound('ההתנסות לא נמצאה במאגר');
   const week = x.week !== undefined ? x.week : cur.week;
+  // its last week: as asked; else the same length from its new week (an experience of a few weeks keeps them)
+  const length = cur.week !== null && cur.weekTo !== null ? cur.weekTo - cur.week : 0;
+  const asked = x.weekTo !== undefined ? x.weekTo : week === null ? null : week + length;
+  const weekTo = week === null || asked === null || asked <= week ? null : Math.min(asked, LAST_WEEK);
   db().tx(() => {
-    db().run('UPDATE takpatz_catalog SET name = ?, sort = ?, week = ? WHERE id = ?', x.name ?? cur.name, x.sort ?? cur.sort, week, id);
-    // a week set by hand stays; "ללא שבוע"... also by hand
+    db().run('UPDATE takpatz_catalog SET name = ?, sort = ?, week = ?, week_to = ? WHERE id = ?', x.name ?? cur.name, x.sort ?? cur.sort, week, weekTo, id);
+    // a week set by hand stays
     if (x.week !== undefined) db().run('UPDATE takpatz_catalog SET week_set = 1 WHERE id = ?', id);
-    // its week moved: those placed in it move with it, in every team (one record each, no copies)
-    if (week !== cur.week) {
-      db().run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = 1 WHERE catalog_id = ?', week, week, id);
-      db().run('UPDATE takpatz_tracking SET week = ? WHERE placement_id IN (SELECT id FROM takpatz_placements WHERE catalog_id = ?)', week, id);
+    // its weeks moved: those placed in it move with it, in every team (one record each, no copies)
+    if (week !== cur.week || weekTo !== cur.weekTo) {
+      const [from, to] = slotWeeks({ half: cur.half, name: x.name ?? cur.name, week, weekTo });
+      db().run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = ? WHERE catalog_id = ?', from, to, from === null ? 1 : to! - from + 1, id);
+      db().run('UPDATE takpatz_tracking SET week = ? WHERE placement_id IN (SELECT id FROM takpatz_placements WHERE catalog_id = ?)', from, id);
     }
     changed('takpatz');
   });
