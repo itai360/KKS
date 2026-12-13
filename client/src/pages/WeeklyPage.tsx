@@ -142,6 +142,9 @@ export function WeeklyPage() {
   const nextWeek = at >= 0 ? weeks[at + 1] : undefined;
   const reported = procedures.data?.entries.filter((e) => e.occurredOn >= window_.since && e.occurredOn <= window_.until) ?? null;
 
+  // the commander's points are his alone: the rest of the staff do not see their part
+  const shown = SECTIONS.filter((x) => x.key !== 'point' || !data.pointsHidden);
+
   /** a step of the meeting's order: its minutes, what it holds, how much of it is settled */
   const stepOf = (key: PartKey) => {
     const i = part(key);
@@ -272,10 +275,10 @@ export function WeeklyPage() {
       )}
 
       {clock ? (
-        <MeetingClockCard c={clock} steps={(p, st) => <AgendaStep key={p.id} {...stepOf(SECTIONS[p.n - 1].key)} clock={st} />} />
+        <MeetingClockCard c={clock} steps={(p, st) => (SECTIONS[p.n - 1].key === 'point' && data.pointsHidden ? null : <AgendaStep key={p.id} {...stepOf(SECTIONS[p.n - 1].key)} clock={st} />)} />
       ) : (
         <nav className="weekly-agenda" aria-label="סדר השבועי">
-          {SECTIONS.map((x) => (
+          {shown.map((x) => (
             <AgendaStep key={x.id} {...stepOf(x.key)} />
           ))}
         </nav>
@@ -283,7 +286,7 @@ export function WeeklyPage() {
       <SectionRail
         label="השלב בשבועי"
         wide
-        items={SECTIONS.map((x, i) => {
+        items={shown.map((x, i) => {
           const items = x.key === 'procedures' ? [] : of(x.key);
           const open = items.filter((y) => !y.done).length;
           const settles = x.key === 'closure' || x.key === 'topic';
@@ -312,19 +315,13 @@ export function WeeklyPage() {
           {data.openTasks.length > 0 && <WeekTasks tasks={data.openTasks} weekId={w.id} />}
         </Section>
 
-        <Section n={5} {...SECTIONS[4]} clock={clock} hint={data.canHold ? 'הדגשים שלך לסוף השבועי - גם מה שהוספת במהלך השבוע מה-+. רק אתה רואה אותם, גם אחרי הסיכום.' : undefined}>
-          {data.pointsHidden ? (
-            <div className="weekly-locked small">
-              <Icon name="lock" size={16} />
-              <span>המ״פ יציג את הדגשים שלו בסוף השבועי.</span>
-            </div>
-          ) : (
-            <>
-              <Items items={of('point')} onEdit={setEditing} empty={data.canHold ? 'אין עדיין דגשים. כתוב כאן מה חשוב לך שיעלה בסוף השבועי.' : 'לא נכתבו דגשים בשבועי הזה.'} numbered />
-              {data.canHold && canAdd && <QuickAdd weekId={w.id} kind="point" placeholder="דגש מ״פ לסוף השבועי" />}
-            </>
-          )}
-        </Section>
+        {/* the commander's points: his alone - the rest of the staff do not see the part at all */}
+        {!data.pointsHidden && (
+          <Section n={5} {...SECTIONS[4]} clock={clock} hint={data.canHold ? 'הדגשים שלך לסוף השבועי - גם מה שהוספת במהלך השבוע מה-+. רק אתה רואה אותם, גם אחרי הסיכום.' : undefined}>
+            <Items items={of('point')} onEdit={setEditing} empty={data.canHold ? 'אין עדיין דגשים. כתוב כאן מה חשוב לך שיעלה בסוף השבועי.' : 'לא נכתבו דגשים בשבועי הזה.'} numbered />
+            {data.canHold && canAdd && <QuickAdd weekId={w.id} kind="point" placeholder="דגש מ״פ לסוף השבועי" />}
+          </Section>
+        )}
       </div>
 
       {/* the item may go while its dialog is open (deleted, or moved on to the next weekly) */}

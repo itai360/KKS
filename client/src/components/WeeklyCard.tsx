@@ -3,6 +3,7 @@
 
 import { Link } from 'react-router';
 import type { WeeklyKind, WeeklyTarget } from '@shared/weekly';
+import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
 import { CountUp } from './ui';
@@ -13,13 +14,15 @@ export function WeeklyCard() {
     'weekly',
     'weeks',
   ]);
+  const { isCommander } = useSession();
   if (!data?.weekId) return null;
   const c = data.counts;
+  // the commander's points are his alone
   const parts: [number, string][] = [
     [c.topic, 'נקודות לשיח'],
     [c.closure, 'סגירות'],
     [c.schedule, 'הערות ללו"ז'],
-    [c.point, 'דגשי מ"פ'],
+    ...(isCommander ? ([[c.point, 'דגשי מ"פ']] as [number, string][]) : []),
   ];
   return (
     <section className="card" aria-label="השבועי הקרוב">
@@ -48,9 +51,11 @@ export function WeeklyCard() {
           </span>
         )}
         <div className="row wrap gap-8">
-          <button className="btn btn-sm" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'point' })}>
-            <Icon name="flag" /> דגש מ"פ לשבועי
-          </button>
+          {isCommander && (
+            <button className="btn btn-sm" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'point' })}>
+              <Icon name="flag" /> דגש מ"פ לשבועי
+            </button>
+          )}
           <button className="btn btn-sm btn-ghost" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'topic' })}>
             <Icon name="plus" /> נקודה לשיח
           </button>
