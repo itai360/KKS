@@ -239,8 +239,8 @@ export function useNavSections(): NavSection[] {
   // the company commander's own (מ"פ): the staff's instruction observations, ס' מ"פ and קב"ט
   const companyPart: NavPart = {
     label: 'מ״פ',
-    icon: 'eye',
-    main: { to: '/company', label: 'מ״פ', icon: 'eye', keywords: 'מפ מ"פ משוב תצפית תצפית הדרכה משוב לסגל ס מפ סמ"פ קב"ט קבט' },
+    icon: 'rank',
+    main: { to: '/company', label: 'מ״פ', icon: 'rank', keywords: 'מפ מ"פ משוב תצפית תצפית הדרכה משוב לסגל ס מפ סמ"פ קב"ט קבט' },
     items: [],
   };
   const parts = isCommander ? [staffPart, cadetsPart, companyPart] : [staffPart, cadetsPart];

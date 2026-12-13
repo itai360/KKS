@@ -42,6 +42,8 @@ const paths: Record<string, string> = {
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11',
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  // an officer's rank: two bars (סרן) - the company commander's
+  rank: 'M5 6.5h14a2 2 0 0 1 0 4H5a2 2 0 0 1 0-4zM5 13.5h14a2 2 0 0 1 0 4H5a2 2 0 0 1 0-4z',
   eye: 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   zap: 'M13 2 4 14h7l-1 8 9-12h-7z',
   message: 'M4 5h16v11H8l-4 4z',
