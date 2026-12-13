@@ -1,3 +1,4 @@
+import { CourseDebrief } from '../components/CourseDebrief';
 import { CourseOrigin } from '../components/CourseOrigin';
 // Section 31 (debriefs) and 57: facts -> findings -> conclusions -> lessons -> tasks,
 // and two debriefs filled in as forms: the weekly debrief and an intensive event's.
@@ -77,7 +78,7 @@ export function DebriefsPage() {
   // the previous cycle's debriefs, to read - not while reading a previous cycle itself
   const previous = useApi<PreviousCourseDebriefs | null>(viewing ? null : '/api/previous-debriefs', ['debriefs', 'settings']).data ?? null;
   const asTab = params.get('tab');
-  const tab = asTab === 'bank' ? 'bank' : asTab === 'previous' && previous ? 'previous' : 'list';
+  const tab = asTab === 'bank' ? 'bank' : asTab === 'course' ? 'course' : asTab === 'previous' && previous ? 'previous' : 'list';
   const [kind, setKind] = useState<'all' | DebriefKind>('all');
   const shown = useMemo(() => (data ?? []).filter((d) => kind === 'all' || d.kind === kind), [data, kind]);
   // still open on top - a draft, or summed up with follow-up tasks still open; summed up and all closed, in a drawer
@@ -138,6 +139,9 @@ export function DebriefsPage() {
         <button className={`tab${tab === 'bank' ? ' on' : ''}`} {...tabProps(tab === 'bank')} onClick={() => setParams({ tab: 'bank' }, { replace: true })}>
           בנק לקחים
         </button>
+        <button className={`tab${tab === 'course' ? ' on' : ''}`} {...tabProps(tab === 'course')} onClick={() => setParams({ tab: 'course' }, { replace: true })}>
+          תחקור קורס
+        </button>
         {previous && (
           <button className={`tab${tab === 'previous' ? ' on' : ''}`} {...tabProps(tab === 'previous')} onClick={() => setParams({ tab: 'previous' }, { replace: true })}>
             המחזור הקודם<span className="n">{previous.debriefs.length}</span>
@@ -146,6 +150,8 @@ export function DebriefsPage() {
       </div>
       {tab === 'bank' ? (
         <LessonsBank />
+      ) : tab === 'course' ? (
+        <CourseDebrief />
       ) : tab === 'previous' && previous ? (
         <PreviousCycleDebriefs previous={previous} />
       ) : (

@@ -135,6 +135,7 @@ import { isPushEndpoint } from './netguard';
 import { alignmentFeed, deleteMessage, exportText, importAlignment, markSeen, pinMessage, unseenCount } from './alignment';
 import { sendPush, subscribe, subscriptionCount, unsubscribe, vapidPublicKey } from './push';
 import { changed } from './journal';
+import { courseDebrief } from './courseDebrief';
 import { requireAbility } from './abilities';
 import { MAX_PART_BYTES, MAX_TRANSCRIPT_CHARS, summarizeTalk, talkAiStatus, transcribePart } from './talkAi';
 import { suggestTraits } from './traitAi';
@@ -697,6 +698,8 @@ export function v3Router(): Router {
   r.get('/weeks/:id/previous-cycle/debriefs/:debriefId', async (req, res) => res.json(await previousCycleDebrief(id(req.params.id), id(req.params.debriefId), me(req))));
   // every debrief of the previous course (the debriefs page), and one of them to read
   r.get('/previous-debriefs', async (req, res) => res.json(await previousCourseDebriefs(me(req))));
+  // the course's debrief by subject (תחקור קורס): what came up on it, from the debriefs, the weekly and the lessons
+  r.get('/course-debrief/:subject', (req, res) => res.json(courseDebrief(req.params.subject)));
   r.get('/previous-debriefs/:id', async (req, res) => res.json(await previousCourseDebrief(id(req.params.id), me(req))));
   // the same track's debriefs in the previous course: for every track (the tracks list), and one of them to read
   r.get('/tracks-previous-debriefs', async (_req, res) => res.json(await previousTrackDebriefs()));
