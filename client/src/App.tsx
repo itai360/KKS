@@ -36,6 +36,7 @@ const GradesPage = lazyPage(() => import('./pages/GradesPage'), 'GradesPage');
 const SociometricPage = lazyPage(() => import('./pages/SociometricPage'), 'SociometricPage');
 const TakpatzHome = lazyPage(() => import('./pages/TakpatzPage'), 'TakpatzHome');
 const TakpatzTeamPage = lazyPage(() => import('./pages/TakpatzPage'), 'TakpatzTeamPage');
+const CompanyPage = lazyPage(() => import('./pages/CompanyPage'), 'CompanyPage');
 const ExperiencesPage = lazyPage(() => import('./pages/ExperiencesPage'), 'ExperiencesPage');
 const StaffChecksPage = lazyPage(() => import('./pages/StaffChecksPage'), 'StaffChecksPage');
 const ActivityFilesPage = lazyPage(() => import('./pages/ActivityFilesPage'), 'ActivityFilesPage');
@@ -175,6 +176,7 @@ function AuthedRoutes() {
               <Route path="/cadets/:id/talks/:recordId" element={<TalkPage />} />
               <Route path="/cadets/:id/weapon/:formId" element={<WeaponFormPage />} />
               <Route path="/experiences" element={<ExperiencesPage />} />
+              <Route path="/company" element={<CompanyPage />} />
               <Route path="/staff-checks" element={<StaffChecksPage />} />
               <Route path="/activity-files" element={<ActivityFilesPage />} />
               <Route path="/procedures" element={<ProceduresPage />} />

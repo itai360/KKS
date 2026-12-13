@@ -236,11 +236,19 @@ export function useNavSections(): NavSection[] {
       { to: '/emergency', label: 'כתובת למקרה אסון', icon: 'home', keywords: 'כתובת אסון חירום איש קשר הורים קרבה טלפון הורה' },
     ],
   };
+  // the company commander's own (מ"פ): the staff's instruction observations, ס' מ"פ and קב"ט
+  const companyPart: NavPart = {
+    label: 'מ״פ',
+    icon: 'eye',
+    main: { to: '/company', label: 'מ״פ', icon: 'eye', keywords: 'מפ מ"פ משוב תצפית תצפית הדרכה משוב לסגל ס מפ סמ"פ קב"ט קבט' },
+    items: [],
+  };
+  const parts = isCommander ? [staffPart, cadetsPart, companyPart] : [staffPart, cadetsPart];
   const cadets: NavSection = {
     title: 'סגל וצוערים',
     tab: 'cadets',
-    parts: [staffPart, cadetsPart],
-    items: [staffPart.main, ...staffPart.items, cadetsPart.main, ...cadetsPart.items],
+    parts,
+    items: parts.flatMap((p) => [p.main, ...p.items]),
   };
   const learning: NavSection = { title: 'תחקירים ולמידה', tab: 'weeks', items: [{ to: '/debriefs', label: 'תחקירים ולקחים', icon: 'lightbulb', keywords: 'תחקיר שבועי פעילות עצימה תחק"ש פלוגתי לקחים בנק לקחים' }] };
   const discussions = { to: '/discussions', label: 'דיונים', icon: 'clipboard', keywords: 'דיון תכנוני תחקירי הערכת מצב החלטה תיאום בטיחות סיכום דיון פעולות להמשך' };

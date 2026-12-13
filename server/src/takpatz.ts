@@ -4,6 +4,7 @@
 // are the course's own (one list); what the takpatz adds to each is theirs by the cadet's id.
 
 import { planWeeksOf } from './takpatzWeeks';
+import { isCompanyRole } from '../../shared/observation';
 import { z } from 'zod';
 import { isDateKey } from '../../shared/dates';
 import {
@@ -41,6 +42,7 @@ import {
   type TakpatzPlacement,
   type TakpatzStages,
   type TakpatzTeamView,
+  type TakpatzCompanyRow,
   type TakpatzTrackRow,
   type Third,
 } from '../../shared/takpatz';
@@ -332,7 +334,8 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
     cadets,
     placements,
     tracking,
-    metrics: takpatzMetrics(cadets, placements, tracking, columnOptions()),
+    // ס' מ"פ and קב"ט are followed by the company commander (the company commander's page), not by the team
+    metrics: takpatzMetrics(cadets, placements, teamOwnTracking(tracking), columnOptions()),
     history,
     updatedAt: history[0]?.at ?? null,
     canManageCatalog: isCommander(actor),
@@ -341,6 +344,22 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
     driveAvailable: driveAvailable(),
     source: takpatzSource(t.id),
   };
+}
+
+/** the tracking rows a team follows itself: all but the company roles the company commander follows */
+const teamOwnTracking = (rows: TakpatzTrackRow[]) => rows.filter((r) => !isCompanyRole(r.label));
+
+/** the company roles (ס' מ"פ, קב"ט) of every team's plan and tracking, with their team - the company commander's */
+export function companyRoleTracking(actor: UserRow): TakpatzCompanyRow[] {
+  if (!isCommander(actor)) throw forbidden('מעקב ס\' מ"פ וקב"ט שמור למ"פ');
+  return db()
+    .all<TeamRow>(`${TEAM_BASE} ORDER BY t.sort, t.name`)
+    .flatMap((t) => {
+      const cadets = teamCadets(t.id);
+      return teamTracking(t.id, cadets, teamPlacements(t.id))
+        .filter((r) => isCompanyRole(r.label))
+        .map((r) => ({ ...r, teamId: t.id, teamName: t.name }));
+    });
 }
 
 /** the teams the actor keeps, each with its numbers - the commander's view of the whole company */
@@ -353,7 +372,7 @@ export function overview(actor: UserRow): TakpatzOverview {
     teams: teams.map((t) => {
       const cadets = teamCadets(t.id);
       const placements = teamPlacements(t.id);
-      return { id: t.id, name: t.name, commanderName: t.commander_name, metrics: takpatzMetrics(cadets, placements, teamTracking(t.id, cadets, placements), columnOptions()), updatedAt: lastChange(t.id) };
+      return { id: t.id, name: t.name, commanderName: t.commander_name, metrics: takpatzMetrics(cadets, placements, teamOwnTracking(teamTracking(t.id, cadets, placements)), columnOptions()), updatedAt: lastChange(t.id) };
     }),
   };
 }

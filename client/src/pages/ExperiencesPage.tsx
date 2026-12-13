@@ -6,6 +6,7 @@ import { diffDays, fmtDateIL, shortDate } from '@shared/dates';
 import { feedbackText } from '@shared/experienceFeedback';
 import { BROAD_EXPERIENCES, EXPERIENCE_KIND_LABELS, EXPERIENCE_SPANS, SPAN_LABELS, SPAN_SHORT, spanDates, type ExperienceKind, type ExperienceSpan } from '@shared/experiences';
 import { byHe } from '@shared/sort';
+import { isCompanyRole } from '@shared/observation';
 import type { Cadet, Experience, Team } from '@shared/types';
 import { BulkCheck, BulkScope, BulkToggle, SwipeRow } from '../components/Bulk';
 import { DoneDrawer } from '../components/DoneDrawer';
@@ -94,8 +95,10 @@ function saveView(v: ExpView): void {
 }
 
 export function ExperiencesPage() {
-  const { user, settings } = useSession();
-  const { data, error, loading } = useApi<Experience[]>('/api/experiences', ['cadets', 'tasks', 'weeks', 'users']);
+  const { user, settings, isCommander } = useSession();
+  const { data: allData, error, loading } = useApi<Experience[]>('/api/experiences', ['cadets', 'tasks', 'weeks', 'users']);
+  // the company commander follows ס' מ"פ and קב"ט on the company commander's page (מ"פ), not here
+  const data = useMemo(() => (isCommander ? allData?.filter((x) => !isCompanyRole(x.role)) : allData), [allData, isCommander]);
   const [view, setView] = useState<ExpView>(readView);
   const [tab, setTab] = useState<Tab>('all');
   const [creating, setCreating] = useState(false);
@@ -122,7 +125,7 @@ export function ExperiencesPage() {
   const [giving, setGiving] = useState<number | null>(null);
   useEffect(() => {
     if (!asked || !data) return;
-    const x = data.find((e) => e.id === asked);
+    const x = allData?.find((e) => e.id === asked);
     if (x?.status === 'done') toast({ title: 'המשוב על ההתנסות הזו כבר נמסר' });
     else if (x?.canGiveFeedback) setGiving(x.id);
     setParams(
@@ -134,7 +137,7 @@ export function ExperiencesPage() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked, data]);
-  const givingX = giving === null ? undefined : data?.find((x) => x.id === giving && x.status !== 'done');
+  const givingX = giving === null ? undefined : allData?.find((x) => x.id === giving && x.status !== 'done');
 
   return (
     <BulkScope entity="experiences" noun="התנסויות" topics={['cadets', 'tasks']} ids={list.filter((x) => x.canEdit).map((x) => x.id)} actions={[{ key: 'delete', label: 'מחיקה', icon: 'trash', danger: true, confirm: 'למחוק {n} התנסויות?' }]}>

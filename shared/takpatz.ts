@@ -194,6 +194,12 @@ export interface TakpatzTrackRow {
   updatedAt: string | null;
 }
 
+/** a company role's row (ס' מ"פ, קב"ט) with its team, on the company commander's page */
+export interface TakpatzCompanyRow extends TakpatzTrackRow {
+  teamId: number;
+  teamName: string;
+}
+
 export interface TakpatzMetrics {
   cadets: number;
   /** experiences in the main plan (in a week or beside the weeks) */

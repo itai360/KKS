@@ -98,6 +98,9 @@ import { getFile, sendStoredFile, uploadName } from './files';
 import { cadetsFromSpreadsheet, downloadGoogleSheet, downloadGoogleSheetNamed } from './sheets';
 import { deleteSocioRound, importSocio, previewSocio, readSocioSheets, socioOfCadet, socioRound, updateSocioRound } from './sociometric';
 import { addWeeklyItem, addWeeklyItems, deleteWeeklyItem, holdWeekly, reopenWeekly, updateWeeklyItem, weeklyTarget, weeklyView } from './weekly';
+import { createObservation, deleteObservation, listObservations, updateObservation } from './observations';
+import { companyRoleTracking } from './takpatz';
+import { isCompanyRole } from '../../shared/observation';
 import { deleteGuide, disciplineLog, disciplineOverview, fetchDocument, getGuide, guideFromFile, guideFromLink, saveGuide, setEnforced } from './discipline';
 import { importDocument } from './debriefTemplate';
 import { bulkSchema, runBulk } from './bulk';
@@ -413,6 +416,22 @@ export function v3Router(): Router {
   r.post('/evaluations/:cadetId/committees', requireCommander, (req, res) => {
     referToCommittee(me(req), id(req.params.cadetId), req.body);
     res.json(evaluationFile(me(req), id(req.params.cadetId)));
+  });
+
+  // ---------------- the company commander's page ----------------
+
+  // the instruction observations of the staff (תצפית הדרכה)
+  r.get('/observations', (req, res) => res.json(listObservations(me(req))));
+  r.post('/observations', (req, res) => res.json(createObservation(me(req), req.body)));
+  r.put('/observations/:id', (req, res) => res.json(updateObservation(me(req), id(req.params.id), req.body)));
+  r.delete('/observations/:id', (req, res) => {
+    deleteObservation(me(req), id(req.params.id));
+    res.json({ ok: true });
+  });
+  // the company roles (ס' מ"פ, קב"ט): their experiences, and their rows in the teams' takpatz
+  r.get('/company-roles', (req, res) => {
+    const tracking = companyRoleTracking(me(req));
+    res.json({ experiences: listExperiences(me(req)).filter((x) => isCompanyRole(x.role)), tracking });
   });
 
   // ---------------- experiences ----------------

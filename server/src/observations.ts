@@ -1,0 +1,119 @@
+// The company commander's instruction observations of the staff (תצפית הדרכה, shared/observation.ts) and the
+// company roles' experiences the commander follows directly (ס' מ"פ, קב"ט). The company commander's alone.
+
+import { z } from 'zod';
+import { ITEM_KEYS, emptyObservation, scoreAverage, type ObservationForm, type StaffObservation } from '../../shared/observation';
+import type { UserRow } from './auth';
+import { forbidden, notFound, nowIso } from './core';
+import { db } from './db';
+import { changed } from './journal';
+import { isCommander } from './taskRepo';
+
+const requireCommanderUser = (actor: UserRow) => {
+  if (!isCommander(actor)) throw forbidden('משוב התצפית שמור למ"פ');
+};
+
+const text = (max: number) => z.string().max(max).default('');
+const person = z.object({ name: text(120), rank: text(40), number: text(20), role: text(120) }).strict();
+const phen = z.object({ phenomenon: text(1000), examples: text(2000) }).strict();
+const score = z.number().int().min(0).max(5);
+
+const formSchema = z
+  .object({
+    observer: person,
+    staff: person,
+    lessonType: text(200),
+    date: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).default(''),
+    place: text(200),
+    scores: z.partialRecord(z.enum(ITEM_KEYS as [string, ...string[]]), score).default({}),
+    notes: z.partialRecord(z.enum(ITEM_KEYS as [string, ...string[]]), text(1500)).default({}),
+    reflection: z.tuple([text(2000), text(2000)]).default(['', '']),
+    strengths: z.tuple([phen, phen]),
+    strengthsTodo: text(2000),
+    improve: z.tuple([phen, phen]),
+    improveTodo: text(2000),
+    free: text(5000),
+  })
+  .strict();
+
+const saveSchema = z.object({ staffId: z.number().int().positive(), form: formSchema }).strict();
+
+interface Row {
+  id: number;
+  staff_id: number;
+  staff_name: string;
+  form: string;
+  created_at: string;
+  updated_at: string;
+  updated_by_name: string | null;
+}
+
+const BASE = `SELECT o.id, o.staff_id, s.display_name AS staff_name, o.form, o.created_at, o.updated_at, u.display_name AS updated_by_name
+  FROM staff_observations o JOIN users s ON s.id = o.staff_id LEFT JOIN users u ON u.id = o.updated_by`;
+
+/** a form as kept, over the empty one - a field added to the form later reads empty */
+function formOf(raw: string): ObservationForm {
+  const base = emptyObservation();
+  try {
+    const f = JSON.parse(raw) as Partial<ObservationForm>;
+    return { ...base, ...f, observer: { ...base.observer, ...f.observer }, staff: { ...base.staff, ...f.staff } };
+  } catch {
+    return base;
+  }
+}
+
+function toObservation(r: Row): StaffObservation {
+  const form = formOf(r.form);
+  return { id: r.id, staffId: r.staff_id, staffName: r.staff_name, form, average: scoreAverage(form.scores), createdAt: r.created_at, updatedAt: r.updated_at, updatedByName: r.updated_by_name };
+}
+
+export function listObservations(actor: UserRow): StaffObservation[] {
+  requireCommanderUser(actor);
+  return db().all<Row>(`${BASE} ORDER BY o.date DESC, o.id DESC`).map(toObservation);
+}
+
+function observationRow(id: number): Row {
+  const r = db().get<Row>(`${BASE} WHERE o.id = ?`, id);
+  if (!r) throw notFound('התצפית לא נמצאה');
+  return r;
+}
+
+function requireStaff(id: number): void {
+  if (!db().get('SELECT 1 AS x FROM users WHERE id = ?', id)) throw notFound('איש הסגל לא נמצא');
+}
+
+export function createObservation(actor: UserRow, raw: unknown): StaffObservation {
+  requireCommanderUser(actor);
+  const x = saveSchema.parse(raw);
+  requireStaff(x.staffId);
+  const now = nowIso();
+  const id = db().run(
+    'INSERT INTO staff_observations(staff_id, date, form, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    x.staffId,
+    x.form.date,
+    JSON.stringify(x.form as ObservationForm),
+    actor.id,
+    now,
+    actor.id,
+    now,
+  ).id;
+  changed('users');
+  return toObservation(observationRow(id));
+}
+
+export function updateObservation(actor: UserRow, id: number, raw: unknown): StaffObservation {
+  requireCommanderUser(actor);
+  observationRow(id);
+  const x = saveSchema.parse(raw);
+  requireStaff(x.staffId);
+  db().run('UPDATE staff_observations SET staff_id = ?, date = ?, form = ?, updated_by = ?, updated_at = ? WHERE id = ?', x.staffId, x.form.date, JSON.stringify(x.form), actor.id, nowIso(), id);
+  changed('users');
+  return toObservation(observationRow(id));
+}
+
+export function deleteObservation(actor: UserRow, id: number): void {
+  requireCommanderUser(actor);
+  observationRow(id);
+  db().run('DELETE FROM staff_observations WHERE id = ?', id);
+  changed('users');
+}

@@ -18757,3 +18757,169 @@ a.grade-cadet:hover {
 .status-reason.t-blue { border-color: color-mix(in srgb, var(--blue, #2c6cb0) 35%, var(--line)); background: color-mix(in srgb, var(--blue, #2c6cb0) 7%, transparent); }
 .status-reason-text { flex: 1 1 240px; line-height: 1.5; }
 .status-reason-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------------- the company commander's page: the instruction observation (תצפית הדרכה) ---------------- */
+.obs-staff {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.obs-staff-card.is-empty {
+  border: 1px dashed var(--line);
+  box-shadow: none;
+}
+.obs-staff-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.obs-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+}
+.obs-doc .doc-table td {
+  vertical-align: top;
+}
+.obs-doc .doc-table .obs-input,
+.obs-doc .obs-text {
+  width: 100%;
+  min-width: 0;
+}
+.obs-doc .obs-text {
+  resize: vertical;
+  field-sizing: content;
+  min-height: 2.4em;
+}
+.obs-doc h2 + .doc-table {
+  margin-bottom: 14px;
+}
+.obs-scale {
+  max-width: 420px;
+}
+.obs-num {
+  width: 56px;
+  text-align: center;
+  font-weight: 700;
+}
+.obs-keywords {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.obs-items th:first-child {
+  width: 44%;
+}
+.obs-score-col {
+  width: 190px;
+}
+.obs-scores {
+  display: flex;
+  gap: 3px;
+}
+.obs-score {
+  flex: 1;
+  min-width: 26px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.obs-score:hover {
+  border-color: var(--ink);
+}
+.obs-score.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+.obs-score.s0.on {
+  background: var(--muted);
+  border-color: var(--muted);
+}
+.obs-chosen {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.obs-part-avg {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.obs-line {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 8px;
+  align-items: start;
+  margin-bottom: 6px;
+}
+.obs-line-label {
+  padding-top: 7px;
+  font-size: 13.5px;
+}
+.obs-phen-pair {
+  margin-bottom: 6px;
+}
+.obs-appendix ol {
+  margin: 0;
+  padding-inline-start: 22px;
+  display: grid;
+  gap: 4px;
+}
+.tk-company-note {
+  margin: 0 0 8px;
+}
+@media (max-width: 720px) {
+  .obs-doc {
+    padding: 20px 14px;
+  }
+  .obs-items,
+  .obs-items tbody,
+  .obs-items tr,
+  .obs-items td {
+    display: block;
+    width: 100%;
+  }
+  .obs-items thead {
+    display: none;
+  }
+  .obs-items tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .obs-items td {
+    border: 0;
+    padding: 4px 0;
+  }
+  .obs-score-col {
+    width: auto;
+  }
+  .obs-line {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+@media print {
+  .obs-chosen {
+    font-size: 13px;
+    color: inherit;
+  }
+  .obs-doc .obs-text,
+  .obs-doc .obs-input {
+    border: 0;
+    padding: 0;
+    resize: none;
+  }
+}

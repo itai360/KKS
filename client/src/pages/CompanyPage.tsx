@@ -1,0 +1,544 @@
+// The company commander's page (מ"פ): the instruction observation of every staff member (תצפית הדרכה) -
+// the course's form, filled in on the screen and kept, to Word or print - and the company roles the company
+// commander follows directly: the cadets chosen as ס' מ"פ and קב"ט, their experiences and their tracking.
+
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { fmtDateIL, shortDate } from '@shared/dates';
+import {
+  APPENDIX,
+  APPENDIX_HEADING,
+  EXAMPLES_LABEL,
+  FREE_LABEL,
+  IMPROVE_LABEL,
+  INSTRUCTIONS,
+  INSTRUCTIONS_HEADING,
+  ITEMS_HEAD,
+  LESSON_FIELDS,
+  LESSON_HEADING,
+  OBSERVATION_PARTS,
+  OBSERVATION_TITLE,
+  OBSERVER_HEADING,
+  OBSERVER_VIEW_LABEL,
+  PERSON_FIELDS,
+  PHENOMENON_LABEL,
+  REFLECTION_LABEL,
+  SCALE,
+  SCORES,
+  STAFF_HEADING,
+  STRENGTHS_LABEL,
+  SUMMARY_HEADING,
+  TODO_LABEL,
+  emptyObservation,
+  partKeys,
+  scoreAverage,
+  scoreMeaning,
+  type ObservationForm,
+  type PersonDetails,
+  type Phenomenon,
+  type Score,
+  type StaffObservation,
+} from '@shared/observation';
+import { CATEGORY_INFO, TRACK_STAGES, weekRange, type StageKey, type TakpatzCompanyRow } from '@shared/takpatz';
+import type { Experience, User } from '@shared/types';
+import { ask } from '../components/Confirm';
+import { WordButton } from '../components/DocNav';
+import { Icon } from '../components/Icon';
+import { StageCell, StageEditor } from '../components/takpatz/Tracking';
+import { useToast } from '../components/Toasts';
+import { DateInput, Empty, ErrorBox, Loading, PageHead, Seg } from '../components/ui';
+import { api } from '../lib/api';
+import { todayKey } from '../lib/format';
+import { emitLocalChange } from '../lib/realtime';
+import { useSession } from '../lib/session';
+import { useApi } from '../lib/useApi';
+import { ExperienceCard } from './ExperiencesPage';
+
+type Tab = 'observations' | 'roles';
+
+export function CompanyPage() {
+  const { isCommander } = useSession();
+  const [tab, setTab] = useState<Tab>('observations');
+  if (!isCommander) return <Empty icon="shield" title="הדף שמור למ״פ" />;
+  return (
+    <div className="page company-page">
+      <PageHead title="מ״פ" sub="משוב תצפית על אנשי הסגל, וההתנסויות של הצוערים שנבחרו לס׳ מ״פ ולקב״ט." />
+      <div className="no-print">
+        <Seg<Tab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'observations', label: 'משוב תצפית', icon: 'eye' },
+            { value: 'roles', label: 'ס׳ מ״פ וקב״ט', icon: 'target' },
+          ]}
+        />
+      </div>
+      {tab === 'observations' ? <Observations /> : <CompanyRoles />}
+    </div>
+  );
+}
+
+// ---------------- the observations ----------------
+
+interface Editing {
+  id: number | null;
+  staffId: number;
+  form: ObservationForm;
+}
+
+const avgText = (n: number | null) => (n === null ? '-' : n.toFixed(1));
+
+function Observations() {
+  const { user, users } = useSession();
+  const toast = useToast();
+  const { data, error, loading } = useApi<StaffObservation[]>('/api/observations', ['users']);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [openStaff, setOpenStaff] = useState<number | null>(null);
+  const staff = useMemo(() => users.filter((u) => u.active && u.id !== user.id), [users, user.id]);
+  const byStaff = useMemo(() => {
+    const m = new Map<number, StaffObservation[]>();
+    for (const o of data ?? []) m.set(o.staffId, [...(m.get(o.staffId) ?? []), o]);
+    return m;
+  }, [data]);
+
+  /** a new observation: the observer is the one filling it in, the staff member as known - and the rank and
+   * personal number as written in the last observation, so they are not typed again */
+  const start = (s: User) => {
+    const form = emptyObservation();
+    const mine = (data ?? []).find((o) => o.form.observer.name.trim());
+    const theirs = byStaff.get(s.id)?.[0];
+    form.observer = { name: user.displayName, rank: mine?.form.observer.rank ?? '', number: mine?.form.observer.number ?? '', role: mine?.form.observer.role || user.title };
+    form.staff = { name: s.displayName, rank: theirs?.form.staff.rank ?? '', number: theirs?.form.staff.number ?? '', role: theirs?.form.staff.role || s.title };
+    form.date = todayKey();
+    setEditing({ id: null, staffId: s.id, form });
+  };
+
+  const remove = async (o: StaffObservation) => {
+    if (!(await ask({ title: `למחוק את התצפית על ${o.staffName}${o.form.date ? ` מ-${fmtDateIL(o.form.date)}` : ''}?`, confirm: 'מחיקה', danger: true }))) return;
+    try {
+      await api.del(`/api/observations/${o.id}`);
+      emitLocalChange('users');
+      toast({ title: 'התצפית נמחקה' });
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : 'המחיקה לא הצליחה', tone: 'red' });
+    }
+  };
+
+  if (editing) return <ObservationEditor editing={editing} onClose={() => setEditing(null)} />;
+  return (
+    <div className="col gap-12">
+      <ErrorBox error={error} />
+      {loading && !data ? (
+        <Loading rows={4} />
+      ) : !staff.length ? (
+        <Empty icon="users" title="אין אנשי סגל" />
+      ) : (
+        <div className="obs-staff">
+          {staff.map((s) => {
+            const list = byStaff.get(s.id) ?? [];
+            const last = list[0];
+            const open = openStaff === s.id;
+            return (
+              <div key={s.id} className={`card card-pad obs-staff-card${list.length ? '' : ' is-empty'}`}>
+                <div className="row gap-8 wrap">
+                  <div className="grow">
+                    <div className="strong">{s.displayName}</div>
+                    <div className="tiny muted">{s.title || 'סגל'}</div>
+                  </div>
+                  {last && (
+                    <span className="badge t-blue" title="ממוצע הציונים בתצפית האחרונה (ציון 0 - לא רלוונטי - לא נספר)">
+                      {avgText(last.average)}
+                    </span>
+                  )}
+                  <button className="btn btn-sm btn-primary" onClick={() => start(s)}>
+                    <Icon name="plus" /> תצפית
+                  </button>
+                </div>
+                <div className="tiny muted mt-8">
+                  {list.length ? (
+                    <button type="button" className="obs-staff-link" onClick={() => setOpenStaff(open ? null : s.id)} aria-expanded={open}>
+                      {list.length === 1 ? 'תצפית אחת' : `${list.length} תצפיות`} · אחרונה {last.form.date ? shortDate(last.form.date) : '-'}
+                    </button>
+                  ) : (
+                    'טרם נערכה תצפית'
+                  )}
+                </div>
+                {open && (
+                  <ul className="obs-list">
+                    {list.map((o) => (
+                      <li key={o.id} className="row gap-8 wrap">
+                        <span className="mono tiny">{o.form.date ? shortDate(o.form.date) : '-'}</span>
+                        <span className="grow small">{o.form.lessonType || 'ללא סוג שיעור'}</span>
+                        <span className="badge" title="ממוצע">
+                          {avgText(o.average)}
+                        </span>
+                        <button className="btn btn-sm" onClick={() => setEditing({ id: o.id, staffId: o.staffId, form: o.form })}>
+                          <Icon name="edit" /> פתיחה
+                        </button>
+                        <button className="btn btn-sm btn-ghost" aria-label="מחיקה" onClick={() => void remove(o)}>
+                          <Icon name="trash" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ObservationEditor({ editing, onClose }: { editing: Editing; onClose: () => void }) {
+  const { settings } = useSession();
+  const toast = useToast();
+  const [form, setForm] = useState<ObservationForm>(editing.form);
+  const [id, setId] = useState(editing.id);
+  const [saved, setSaved] = useState(JSON.stringify(editing.form));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dirty = JSON.stringify(form) !== saved;
+  const total = scoreAverage(form.scores);
+
+  const set = <K extends keyof ObservationForm>(k: K, v: ObservationForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const setPerson = (who: 'observer' | 'staff', k: keyof PersonDetails, v: string) => setForm((f) => ({ ...f, [who]: { ...f[who], [k]: v } }));
+  const setScore = (key: string, s: Score) =>
+    setForm((f) => {
+      const scores = { ...f.scores };
+      if (scores[key] === s) delete scores[key];
+      else scores[key] = s;
+      return { ...f, scores };
+    });
+  const setPhen = (which: 'strengths' | 'improve', i: 0 | 1, k: keyof Phenomenon, v: string) =>
+    setForm((f) => {
+      const pair = [...f[which]] as [Phenomenon, Phenomenon];
+      pair[i] = { ...pair[i], [k]: v };
+      return { ...f, [which]: pair };
+    });
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const body = { staffId: editing.staffId, form };
+      const o = id === null ? await api.post<StaffObservation>('/api/observations', body) : await api.put<StaffObservation>(`/api/observations/${id}`, body);
+      setId(o.id);
+      setSaved(JSON.stringify(form));
+      emitLocalChange('users');
+      toast({ title: 'התצפית נשמרה', tone: 'green' });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'השמירה לא הצליחה');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const close = async () => {
+    if (dirty && !(await ask({ title: 'לצאת בלי לשמור?', body: 'השינויים בתצפית לא נשמרו.', confirm: 'יציאה בלי שמירה', danger: true }))) return;
+    onClose();
+  };
+  const title = `${OBSERVATION_TITLE} - ${form.staff.name || 'איש סגל'}${form.date ? ` - ${fmtDateIL(form.date)}` : ''}`;
+
+  const personTable = (who: 'observer' | 'staff') => (
+    <table className="doc-table obs-table">
+      <thead>
+        <tr>
+          {PERSON_FIELDS.map((f) => (
+            <th key={f.key}>{f.label}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          {PERSON_FIELDS.map((f) => (
+            <td key={f.key}>
+              <input className="input obs-input" aria-label={`${who === 'observer' ? 'המתצפת' : 'איש הסגל'} - ${f.label}`} value={form[who][f.key]} maxLength={f.key === 'number' ? 20 : 120} onChange={(e) => setPerson(who, f.key, e.target.value)} />
+            </td>
+          ))}
+        </tr>
+      </tbody>
+    </table>
+  );
+  const phenomena = (which: 'strengths' | 'improve', label: string) => (
+    <div className="obs-phen">
+      <h3>{label}</h3>
+      {([0, 1] as const).map((i) => (
+        <div key={i} className="obs-phen-pair">
+          <label className="obs-line">
+            <span className="obs-line-label">
+              {i + 1}. {PHENOMENON_LABEL}
+            </span>
+            <textarea className="input obs-text" rows={1} value={form[which][i].phenomenon} maxLength={1000} onChange={(e) => setPhen(which, i, 'phenomenon', e.target.value)} />
+          </label>
+          <label className="obs-line">
+            <span className="obs-line-label">{EXAMPLES_LABEL}</span>
+            <textarea className="input obs-text" rows={2} value={form[which][i].examples} maxLength={2000} onChange={(e) => setPhen(which, i, 'examples', e.target.value)} />
+          </label>
+        </div>
+      ))}
+      <label className="obs-line">
+        <span className="obs-line-label strong">{TODO_LABEL}</span>
+        <textarea
+          className="input obs-text"
+          rows={2}
+          value={which === 'strengths' ? form.strengthsTodo : form.improveTodo}
+          maxLength={2000}
+          onChange={(e) => set(which === 'strengths' ? 'strengthsTodo' : 'improveTodo', e.target.value)}
+        />
+      </label>
+    </div>
+  );
+
+  return (
+    <div className="col gap-12">
+      <div className="doc-toolbar no-print row wrap gap-8">
+        <button className="btn" onClick={() => void close()}>
+          <Icon name="chevronRight" /> חזרה לסגל
+        </button>
+        <span className="grow" />
+        <span className="small muted">
+          ממוצע: <b>{avgText(total)}</b>
+        </span>
+        <WordButton title={title} target=".obs-doc" />
+        <button className="btn" onClick={() => window.print()}>
+          <Icon name="print" /> הדפסה / PDF
+        </button>
+        <button className="btn btn-primary" disabled={busy || (!dirty && id !== null)} onClick={() => void save()}>
+          <Icon name="check" /> {busy ? 'שומר...' : dirty || id === null ? 'שמירה' : 'נשמר'}
+        </button>
+      </div>
+      <ErrorBox error={error} />
+
+      <article className="doc obs-doc" aria-label={title}>
+        <header className="doc-head">
+          <div className="doc-kicker">{settings.courseName}</div>
+          <h1>{OBSERVATION_TITLE}</h1>
+        </header>
+
+        <section>
+          <h2>{OBSERVER_HEADING}</h2>
+          {personTable('observer')}
+          <h2>{STAFF_HEADING}</h2>
+          {personTable('staff')}
+          <h2>{LESSON_HEADING}</h2>
+          <table className="doc-table obs-table">
+            <thead>
+              <tr>
+                {LESSON_FIELDS.map((f) => (
+                  <th key={f.key}>{f.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <input className="input obs-input" aria-label="סוג השיעור" value={form.lessonType} maxLength={200} onChange={(e) => set('lessonType', e.target.value)} />
+                </td>
+                <td>
+                  <DateInput value={form.date} onChange={(v) => set('date', v)} aria-label="תאריך" />
+                </td>
+                <td>
+                  <input className="input obs-input" aria-label="מקום" value={form.place} maxLength={200} onChange={(e) => set('place', e.target.value)} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section>
+          <h2>{INSTRUCTIONS_HEADING}</h2>
+          <p>{INSTRUCTIONS}</p>
+          <table className="doc-table obs-scale">
+            <thead>
+              <tr>
+                <th>ציון</th>
+                <th>משמעות</th>
+              </tr>
+            </thead>
+            <tbody>
+              {SCALE.map((s) => (
+                <tr key={s.score}>
+                  <td className="obs-num">{s.score}</td>
+                  <td>{s.meaning}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        {OBSERVATION_PARTS.map((p) => {
+          const keys = partKeys(p);
+          const avg = scoreAverage(form.scores, keys);
+          return (
+            <section key={p.key}>
+              <h2>
+                {p.title}
+                {avg !== null && <span className="obs-part-avg no-print"> · ממוצע {avgText(avg)}</span>}
+              </h2>
+              <p className="obs-keywords">{p.keywords}</p>
+              <table className="doc-table obs-items">
+                <thead>
+                  <tr>
+                    <th>{ITEMS_HEAD[0]}</th>
+                    <th className="obs-score-col">{ITEMS_HEAD[1]}</th>
+                    <th>{ITEMS_HEAD[2]}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.items.map((item, i) => {
+                    const key = keys[i];
+                    const cur = form.scores[key];
+                    return (
+                      <tr key={key}>
+                        <td>{item}</td>
+                        <td className="obs-score-col">
+                          <div className="obs-scores no-print" role="radiogroup" aria-label={`ציון - ${item}`}>
+                            {SCORES.map((s) => (
+                              <button key={s} type="button" role="radio" aria-checked={cur === s} title={scoreMeaning(s)} className={`obs-score s${s}${cur === s ? ' on' : ''}`} onClick={() => setScore(key, s)}>
+                                {s}
+                              </button>
+                            ))}
+                          </div>
+                          <span className={`obs-chosen${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur} · ${scoreMeaning(cur)}`}</span>
+                        </td>
+                        <td>
+                          <textarea
+                            className="input obs-text"
+                            rows={2}
+                            aria-label={`הערות - ${item}`}
+                            value={form.notes[key] ?? ''}
+                            maxLength={1500}
+                            onChange={(e) => set('notes', { ...form.notes, [key]: e.target.value })}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          );
+        })}
+
+        <section>
+          <h2>{SUMMARY_HEADING}</h2>
+          <h3>{REFLECTION_LABEL}</h3>
+          {([0, 1] as const).map((i) => (
+            <label key={i} className="obs-line">
+              <span className="obs-line-label">{i + 1}.</span>
+              <textarea
+                className="input obs-text"
+                rows={2}
+                value={form.reflection[i]}
+                maxLength={2000}
+                onChange={(e) => {
+                  const r = [...form.reflection] as [string, string];
+                  r[i] = e.target.value;
+                  set('reflection', r);
+                }}
+              />
+            </label>
+          ))}
+          <h3>{OBSERVER_VIEW_LABEL}</h3>
+          {phenomena('strengths', STRENGTHS_LABEL)}
+          {phenomena('improve', IMPROVE_LABEL)}
+          <h3>{FREE_LABEL}</h3>
+          <textarea className="input obs-text" rows={4} aria-label={FREE_LABEL} value={form.free} maxLength={5000} onChange={(e) => set('free', e.target.value)} />
+        </section>
+
+        <section className="obs-appendix">
+          <h2>{APPENDIX_HEADING}</h2>
+          <ol>
+            {APPENDIX.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ol>
+        </section>
+      </article>
+    </div>
+  );
+}
+
+// ---------------- ס' מ"פ and קב"ט ----------------
+
+function CompanyRoles() {
+  const { data, error, loading } = useApi<{ experiences: Experience[]; tracking: TakpatzCompanyRow[] }>('/api/company-roles', ['cadets', 'tasks', 'takpatz', 'weeks', 'users']);
+  const [stage, setStage] = useState<{ row: TakpatzCompanyRow; key: StageKey } | null>(null);
+  const mutate = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      emitLocalChange('takpatz');
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (loading && !data) return <Loading rows={3} />;
+  const experiences = data?.experiences ?? [];
+  const tracking = data?.tracking ?? [];
+  return (
+    <div className="col gap-16">
+      <ErrorBox error={error} />
+      <section className="col gap-8">
+        <h2 className="h-sec">התנסויות</h2>
+        {!experiences.length ? (
+          <Empty icon="target" title="אין התנסויות ס׳ מ״פ או קב״ט" text="התנסות רוחב של ס׳ מ״פ או קב״ט שנוצרת במסך ההתנסויות מופיעה כאן, עם המשוב שלה." />
+        ) : (
+          <div className="grid-2">
+            {experiences.map((x) => (
+              <ExperienceCard key={x.id} x={x} />
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="col gap-8">
+        <h2 className="h-sec">מעקב מהתקפ״צ</h2>
+        {!tracking.length ? (
+          <Empty icon="board" title="אין צוערים שנבחרו לס׳ מ״פ או לקב״ט בתקפ״צ" />
+        ) : (
+          <div className="table-wrap">
+            <table className="table obs-roles">
+              <thead>
+                <tr>
+                  <th>צוער</th>
+                  <th>צוות</th>
+                  <th>התנסות</th>
+                  <th>שבועות</th>
+                  {TRACK_STAGES.map((s) => (
+                    <th key={s.key}>{s.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {tracking.map((r) => (
+                  <tr key={r.key}>
+                    <td>
+                      <Link to={`/cadets/${r.cadetId}`}>{r.cadetName}</Link>
+                    </td>
+                    <td>
+                      <Link to={`/takpatz/${r.teamId}`}>{r.teamName}</Link>
+                    </td>
+                    <td>
+                      {r.label}
+                      {r.category && <span className="tiny muted"> · {CATEGORY_INFO[r.category].label}</span>}
+                    </td>
+                    <td className="mono tiny">{weekRange(r.weekFrom, r.weekTo)}</td>
+                    {TRACK_STAGES.map((s) => {
+                      return (
+                        <td key={s.key}>
+                          <StageCell row={r} stage={s.key} onOpen={() => setStage({ row: r, key: s.key })} />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {stage && <StageEditor row={stage.row} stage={stage.key} onClose={() => setStage(null)} mutate={mutate} />}
+    </div>
+  );
+}

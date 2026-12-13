@@ -15,6 +15,7 @@ import {
   type TakpatzTrackRow,
 } from '@shared/takpatz';
 import { searchKey } from '@shared/search';
+import { isCompanyRole } from '@shared/observation';
 import { shortDate } from '@shared/dates';
 import { ask } from '../Confirm';
 import { Icon } from '../Icon';
@@ -42,9 +43,9 @@ const matches = (r: TakpatzTrackRow, f: TrackFilter) =>
   (f === 'deliver' && isDone(r, 'write') && !isDone(r, 'deliver')) ||
   (f === 'done' && isDone(r, 'deliver'));
 
-type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
+export type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
 
-function StageEditor({ row, stage, onClose, mutate }: { row: TakpatzTrackRow; stage: StageKey; onClose: () => void; mutate: Mutate }) {
+export function StageEditor({ row, stage, onClose, mutate }: { row: TakpatzTrackRow; stage: StageKey; onClose: () => void; mutate: Mutate }) {
   const cur = row.stages[stage];
   const [status, setStatus] = useState<StageStatus | null>(cur.status);
   const [date, setDate] = useState(cur.date ?? '');
@@ -156,7 +157,7 @@ function NewRow({ view, onClose, mutate }: { view: TakpatzTeamView; onClose: () 
   );
 }
 
-function StageCell({ row, stage, onOpen }: { row: TakpatzTrackRow; stage: StageKey; onOpen: () => void }) {
+export function StageCell({ row, stage, onOpen }: { row: TakpatzTrackRow; stage: StageKey; onOpen: () => void }) {
   const s = row.stages[stage];
   const label = TRACK_STAGES.find((x) => x.key === stage)!.label;
   return (
@@ -179,18 +180,21 @@ export function Tracking({ view, filter, setFilter, mutate }: { view: TakpatzTea
   const [week, setWeek] = useState('');
   const [editing, setEditing] = useState<{ row: TakpatzTrackRow; stage: StageKey } | null>(null);
   const [adding, setAdding] = useState(false);
+  // ס' מ"פ and קב"ט are followed by the company commander, on the company commander's page
+  const own = useMemo(() => view.tracking.filter((r) => !isCompanyRole(r.label)), [view.tracking]);
+  const company = view.tracking.length - own.length;
   const rows = useMemo(
     () =>
-      view.tracking.filter(
+      own.filter(
         (r) =>
           matches(r, filter) &&
           (!cadet || String(r.cadetId) === cadet) &&
           (week === '' || (week === 'none' ? r.weekFrom === null : r.weekFrom !== null && r.weekFrom <= Number(week) && Number(week) <= (r.weekTo ?? r.weekFrom))) &&
           (!q.trim() || searchKey(`${r.label} ${r.cadetName}`).includes(searchKey(q))),
       ),
-    [view.tracking, filter, cadet, week, q],
+    [own, filter, cadet, week, q],
   );
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.value, view.tracking.filter((r) => matches(r, f.value)).length])), [view.tracking]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.value, own.filter((r) => matches(r, f.value)).length])), [own]);
 
   const removeRow = async (r: TakpatzTrackRow) => {
     if (!r.trackingId) return;
@@ -227,7 +231,12 @@ export function Tracking({ view, filter, setFilter, mutate }: { view: TakpatzTea
           </button>
         </div>
       </div>
-      {!view.tracking.length ? (
+      {company > 0 && (
+        <p className="tiny muted tk-company-note">
+          {company === 1 ? 'התנסות אחת של ס׳ מ״פ או קב״ט' : `${company} התנסויות של ס׳ מ״פ וקב״ט`} במעקב המ״פ, בדף המ״פ.
+        </p>
+      )}
+      {!own.length ? (
         <Empty icon="target" title="עוד אין התנסויות במעקב" text="כל התנסות שמשבצים בתכנון הראשי נכנסת לכאן מעצמה, עם שלבי המעקב שלה." />
       ) : !rows.length ? (
         <Empty icon="filter" title="אין התנסויות שמתאימות לסינון" />
