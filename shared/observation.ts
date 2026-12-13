@@ -3,6 +3,8 @@
 // the summary (the observed one's reflection, the observer's strengths and what to strengthen) and the
 // appendix on giving the feedback. The text is the form's, word for word.
 
+import type { StaffFeedbackForm } from './staffFeedback';
+
 export const OBSERVATION_TITLE = 'תצפית הדרכה';
 
 export interface PersonDetails {
@@ -156,17 +158,23 @@ export interface ObservationForm {
   free: string;
 }
 
-export interface StaffObservation {
+/** what the company commander writes on a staff member: an instruction observation, or the feedback at the
+ * middle or the end of the cycle (shared/staffFeedback.ts) */
+export const STAFF_REVIEW_KINDS = ['observation', 'feedback'] as const;
+export type StaffReviewKind = (typeof STAFF_REVIEW_KINDS)[number];
+export const STAFF_REVIEW_LABELS: Record<StaffReviewKind, string> = { observation: 'תצפית הדרכה', feedback: 'משוב אמצע / סוף מחזור' };
+
+interface StaffReviewBase {
   id: number;
   staffId: number;
   staffName: string;
-  form: ObservationForm;
   /** the mean of the statements scored 1-5 (0 is "not relevant"), or null */
   average: number | null;
   createdAt: string;
   updatedAt: string;
   updatedByName: string | null;
 }
+export type StaffObservation = StaffReviewBase & ({ kind: 'observation'; form: ObservationForm } | { kind: 'feedback'; form: StaffFeedbackForm });
 
 const emptyPerson = (): PersonDetails => ({ name: '', rank: '', number: '', role: '' });
 const emptyPhen = (): Phenomenon => ({ phenomenon: '', examples: '' });

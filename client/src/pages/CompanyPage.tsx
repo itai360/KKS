@@ -40,7 +40,9 @@ import {
   type StaffObservation,
 } from '@shared/observation';
 import { CATEGORY_INFO, TRACK_STAGES, weekRange, type StageKey, type TakpatzCompanyRow } from '@shared/takpatz';
+import { emptyStaffFeedback, PERIOD_LABELS, periodHeading, type StaffFeedbackForm } from '@shared/staffFeedback';
 import type { Experience, User } from '@shared/types';
+import { StaffFeedbackEditor } from '../components/StaffFeedbackEditor';
 import { ask } from '../components/Confirm';
 import { WordButton } from '../components/DocNav';
 import { Icon } from '../components/Icon';
@@ -62,13 +64,13 @@ export function CompanyPage() {
   if (!isCommander) return <Empty icon="shield" title="הדף שמור למ״פ" />;
   return (
     <div className="page company-page">
-      <PageHead title="מ״פ" sub="משוב תצפית על אנשי הסגל, וההתנסויות של הצוערים שנבחרו לס׳ מ״פ ולקב״ט." />
+      <PageHead title="מ״פ" sub="תצפית הדרכה ומשוב אמצע / סוף מחזור על אנשי הסגל, וההתנסויות של הצוערים שנבחרו לס׳ מ״פ ולקב״ט." />
       <div className="no-print">
         <Seg<Tab>
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'observations', label: 'משוב תצפית', icon: 'eye' },
+            { value: 'observations', label: 'משובי סגל', icon: 'eye' },
             { value: 'roles', label: 'ס׳ מ״פ וקב״ט', icon: 'target' },
           ]}
         />
@@ -78,18 +80,16 @@ export function CompanyPage() {
   );
 }
 
-// ---------------- the observations ----------------
+// ---------------- the staff: observations and feedback ----------------
 
-interface Editing {
-  id: number | null;
-  staffId: number;
-  form: ObservationForm;
-}
+type Editing = { id: number | null; staffId: number } & ({ kind: 'observation'; form: ObservationForm } | { kind: 'feedback'; form: StaffFeedbackForm });
 
 const avgText = (n: number | null) => (n === null ? '-' : n.toFixed(1));
+const reviewDate = (o: StaffObservation) => o.form.date;
+const reviewWhat = (o: StaffObservation) => (o.kind === 'feedback' ? PERIOD_LABELS[o.form.period].split(' ')[0] : o.form.lessonType || 'ללא סוג שיעור');
 
 function Observations() {
-  const { user, users } = useSession();
+  const { user, users, settings } = useSession();
   const toast = useToast();
   const { data, error, loading } = useApi<StaffObservation[]>('/api/observations', ['users']);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -101,30 +101,54 @@ function Observations() {
     return m;
   }, [data]);
 
-  /** a new observation: the observer is the one filling it in, the staff member as known - and the rank and
-   * personal number as written in the last observation, so they are not typed again */
-  const start = (s: User) => {
+  /** the staff member's rank and personal number as written last, in either form - not typed again */
+  const knownOf = (id: number) => {
+    const out = { rank: '', number: '', role: '', branch: '' };
+    for (const o of byStaff.get(id) ?? []) {
+      out.rank ||= o.form.staff.rank;
+      out.number ||= o.form.staff.number;
+      out.role ||= o.form.staff.role;
+      if (o.kind === 'feedback') out.branch ||= o.form.staff.branch;
+    }
+    return out;
+  };
+
+  /** a new observation: the observer is the one filling it in, the staff member as known */
+  const startObservation = (s: User) => {
     const form = emptyObservation();
-    const mine = (data ?? []).find((o) => o.form.observer.name.trim());
-    const theirs = byStaff.get(s.id)?.[0];
+    const mine = (data ?? []).find((o): o is Extract<StaffObservation, { kind: 'observation' }> => o.kind === 'observation' && !!o.form.observer.name.trim());
+    const known = knownOf(s.id);
     form.observer = { name: user.displayName, rank: mine?.form.observer.rank ?? '', number: mine?.form.observer.number ?? '', role: mine?.form.observer.role || user.title };
-    form.staff = { name: s.displayName, rank: theirs?.form.staff.rank ?? '', number: theirs?.form.staff.number ?? '', role: theirs?.form.staff.role || s.title };
+    form.staff = { name: s.displayName, rank: known.rank, number: known.number, role: known.role || s.title };
     form.date = todayKey();
-    setEditing({ id: null, staffId: s.id, form });
+    setEditing({ id: null, staffId: s.id, kind: 'observation', form });
+  };
+  /** a new feedback: the middle of the cycle first, then its end */
+  const startFeedback = (s: User) => {
+    const form = emptyStaffFeedback();
+    const known = knownOf(s.id);
+    const had = (byStaff.get(s.id) ?? []).filter((o) => o.kind === 'feedback');
+    form.period = had.some((o) => o.kind === 'feedback' && o.form.period === 'mid') ? 'end' : 'mid';
+    form.staff = { name: s.displayName, number: known.number, rank: known.rank, role: known.role || s.title, branch: known.branch };
+    form.course = settings.courseName;
+    form.date = todayKey();
+    setEditing({ id: null, staffId: s.id, kind: 'feedback', form });
   };
 
   const remove = async (o: StaffObservation) => {
-    if (!(await ask({ title: `למחוק את התצפית על ${o.staffName}${o.form.date ? ` מ-${fmtDateIL(o.form.date)}` : ''}?`, confirm: 'מחיקה', danger: true }))) return;
+    const what = o.kind === 'feedback' ? `את ה${periodHeading(o.form.period)}` : 'את התצפית';
+    if (!(await ask({ title: `למחוק ${what} על ${o.staffName}${o.form.date ? ` מ-${fmtDateIL(o.form.date)}` : ''}?`, confirm: 'מחיקה', danger: true }))) return;
     try {
       await api.del(`/api/observations/${o.id}`);
       emitLocalChange('users');
-      toast({ title: 'התצפית נמחקה' });
+      toast({ title: 'נמחק' });
     } catch (e) {
       toast({ title: e instanceof Error ? e.message : 'המחיקה לא הצליחה', tone: 'red' });
     }
   };
 
-  if (editing) return <ObservationEditor editing={editing} onClose={() => setEditing(null)} />;
+  if (editing?.kind === 'observation') return <ObservationEditor editing={{ id: editing.id, staffId: editing.staffId, form: editing.form }} onClose={() => setEditing(null)} />;
+  if (editing?.kind === 'feedback') return <StaffFeedbackEditor id={editing.id} staffId={editing.staffId} initial={editing.form} onClose={() => setEditing(null)} />;
   return (
     <div className="col gap-12">
       <ErrorBox error={error} />
@@ -136,8 +160,11 @@ function Observations() {
         <div className="obs-staff">
           {staff.map((s) => {
             const list = byStaff.get(s.id) ?? [];
-            const last = list[0];
+            const observations = list.filter((o) => o.kind === 'observation');
+            const feedbacks = list.filter((o) => o.kind === 'feedback');
             const open = openStaff === s.id;
+            const lastObs = observations[0];
+            const lastFb = feedbacks[0];
             return (
               <div key={s.id} className={`card card-pad obs-staff-card${list.length ? '' : ' is-empty'}`}>
                 <div className="row gap-8 wrap">
@@ -145,35 +172,48 @@ function Observations() {
                     <div className="strong">{s.displayName}</div>
                     <div className="tiny muted">{s.title || 'סגל'}</div>
                   </div>
-                  {last && (
-                    <span className="badge t-blue" title="ממוצע הציונים בתצפית האחרונה (ציון 0 - לא רלוונטי - לא נספר)">
-                      {avgText(last.average)}
+                  {lastObs && (
+                    <span className="badge t-blue" title="ממוצע התצפית האחרונה (ציון 0 - לא רלוונטי - לא נספר)">
+                      תצפית {avgText(lastObs.average)}
                     </span>
                   )}
-                  <button className="btn btn-sm btn-primary" onClick={() => start(s)}>
+                  {lastFb && lastFb.kind === 'feedback' && (
+                    <span className="badge t-green" title={`ממוצע ה${periodHeading(lastFb.form.period)} האחרון`}>
+                      משוב {avgText(lastFb.average)}
+                    </span>
+                  )}
+                </div>
+                <div className="row gap-6 wrap mt-8">
+                  <button className="btn btn-sm btn-primary" onClick={() => startObservation(s)}>
                     <Icon name="plus" /> תצפית
+                  </button>
+                  <button className="btn btn-sm" onClick={() => startFeedback(s)}>
+                    <Icon name="plus" /> משוב אמצע / סוף
                   </button>
                 </div>
                 <div className="tiny muted mt-8">
                   {list.length ? (
                     <button type="button" className="obs-staff-link" onClick={() => setOpenStaff(open ? null : s.id)} aria-expanded={open}>
-                      {list.length === 1 ? 'תצפית אחת' : `${list.length} תצפיות`} · אחרונה {last.form.date ? shortDate(last.form.date) : '-'}
+                      {[observations.length === 1 ? 'תצפית אחת' : observations.length ? `${observations.length} תצפיות` : '', feedbacks.length === 1 ? 'משוב אחד' : feedbacks.length ? `${feedbacks.length} משובים` : '']
+                        .filter(Boolean)
+                        .join(' · ')}
                     </button>
                   ) : (
-                    'טרם נערכה תצפית'
+                    'טרם נערכו תצפית או משוב'
                   )}
                 </div>
                 {open && (
                   <ul className="obs-list">
                     {list.map((o) => (
-                      <li key={o.id} className="row gap-8 wrap">
-                        <span className="mono tiny">{o.form.date ? shortDate(o.form.date) : '-'}</span>
-                        <span className="grow small">{o.form.lessonType || 'ללא סוג שיעור'}</span>
+                      <li key={o.id}>
+                        <span className={`badge ${o.kind === 'feedback' ? 't-green' : 't-blue'}`}>{o.kind === 'feedback' ? 'משוב' : 'תצפית'}</span>
+                        <span className="mono tiny">{reviewDate(o) ? shortDate(reviewDate(o)) : '-'}</span>
+                        <span className="grow small" title={reviewWhat(o)}>{reviewWhat(o)}</span>
                         <span className="badge" title="ממוצע">
                           {avgText(o.average)}
                         </span>
-                        <button className="btn btn-sm" onClick={() => setEditing({ id: o.id, staffId: o.staffId, form: o.form })}>
-                          <Icon name="edit" /> פתיחה
+                        <button className="btn btn-sm" aria-label="פתיחה" title="פתיחה" onClick={() => setEditing(o.kind === 'feedback' ? { id: o.id, staffId: o.staffId, kind: 'feedback', form: o.form } : { id: o.id, staffId: o.staffId, kind: 'observation', form: o.form })}>
+                          <Icon name="edit" />
                         </button>
                         <button className="btn btn-sm btn-ghost" aria-label="מחיקה" onClick={() => void remove(o)}>
                           <Icon name="trash" />
@@ -191,7 +231,7 @@ function Observations() {
   );
 }
 
-function ObservationEditor({ editing, onClose }: { editing: Editing; onClose: () => void }) {
+function ObservationEditor({ editing, onClose }: { editing: { id: number | null; staffId: number; form: ObservationForm }; onClose: () => void }) {
   const { settings } = useSession();
   const toast = useToast();
   const [form, setForm] = useState<ObservationForm>(editing.form);
@@ -222,7 +262,7 @@ function ObservationEditor({ editing, onClose }: { editing: Editing; onClose: ()
     setBusy(true);
     setError(null);
     try {
-      const body = { staffId: editing.staffId, form };
+      const body = { kind: 'observation', staffId: editing.staffId, form };
       const o = id === null ? await api.post<StaffObservation>('/api/observations', body) : await api.put<StaffObservation>(`/api/observations/${id}`, body);
       setId(o.id);
       setSaved(JSON.stringify(form));

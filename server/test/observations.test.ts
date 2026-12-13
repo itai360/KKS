@@ -3,6 +3,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyObservation, isCompanyRole, ITEM_KEYS, OBSERVATION_PARTS, scoreAverage, type StaffObservation } from '../../shared/observation';
+import { emptyStaffFeedback, FEEDBACK_AXES, FEEDBACK_ITEM_KEYS, overLimit, type StaffFeedbackForm } from '../../shared/staffFeedback';
 import { setup, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -83,5 +84,38 @@ describe('ס\' מ"פ and קב"ט on the company commander’s page', () => {
     expect((await c.s1.get(`/api/takpatz/teams/${team}`)).body.metrics.planned).toBeGreaterThanOrEqual(1);
     const t = (await c.s1.get('/api/takpatz')).body.teams[0];
     expect(t.metrics.executed).toBe(0);
+  });
+});
+
+describe('the feedback at the middle or end of the cycle', () => {
+  const fb = (over: Partial<StaffFeedbackForm> = {}) => ({ ...emptyStaffFeedback(), date: '2026-10-01', course: 'קק"ס', ...over });
+  const keys = FEEDBACK_ITEM_KEYS;
+
+  it('holds the form’s four axes, 17 sub-measures, and is kept beside the observations with its own average', async () => {
+    expect(FEEDBACK_AXES.map((a) => [a.title, a.items.length])).toEqual([
+      ['מנהיגות', 6],
+      ['מקצועיות — הדרכה ומקצוע יחידתי', 6],
+      ['ערכים', 4],
+      ['הערכה מסכמת', 1],
+    ]);
+    const made = await c.cmd.post('/api/observations', { kind: 'feedback', staffId: c.ids.s1, form: fb({ period: 'end', scores: { 'lead.1': 5, 'pro.2': 3, 'values.1': 0 }, summary: 'סיכום המ"פ' }) });
+    expect(made.status).toBe(200);
+    expect(made.body).toMatchObject({ kind: 'feedback', average: 4, form: { period: 'end', summary: 'סיכום המ"פ', staff: { branch: '' } } });
+    await c.cmd.post('/api/observations', { kind: 'observation', staffId: c.ids.s1, form: form() });
+    const all = (await c.cmd.get('/api/observations')).body as StaffObservation[];
+    expect(all.map((o) => o.kind).sort()).toEqual(['feedback', 'observation']);
+    // a form stays its kind
+    expect((await c.cmd.put(`/api/observations/${made.body.id}`, { kind: 'observation', staffId: c.ids.s1, form: form() })).status).toBe(400);
+    expect((await c.s1.post('/api/observations', { kind: 'feedback', staffId: c.ids.s2, form: fb() })).status).toBe(403);
+  });
+
+  it('gives 5 to five criteria at most and 4 to ten at most', async () => {
+    const five = Object.fromEntries(keys.slice(0, 6).map((k) => [k, 5]));
+    expect((await c.cmd.post('/api/observations', { kind: 'feedback', staffId: c.ids.s1, form: fb({ scores: five }) })).status).toBe(400);
+    const fours = Object.fromEntries(keys.slice(0, 11).map((k) => [k, 4]));
+    expect((await c.cmd.post('/api/observations', { kind: 'feedback', staffId: c.ids.s1, form: fb({ scores: fours }) })).status).toBe(400);
+    const ok = Object.fromEntries([...keys.slice(0, 5).map((k) => [k, 5]), ...keys.slice(5, 15).map((k) => [k, 4]), [keys[15], 3]]);
+    expect((await c.cmd.post('/api/observations', { kind: 'feedback', staffId: c.ids.s1, form: fb({ scores: ok }) })).status).toBe(200);
+    expect(overLimit({ a: 5, b: 5 })).toBeNull();
   });
 });

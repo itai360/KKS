@@ -18923,3 +18923,71 @@ a.grade-cadet:hover {
     resize: none;
   }
 }
+
+/* the company commander's feedback at the middle or end of the cycle */
+.fb-rule {
+  margin: 6px 0;
+}
+.fb-form-heading {
+  text-align: center;
+  font-size: 20px;
+}
+.fb-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin: 10px 0 4px;
+}
+.fb-line label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.fb-line .obs-input {
+  min-width: 160px;
+}
+.fb-line .fb-months {
+  min-width: 0;
+  width: 80px;
+}
+.fb-axes .fb-axis-col {
+  width: 110px;
+  vertical-align: top;
+  text-align: start;
+}
+.fb-axes tbody.fb-axis {
+  border-top: 2px solid var(--line);
+}
+.obs-score:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+@media (max-width: 720px) {
+  .fb-axes .fb-axis-col {
+    display: block;
+    width: 100%;
+    padding: 12px 0 0;
+    font-size: 15px;
+  }
+  .fb-axes thead {
+    display: none;
+  }
+}
+.fb-axes th.fb-axis-col:first-child {
+  width: 110px;
+}
+.fb-axes thead th:nth-child(2) {
+  width: 36%;
+}
+.obs-list li {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px;
+}
+.obs-list li .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
