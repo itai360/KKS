@@ -443,8 +443,9 @@ export function setEnforced(actor: UserRow, raw: unknown): DisciplineGuide {
 // The table says what is done each time. One rule of the course's is not in it, for it is by the week (the
 // commander's word): in the threshold week (שבוע סף) not keeping to procedures is not punished - the event is
 // recorded and counted (the next one is the second time), without the ladder's step and without a discipline
-// note. In any other week a weapon left the first time is a discipline note already, in the document's wording
-// for the first time.
+// note. A weapon left (הפקרת נשק) is a discipline note the second time, not the first: the first time is the
+// table's step without a note, the second the table's step with one (in the document's wording for the second
+// time), whatever the table says.
 
 /** the threshold week (שבוע סף): the week the day falls in says so in its name or topic */
 export function inThresholdWeek(day: string): boolean {
@@ -453,18 +454,21 @@ export function inThresholdWeek(day: string): boolean {
 }
 
 export const THRESHOLD_STEP: DisciplineStep = { text: 'ללא עונש - שבוע סף', note: false, committee: false, letter: null };
+/** the course commander's word on a weapon left */
+export const WEAPON_LEFT_WHY = 'הפקרת נשק: הערת משמעת רק בפעם השנייה';
 export const THRESHOLD_WHY = 'שבוע סף: אי עמידה בנהלים ללא עונש - האירוע נרשם ונספר';
 
 /** what the ladder says for the n-th time of a case on a day - past its last step, the last step */
 export function ladderStepOn(o: DisciplineOffense, letters: DisciplineLetter[], n: number, day: string): { step: DisciplineStep | null; beyond: boolean; why: string | null } {
   const { step, beyond } = ladderStep(o, n);
   if (inThresholdWeek(day)) return { step: THRESHOLD_STEP, beyond: false, why: THRESHOLD_WHY };
-  if (n !== 1 || !step || step.note || !isCaseOf('weapon_left', o)) return { step, beyond, why: null };
-  return {
-    step: { ...step, text: `${step.text}\nהערת משמעת`, note: true, letter: matchLetter(letters, o, 1) },
-    beyond,
-    why: 'מחוץ לשבוע סף: הערת משמעת כבר בפעם הראשונה',
-  };
+  if (!step || !isCaseOf('weapon_left', o) || (n !== 1 && n !== 2)) return { step, beyond, why: null };
+  if (n === 1 && step.note) {
+    const text = step.text.split('\n').filter((l) => !/הערת משמעת/.test(l)).join('\n').trim() || 'ללא הערת משמעת';
+    return { step: { ...step, text, note: false, letter: null }, beyond, why: WEAPON_LEFT_WHY };
+  }
+  if (n === 2 && !step.note) return { step: { ...step, text: `${step.text}\nהערת משמעת`, note: true, letter: matchLetter(letters, o, 2) }, beyond, why: WEAPON_LEFT_WHY };
+  return { step, beyond, why: null };
 }
 
 export function saveGuide(actor: UserRow, guide: { offenses: DisciplineOffense[]; letters: DisciplineLetter[] }, source: string): DisciplineGuide {

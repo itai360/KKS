@@ -252,27 +252,38 @@ describe('by the course’s enforcement ladder', () => {
     expect(((await report({})).body as ProcedureSaved).occurrence).toBe(4);
   });
 
-  it('a weapon left the first time: outside the threshold week a discipline note with the rest, in the document’s wording', async () => {
+  it('a weapon left: a discipline note the second time, not the first - whatever the table says', async () => {
     await paste();
     await c.cmd.post('/api/weeks', { name: 'שבוע סף', startDate: '2026-09-20', endDate: '2026-09-26' });
     await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2026-09-27', endDate: '2026-10-03' });
     const cadet = await cadetOfTeam1();
     const ask = (date?: string) =>
       c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_left' }), ladder: 'נשק · הפקרת נשק', ...(date ? { date } : {}) });
-    // today is in the field week
-    expect((await ask()).body).toMatchObject({ occurrence: 1, step: { text: 'כתיבת תחקיר\nשיחת מפק"צ\nהערת משמעת', note: true, letter: 1 }, why: 'מחוץ לשבוע סף: הערת משמעת כבר בפעם הראשונה' });
-    // a day of the threshold week: the table's step
+    // today is in the field week: the first time is the table's, without a note
+    expect((await ask()).body).toMatchObject({ occurrence: 1, step: { text: 'כתיבת תחקיר\nשיחת מפק"צ', note: false, letter: null }, why: null });
+    // a day of the threshold week: no punishment at all
     expect((await ask('2026-09-22')).body).toMatchObject({ threshold: true, step: { text: 'ללא עונש - שבוע סף', note: false, letter: null }, why: 'שבוע סף: אי עמידה בנהלים ללא עונש - האירוע נרשם ונספר' });
+    // the commander asking for a note the first time: none is given
     const saved = (await c.cmd.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
-    expect(saved).toMatchObject({ occurrence: 1, step: { note: true, letter: 1 }, formal: true, notes: 1 });
-    // the second time is the table's, the week aside
-    expect((await ask()).body).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, why: null });
+    expect(saved).toMatchObject({ occurrence: 1, step: { note: false }, formal: false, notes: 0 });
+    // the second time: a discipline note, in the document's wording for the second time
+    expect((await ask()).body).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 } });
     // a discipline note is the course commander's: the team commander's report is kept, and the commander asked
     const second = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
-    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: false, notes: 1 });
+    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: false, notes: 0 });
     expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('ממליץ על הערת משמעת'))).toBe(true);
     // another case the first time: the table's, in any week
     expect((await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_back' }), ladder: 'נשק · נשק מאחור' })).body).toMatchObject({ step: { text: 'הערה במקום', note: false }, why: null });
+  });
+
+  it('a weapon left: a table that gives a note the first time and none the second is read the commander’s way', async () => {
+    await paste();
+    const g = ((await c.cmd.get('/api/discipline/guide')).body as DisciplineGuide);
+    const o = g.offenses.find((x) => x.name === 'הפקרת נשק')!;
+    const { ladderStepOn, WEAPON_LEFT_WHY } = await import('../src/discipline');
+    const flipped = { ...o, steps: [{ text: 'שיחה\nהערת משמעת', note: true, committee: false, letter: 1 }, { text: 'שיחת מ"פ', note: false, committee: false, letter: null }] };
+    expect(ladderStepOn(flipped, g.letters, 1, '2026-10-01')).toMatchObject({ step: { text: 'שיחה', note: false, letter: null }, why: WEAPON_LEFT_WHY });
+    expect(ladderStepOn(flipped, g.letters, 2, '2026-10-01')).toMatchObject({ step: { text: 'שיחת מ"פ\nהערת משמעת', note: true }, why: WEAPON_LEFT_WHY });
   });
 
   it('a case the commander does not enforce is not reported by it - and stays so when the document is imported again', async () => {

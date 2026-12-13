@@ -1651,6 +1651,8 @@ export interface DisciplinePreview {
   why?: string | null;
   /** not keeping to procedures in the threshold week (שבוע סף): recorded and counted, without punishment or a note */
   threshold?: boolean;
+  /** no discipline note this time, whoever reports: a weapon left (הפקרת נשק) the first time */
+  noNote?: boolean;
 }
 
 export interface CadetDetail {

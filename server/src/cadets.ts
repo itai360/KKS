@@ -21,14 +21,14 @@ import { byHe, byTeamAndName } from '../../shared/sort';
 import { axisTraits, FEEDBACK_POINTS, FEEDBACK_POINTS_MAX, feedbackMissing, feedbackText, pointProblem, pointName, pointsText, readFeedbackForm, SCORE_MAX, scoreText, tidyFeedback, type ExperienceFeedbackForm, type FeedbackPoint } from '../../shared/experienceFeedback';
 import { traitPlace } from '../../shared/evaluationTraits';
 import { phoneKey, resolveColumns, tidyPhone, type CadetColumn } from '../../shared/cadetColumns';
-import { DRESS_ITEMS, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, timeWord, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
+import { DRESS_ITEMS, isCaseOf, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, timeWord, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
 import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team } from '../../shared/types';
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
-import { enforcedCase, inThresholdWeek, ladderStepOn, THRESHOLD_WHY } from './discipline';
+import { enforcedCase, inThresholdWeek, ladderStepOn, THRESHOLD_WHY, WEAPON_LEFT_WHY } from './discipline';
 import { referForDiscipline } from './evaluations';
 import { changed, logActivity, notify } from './journal';
 import { isCommander, visibleTasks } from './taskRepo';
@@ -770,8 +770,8 @@ export function reportProcedure(actor: UserRow, raw: unknown): ProcedureSaved {
   const offense = procedureOffense(r);
   const p = disciplinePreview(r.cadetId, offense, r.ladder);
   const step = p.step ?? null;
-  // the threshold week: no discipline note, whoever reports
-  if (p.threshold) r.formal = false;
+  // the threshold week, or a weapon left the first time: no discipline note, whoever reports
+  if (p.threshold || p.noNote) r.formal = false;
   const body = [procedureBody(r), p.threshold && !step ? 'שבוע סף: ללא עונש' : '', step ? `לפי מדרג האכיפה (${timeWord(p.occurrence)}): ${step.text.replace(/\n/g, ' · ')}` : ''].filter(Boolean).join('\n');
   const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body, formal: r.formal }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})`, suggest: !!step?.note });
   const formal = r.formal && isCommander(actor);
@@ -912,6 +912,9 @@ export function disciplinePreview(cadetId: number, offense: string, ladder?: str
   const out: DisciplinePreview = { occurrence: prior + 1, notes, refers: c.status === 'active' && notes + 1 >= DISCIPLINE_NOTE_LIMIT && !open };
   // not keeping to procedures in the threshold week: recorded and counted, not punished
   if ((lc || offense.startsWith(`${PROCEDURE_SUBJECT} · `)) && inThresholdWeek(day ?? today())) Object.assign(out, { threshold: true, why: THRESHOLD_WHY });
+  // a weapon left the first time: no discipline note - it is the second time's
+  const weaponLeft = lc ? isCaseOf('weapon_left', lc.offense) : offense === procedureOffense({ kind: 'weapon_left' });
+  if (weaponLeft && out.occurrence === 1) Object.assign(out, { noNote: true, why: out.why ?? WEAPON_LEFT_WHY });
   return lc ? { ...out, ...ladderStepOn(lc.offense, lc.letters, out.occurrence, day ?? today()) } : out;
 }
 

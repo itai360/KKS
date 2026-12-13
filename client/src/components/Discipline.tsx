@@ -156,9 +156,7 @@ export function GuideView({ guide }: { guide: DisciplineGuide }) {
                 </div>
                 {o.definition.length > 0 && <div className="tiny muted">{o.definition.join(' · ')}</div>}
                 <OffenseSteps offense={o} />
-                {isCaseOf('weapon_left', o) && !o.steps[0]?.note && (
-                  <div className="tiny guide-rule">בפעם הראשונה מחוץ לשבוע סף - גם הערת משמעת. בשבוע סף - כמו בטבלה.</div>
-                )}
+                {isCaseOf('weapon_left', o) && <div className="tiny guide-rule">הערת משמעת רק בפעם השנייה - בפעם הראשונה בלי הערה. בשבוע סף - ללא עונש, האירוע נספר.</div>}
               </div>
             ))}
         </section>

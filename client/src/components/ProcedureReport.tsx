@@ -136,7 +136,9 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
   // a discipline note is the course commander's; for anyone else the ladder's word goes to him as a recommendation
   // the threshold week (שבוע סף): recorded and counted, without punishment or a note
   const threshold = !!preview?.threshold;
-  const formal = isCommander && !threshold && (formalSet ?? !!said?.step?.note);
+  // a weapon left the first time: no discipline note, the commander's either - it is the second time's
+  const noNote = !!preview?.noNote;
+  const formal = isCommander && !threshold && !noNote && (formalSet ?? !!said?.step?.note);
 
   const toggleDress = (item: string) => setDress((d) => (d.includes(item) ? d.filter((x) => x !== item) : [...d, item]));
 
@@ -344,7 +346,12 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
             <b>המדרג קובע הערת משמעת</b> - היא ניתנת רק על ידי מפקד הקורס. הרישום יישמר, ומפקד הקורס יקבל המלצה להפוך אותו להערת משמעת.
           </div>
         )}
-        {cadet && chosen && preview && isCommander && !threshold && (
+        {cadet && chosen && preview && noNote && !threshold && (
+          <div className="small proc-formal muted">
+            <b>הפקרת נשק - פעם ראשונה:</b> ללא הערת משמעת. האירוע נרשם ונספר, והערת משמעת תינתן בפעם השנייה.
+          </div>
+        )}
+        {cadet && chosen && preview && isCommander && !threshold && !noNote && (
           <label className="check proc-formal">
             <input type="checkbox" checked={formal} onChange={(e) => setFormalSet(e.target.checked)} />
             <span>
