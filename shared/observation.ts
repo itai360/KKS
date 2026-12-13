@@ -45,6 +45,8 @@ export const SCALE: { score: Score; meaning: string }[] = [
   { score: 1, meaning: 'לא מתקיים / חלש מאוד' },
   { score: 0, meaning: 'לא רלוונטי' },
 ];
+/** the colour class of a score, or of an average rounded to the nearest score ("s4"); none for nothing */
+export const scoreTone = (n: number | null | undefined) => (n === null || n === undefined ? '' : `s${Math.min(5, Math.max(0, Math.round(n)))}`);
 export const scoreMeaning = (s: number) => SCALE.find((x) => x.score === s)?.meaning ?? '';
 
 export interface ObservationPart {

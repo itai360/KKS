@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { fmtDateIL } from '@shared/dates';
-import { scoreAverage, SCORES, type StaffObservation } from '@shared/observation';
+import { scoreAverage, SCORES, scoreTone, type StaffObservation } from '@shared/observation';
 import {
   AXES_HEAD,
   AXES_HEADING,
@@ -98,7 +98,7 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
         <Seg value={form.period} onChange={(p) => set('period', p)} options={FEEDBACK_PERIODS.map((p) => ({ value: p, label: PERIOD_LABELS[p] }))} />
         <span className="grow" />
         <span className="small muted">
-          ממוצע: <b>{avgText(total)}</b> · 5: {used(5)}/{SCORE_LIMITS[5]} · 4: {used(4)}/{SCORE_LIMITS[4]}
+          ממוצע: <b className={`obs-avg ${scoreTone(total)}`}>{avgText(total)}</b> · 5: {used(5)}/{SCORE_LIMITS[5]} · 4: {used(4)}/{SCORE_LIMITS[4]}
         </span>
         <WordButton title={title} target=".fb-doc" />
         <button className="btn" onClick={() => window.print()}>
@@ -199,7 +199,7 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
                         {i === 0 && (
                           <th rowSpan={a.items.length} className="fb-axis-col" scope="rowgroup">
                             {a.title}
-                            {avg !== null && a.items.length > 1 && <span className="obs-part-avg no-print"> ממוצע {avgText(avg)}</span>}
+                            {avg !== null && a.items.length > 1 && <span className={`obs-part-avg no-print obs-avg ${scoreTone(avg)}`}> ממוצע {avgText(avg)}</span>}
                           </th>
                         )}
                         <td>{item}</td>
@@ -223,7 +223,7 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
                               );
                             })}
                           </div>
-                          <span className={`obs-chosen${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur} · ${feedbackMeaning(cur)}`}</span>
+                          <span className={`obs-chosen ${scoreTone(cur)}${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur} · ${feedbackMeaning(cur)}`}</span>
                         </td>
                         <td>
                           <textarea

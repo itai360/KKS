@@ -33,6 +33,7 @@ import {
   partKeys,
   scoreAverage,
   scoreMeaning,
+  scoreTone,
   type ObservationForm,
   type PersonDetails,
   type Phenomenon,
@@ -173,12 +174,12 @@ function Observations() {
                     <div className="tiny muted">{s.title || 'סגל'}</div>
                   </div>
                   {lastObs && (
-                    <span className="badge t-blue" title="ממוצע התצפית האחרונה (ציון 0 - לא רלוונטי - לא נספר)">
+                    <span className={`badge obs-avg-badge ${scoreTone(lastObs.average)}`} title="ממוצע התצפית האחרונה (ציון 0 - לא רלוונטי - לא נספר)">
                       תצפית {avgText(lastObs.average)}
                     </span>
                   )}
                   {lastFb && lastFb.kind === 'feedback' && (
-                    <span className="badge t-green" title={`ממוצע ה${periodHeading(lastFb.form.period)} האחרון`}>
+                    <span className={`badge obs-avg-badge ${scoreTone(lastFb.average)}`} title={`ממוצע ה${periodHeading(lastFb.form.period)} האחרון`}>
                       משוב {avgText(lastFb.average)}
                     </span>
                   )}
@@ -209,7 +210,7 @@ function Observations() {
                         <span className={`badge ${o.kind === 'feedback' ? 't-green' : 't-blue'}`}>{o.kind === 'feedback' ? 'משוב' : 'תצפית'}</span>
                         <span className="mono tiny">{reviewDate(o) ? shortDate(reviewDate(o)) : '-'}</span>
                         <span className="grow small" title={reviewWhat(o)}>{reviewWhat(o)}</span>
-                        <span className="badge" title="ממוצע">
+                        <span className={`badge obs-avg-badge ${scoreTone(o.average)}`} title="ממוצע">
                           {avgText(o.average)}
                         </span>
                         <button className="btn btn-sm" aria-label="פתיחה" title="פתיחה" onClick={() => setEditing(o.kind === 'feedback' ? { id: o.id, staffId: o.staffId, kind: 'feedback', form: o.form } : { id: o.id, staffId: o.staffId, kind: 'observation', form: o.form })}>
@@ -338,7 +339,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
         </button>
         <span className="grow" />
         <span className="small muted">
-          ממוצע: <b>{avgText(total)}</b>
+          ממוצע: <b className={`obs-avg ${scoreTone(total)}`}>{avgText(total)}</b>
         </span>
         <WordButton title={title} target=".obs-doc" />
         <button className="btn" onClick={() => window.print()}>
@@ -414,7 +415,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
             <section key={p.key}>
               <h2>
                 {p.title}
-                {avg !== null && <span className="obs-part-avg no-print"> · ממוצע {avgText(avg)}</span>}
+                {avg !== null && <span className={`obs-part-avg no-print obs-avg ${scoreTone(avg)}`}> · ממוצע {avgText(avg)}</span>}
               </h2>
               <p className="obs-keywords">{p.keywords}</p>
               <table className="doc-table obs-items">
@@ -440,7 +441,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
                               </button>
                             ))}
                           </div>
-                          <span className={`obs-chosen${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur} · ${scoreMeaning(cur)}`}</span>
+                          <span className={`obs-chosen ${scoreTone(cur)}${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur} · ${scoreMeaning(cur)}`}</span>
                         </td>
                         <td>
                           <textarea

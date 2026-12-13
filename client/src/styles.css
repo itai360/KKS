@@ -18835,17 +18835,66 @@ a.grade-cadet:hover {
   font-weight: 700;
   cursor: pointer;
 }
+/* each score in its colour by the rating: 5 green, 4 a lighter green, 3 yellow, 2 orange, 1 red, 0 (not
+   relevant) grey - a pale tint to choose from, the chosen one full */
+.s5 {
+  --sc: var(--green);
+  --sc-bg: var(--green-bg);
+  --sc-ink: var(--green-ink);
+  --sc-on: #fff;
+}
+.s4 {
+  --sc: color-mix(in srgb, var(--green) 55%, var(--yellow));
+  --sc-bg: color-mix(in srgb, var(--green-bg) 55%, var(--yellow-bg));
+  --sc-ink: color-mix(in srgb, var(--green-ink) 70%, var(--yellow-ink));
+  --sc-on: #10240f;
+}
+.s3 {
+  --sc: var(--yellow);
+  --sc-bg: var(--yellow-bg);
+  --sc-ink: var(--yellow-ink);
+  --sc-on: #2a2000;
+}
+.s2 {
+  --sc: var(--orange);
+  --sc-bg: var(--orange-bg);
+  --sc-ink: var(--orange-ink);
+  --sc-on: #fff;
+}
+.s1 {
+  --sc: var(--red);
+  --sc-bg: var(--red-bg);
+  --sc-ink: var(--red-ink);
+  --sc-on: #fff;
+}
+.s0 {
+  --sc: var(--gray);
+  --sc-bg: var(--gray-bg);
+  --sc-ink: var(--gray-ink);
+  --sc-on: #fff;
+}
+.obs-score {
+  border-color: color-mix(in srgb, var(--sc) 35%, transparent);
+  background: var(--sc-bg);
+  color: var(--sc-ink);
+}
 .obs-score:hover {
-  border-color: var(--ink);
+  border-color: var(--sc);
 }
 .obs-score.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--card);
+  background: var(--sc);
+  border-color: var(--sc);
+  color: var(--sc-on);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--sc) 45%, transparent);
 }
-.obs-score.s0.on {
-  background: var(--muted);
-  border-color: var(--muted);
+.obs-chosen[class*=' s'],
+.obs-avg[class*=' s'] {
+  color: var(--sc-ink);
+  font-weight: 600;
+}
+.obs-avg-badge[class*=' s'] {
+  background: var(--sc-bg);
+  color: var(--sc-ink);
 }
 .obs-chosen {
   display: block;
