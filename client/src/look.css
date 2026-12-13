@@ -266,3 +266,194 @@
     --bar-glass: var(--card);
   }
 }
+
+/* ---------------- one look for every bar of choices ----------------
+   The screens of a topic (.section-tabs, and their parts' second row), the tabs inside a screen (.tabs), the
+   segmented controls (.seg), the takpatz's and the quick-create's and the event editor's tabs: all of them one
+   rounded track in the fill, 34px choices in 14px semibold, the chosen one on the same raised white thumb, its
+   symbol in the ink. A bar set smaller on purpose inside a narrow panel keeps its own size. */
+
+.seg,
+.tabs,
+.section-tabs-track,
+.section-tabs.is-sub .section-tabs-track,
+.qc-tabs,
+.g-ed-tabs {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--fill);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.seg {
+  display: inline-flex;
+}
+.seg.seg-wrap {
+  display: flex;
+  width: auto;
+  overflow: visible;
+}
+.g-ed-tabs {
+  margin: 8px 0 16px;
+  margin-inline-start: 60px;
+  padding-inline-start: 3px;
+}
+.qc-tabs {
+  margin-bottom: 12px;
+}
+
+.seg button,
+.tab,
+.section-tabs.is-sub .section-tab,
+.qc-tabs button,
+.g-qc .qc-tabs button,
+.g-ed-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-shrink: 0;
+  height: auto;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.seg.seg-wrap button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 12px;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* the chosen one: the ink, on the raised thumb */
+.seg button.on,
+.tab.on,
+.section-tabs.is-sub .section-tab.on,
+.qc-tabs button.on,
+.g-qc .qc-tabs button.on,
+.g-ed-tab.on {
+  color: var(--ink);
+  font-weight: 600;
+  border-color: transparent;
+}
+.seg:not(.has-pill) button.on,
+.tabs:not(.has-ind) .tab.on,
+.qc-tabs button.on,
+.g-qc .qc-tabs button.on,
+.g-ed-tab.on {
+  background: var(--thumb);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 3px 10px -3px rgba(0, 0, 0, 0.16);
+}
+.seg.has-pill button.on {
+  background: transparent;
+  box-shadow: none;
+}
+.seg-pill,
+.tabs.has-ind::after,
+.section-tab-thumb,
+.section-tabs.is-sub .section-tab-thumb,
+:root[data-theme='dark'] .section-tabs.is-sub .section-tab-thumb {
+  border-radius: 10px;
+  background: var(--thumb);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 3px 10px -3px rgba(0, 0, 0, 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :is(.seg-pill, .tabs.has-ind::after, .section-tab-thumb, .section-tabs.is-sub .section-tab-thumb) {
+    background: var(--thumb);
+    box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.5);
+  }
+}
+:root[data-theme='dark'] :is(.seg-pill, .section-tab-thumb, .section-tabs.is-sub .section-tab-thumb),
+:root[data-theme='dark'] .tabs.has-ind::after {
+  background: var(--thumb);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.5);
+}
+.tabs.has-ind::after {
+  top: 3px;
+  bottom: 3px;
+  height: auto;
+}
+
+/* the symbols: grey, the chosen one's in the ink's tint */
+.seg button svg,
+.tab svg,
+.qc-tabs button svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.section-tab svg {
+  width: 16px;
+  height: 16px;
+}
+.seg button.on svg,
+.tab.on svg,
+.qc-tabs button.on svg {
+  color: var(--tint);
+}
+
+/* a count beside a choice: the same small grey number everywhere */
+.tab .n,
+.seg .n {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  margin-inline-start: 2px;
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .seg button:not(.on):hover,
+  .tab:not(.on):hover,
+  .section-tabs.is-sub .section-tab:not(.on):hover,
+  .qc-tabs button:not(.on):hover,
+  .g-ed-tab:not(.on):hover {
+    color: var(--ink);
+    background: var(--hover-2);
+  }
+}
+.seg button:focus-visible,
+.tab:focus-visible,
+.qc-tabs button:focus-visible,
+.g-ed-tab:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 1px;
+}
+
+@media (max-width: 860px) {
+  .seg button,
+  .tab,
+  .section-tabs.is-sub .section-tab,
+  .qc-tabs button,
+  .g-ed-tab {
+    min-height: 36px;
+    padding: 0 13px;
+  }
+  .g-ed-tabs {
+    margin-inline-start: 0;
+  }
+  /* a phone: the words alone, as in the topic's screens above, so more of them fit across */
+  .seg button svg,
+  .tab svg,
+  .qc-tabs button svg {
+    display: none;
+  }
+}
