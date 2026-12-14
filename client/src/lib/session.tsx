@@ -4,7 +4,7 @@ import { sortHe, sortCourseWeeks } from '@shared/sort';
 import type { CourseSettings, Track, User, Week } from '@shared/types';
 import { api, setReauthHandler, setUnauthorizedHandler } from './api';
 import { setTimezone } from './format';
-import { setTitleCount, setTitleSuffix } from './title';
+import { setTitleCount } from './title';
 import { connectRealtime, disconnectRealtime } from './realtime';
 import { setUnread as setUnreadCount, startNotifications, useUnread } from './notifications';
 import { clearApiCache, setApiCacheOwner, useApi } from './useApi';
@@ -98,7 +98,7 @@ export function SessionGate({ anon, children }: { anon: (onLogin: () => void) =>
     });
   }, [refresh]);
 
-  // the opening screen (index.html: קק״ס coming together, its ס jumping) gives way once there is something to show:
+  // the opening screen (index.html: CodeKod coming together, its C jumping) gives way once there is something to show:
   // the app, or signing in. Only a fresh/long-idle installed-app opening holds the animation (lib/splash.ts).
   useEffect(() => {
     if (state.status !== 'loading') hideSplash();
@@ -156,9 +156,6 @@ function AuthedProvider({ me, refresh, onLogout, children }: { me: MeResponse; r
   useEffect(() => {
     setTimezone(currentSettings.timezone);
   }, [currentSettings.timezone]);
-  useEffect(() => {
-    setTitleSuffix(currentSettings.courseSymbol || currentSettings.courseName);
-  }, [currentSettings.courseSymbol, currentSettings.courseName]);
   useEffect(() => {
     setTitleCount(unread);
     return () => setTitleCount(0);

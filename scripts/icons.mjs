@@ -1,6 +1,6 @@
-// Draws the app's icons (client/public) from the קק״ס of the opening screen in client/index.html, in the look of
-// the course's mark at the top of every screen (look.css .brand-mark): a warm near-black, קק״ in white and the
-// ס in a warm grey - the home screen's icon (iPhone and Android), the browser tab's,
+// Draws the app's icons (client/public) from the CodeKod of the opening screen in client/index.html, in the look of
+// the app's mark at the top of every screen (look.css .brand-mark): a warm near-black, "odeKod" in white and the
+// C in a warm grey under its green beret - the home screen's icon (iPhone and Android), the browser tab's,
 // the small one an Android phone shows in its status bar, and the shortcuts' (a long press on the icon), whose
 // symbols are the app's own (client/src/components/Icon.tsx).
 // Needs Playwright with its Chromium: NODE_PATH=<where playwright is> node scripts/icons.mjs

@@ -204,7 +204,7 @@ export function PhoneNudge() {
     <div className="card card-pad row wrap setup-nudge install-nudge">
       <img className="install-nudge-icon" src="/icon-192.png" alt="" width={44} height={44} />
       <div className="grow">
-        <div className="strong">קק"ס כאפליקציה בטלפון</div>
+        <div className="strong">CodeKod כאפליקציה בטלפון</div>
         <div className="small muted">{ios(way) ? 'אייקון במסך הבית, מסך מלא - ורק כך מגיעות התראות לאייפון.' : 'אייקון במסך הבית, מסך מלא והתראות - בלי חנות אפליקציות.'}</div>
       </div>
       <div className="setup-nudge-actions">

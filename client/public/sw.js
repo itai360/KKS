@@ -12,7 +12,7 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { title: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'ניהול קורס קק"ס';
+  const title = data.title || 'CodeKod';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',

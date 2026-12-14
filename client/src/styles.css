@@ -573,7 +573,7 @@ html[data-scrolled] .topbar {
 }
 
 .top-brand .brand-mark {
-  /* as wide as the course's symbol needs (קק"ס, all four letters) - never cut */
+  /* as wide as the app's mark needs (CodeKod, all of it) - never cut */
   width: auto;
   min-width: 34px;
   height: 34px;

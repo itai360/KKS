@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "ניהול קורס קק\"ס",
-  "short_name": "קק\"ס",
+  "name": "CodeKod",
+  "short_name": "CodeKod",
   "description": "משימות, אחריות, דד-ליינים ותמונת מצב של הקורס - לכל הסגל, בטלפון ובמחשב",
   "lang": "he",
   "dir": "rtl",
@@ -16,37 +16,37 @@
   },
   "icons": [
     {
-      "src": "/icon-192.png?v=beret-20261129",
+      "src": "/icon-192.png?v=codekod-20261214",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png?v=beret-20261129",
+      "src": "/icon-512.png?v=codekod-20261214",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-192.png?v=beret-20261129",
+      "src": "/icon-192.png?v=codekod-20261214",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icon-512.png?v=beret-20261129",
+      "src": "/icon-512.png?v=codekod-20261214",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/badge-96.png?v=beret-20261129",
+      "src": "/badge-96.png?v=codekod-20261214",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "monochrome"
     },
     {
-      "src": "/favicon.svg?v=beret-20261129",
+      "src": "/favicon.svg?v=codekod-20261214",
       "sizes": "any",
       "type": "image/svg+xml"
     }

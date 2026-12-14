@@ -581,7 +581,6 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [location.pathname]);
 
-  const symbol = settings.courseSymbol || 'קק"ס';
   // home, where the course's mark leads: the commander's overview; the staff have their own tasks
   const homeScreen = { to: '/overview', label: 'תמונת מצב' };
   // the calendar - the home page - puts its own controls in the top bar on a computer, and its layers in the side bar
@@ -992,7 +991,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Icon name={phone ? 'x' : 'sidebar'} />
           </button>
           <NavLink to={homeScreen.to} end className="gside-brand" title={homeScreen.label}>
-            <BrandMark symbol={symbol} className="brand-mark" />
+            <BrandMark className="brand-mark" />
             <span className="brand-text">
               <span className="brand-name">{courseCycle(settings.courseName)}</span>
               <span className="brand-sub">{homeScreen.label}</span>
@@ -1055,7 +1054,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </button>
             {/* the course's mark: home - the commander's overview (תמונת מצב), the staff's own tasks */}
             <NavLink to={homeScreen.to} end className="top-brand-home" aria-label={homeScreen.label} title={homeScreen.label}>
-              <BrandMark symbol={symbol} className="brand-mark" />
+              <BrandMark className="brand-mark" />
             </NavLink>
             {/* scrolled past the screen's big title: its name comes in beside the mark, as an iPhone's large titles do */}
             <span className={`top-brand-title${barTitle ? ' is-on' : ''}`} aria-hidden="true">
