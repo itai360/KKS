@@ -351,3 +351,30 @@ describe('the threshold week’s rule on the reports already kept', () => {
     old.close();
   });
 });
+
+describe('the weapon-left rule on the reports already kept', () => {
+  it('each cadet’s first weapon left loses its discipline note - the report stays, counted - the second keeps it', () => {
+    const old = new Db(':memory:');
+    migrate(old, 101);
+    old.run("INSERT INTO users(id, username, password_hash, display_name, role, created_at) VALUES (1, 'u', 'x', 'מפקד', 'commander', '2026-10-01')");
+    old.run("INSERT INTO cadets(id, first_name, last_name, status, created_at, updated_at) VALUES (1, 'נועם', 'לוי', 'active', '2026-10-01', '2026-10-01')");
+    old.run("INSERT INTO cadets(id, first_name, last_name, status, created_at, updated_at) VALUES (2, 'שירה', 'כהן', 'active', '2026-10-01', '2026-10-01')");
+    old.run("INSERT INTO discipline_guide(id, offenses, letters, source, imported_at, imported_by) VALUES (1, ?, '[]', 'x', '2026-10-01', 1)", JSON.stringify([{ key: 'נשק · הפקרת נשק', category: 'נשק', name: 'הפקרת נשק', definition: [], steps: ['שיחה\nהערת משמעת', 'הערת משמעת'] }]));
+    const rec = (id: number, cadet: number, offense: string, body: string, formal: number, day: string) =>
+      old.run("INSERT INTO cadet_records(id, cadet_id, kind, offense, body, formal, author_id, occurred_on, created_at) VALUES (?, ?, 'discipline', ?, ?, ?, 1, ?, ?)", id, cadet, offense, body, formal, day, `${day}T09:00:00.000Z`);
+    // the first by the ladder's case, the second by the form's kind: one count
+    rec(1, 1, 'נשק · הפקרת נשק', 'בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): שיחה · הערת משמעת', 1, '2026-10-05');
+    rec(2, 1, 'אי עמידה בנהלים · הפקרת נשק', 'לפי מדרג האכיפה (פעם שנייה): הערת משמעת', 1, '2026-10-12');
+    rec(3, 2, 'אי עמידה בנהלים · הפקרת נשק', '', 1, '2026-10-06');
+    rec(4, 2, 'אי עמידה בנהלים · דיגום', '', 1, '2026-10-01');
+    migrate(old);
+    expect(old.all('SELECT id, formal, body FROM cadet_records ORDER BY id')).toEqual([
+      { id: 1, formal: 0, body: 'בחדר האוכל\nלפי מדרג האכיפה (פעם ראשונה): שיחה (הפקרת נשק ראשונה - ללא הערת משמעת)' },
+      { id: 2, formal: 1, body: 'לפי מדרג האכיפה (פעם שנייה): הערת משמעת' },
+      { id: 3, formal: 0, body: '' },
+      { id: 4, formal: 1, body: '' },
+    ]);
+    expect(old.all("SELECT text FROM activity WHERE action = 'discipline_guide' ORDER BY id")).toHaveLength(2);
+    old.close();
+  });
+});

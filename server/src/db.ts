@@ -8,6 +8,8 @@ import { byHe } from '../../shared/sort';
 import { DEFAULT_TAKPATZ_CATALOG, EARLIER_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
 import { syncSlotWeeks } from './takpatzWeeks';
 import { titleSays } from '../../shared/search';
+import { ladderCaseOf, procedureOffense } from '../../shared/procedures';
+import type { DisciplineOffense } from '../../shared/types';
 import { DEFAULT_THIRD_OPTIONS, HALF_WEEKS, isHalfRole, weekOfSlot, type CatalogKind } from '../../shared/takpatz';
 
 export type Param = SQLInputValue | boolean | undefined;
@@ -2378,7 +2380,43 @@ CREATE TABLE IF NOT EXISTS cadet_absences (
 CREATE INDEX IF NOT EXISTS cadet_absences_cadet ON cadet_absences(cadet_id);
 `;
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON, V95_TAKPATZ_WEEKS_AND_HALVES, V96_TAKPATZ_WEEKS_FROM_COURSE, V97_THRESHOLD_WEEK_UNPUNISHED, V98_TAKPATZ_WEEK_SPANS, SCHEMA_V99, V100_STAFF_FEEDBACK, SCHEMA_V101];
+/** a weapon left (הפקרת נשק) is a discipline note only the second time - the commander's word, applied to what was
+ * already given: each cadet's first weapon left keeps its record and its count, without the note */
+function V102_WEAPON_LEFT_FIRST_NO_NOTE(db: Db): void {
+  let offenses: DisciplineOffense[] = [];
+  try {
+    offenses = JSON.parse(db.get<{ offenses: string }>('SELECT offenses FROM discipline_guide WHERE id = 1')?.offenses ?? '[]') as DisciplineOffense[];
+  } catch {
+    offenses = [];
+  }
+  const keys = [procedureOffense({ kind: 'weapon_left' }), ...(ladderCaseOf('weapon_left', offenses) ? [ladderCaseOf('weapon_left', offenses)!.key] : [])];
+  const rows = db.all<{ id: number; cadet_id: number; body: string; formal: number }>(
+    `SELECT id, cadet_id, body, formal FROM cadet_records WHERE kind = 'discipline' AND offense IN (${keys.map(() => '?').join(', ')}) ORDER BY occurred_on, id`,
+    ...keys,
+  );
+  const first = new Map<number, (typeof rows)[number]>();
+  for (const r of rows) if (!first.has(r.cadet_id)) first.set(r.cadet_id, r);
+  const now = new Date().toISOString();
+  for (const [cadet, r] of first) {
+    if (!r.formal) continue;
+    // the ladder's word kept in the record, without its note
+    const body = r.body.replace(/^(לפי מדרג האכיפה \([^)]*\): )(.*)$/m, (_, head: string, text: string) => {
+      const kept = text.split(' · ').filter((t) => !/הערת משמעת/.test(t)).join(' · ').trim();
+      return `${head}${kept || 'ללא הערת משמעת'} (הפקרת נשק ראשונה - ללא הערת משמעת)`;
+    });
+    db.run('UPDATE cadet_records SET formal = 0, body = ? WHERE id = ?', body, r.id);
+    const notes = db.get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND formal = 1", cadet)!.n;
+    if (notes < DISCIPLINE_NOTE_LIMIT) db.run('DELETE FROM committees WHERE cadet_id = ? AND from_record IS NOT NULL AND decision IS NULL', cadet);
+    const name = db.get<{ n: string }>("SELECT trim(first_name || ' ' || last_name) AS n FROM cadets WHERE id = ?", cadet)?.n ?? '';
+    db.run(
+      "INSERT INTO activity(user_id, action, text, created_at) VALUES (NULL, 'discipline_guide', ?, ?)",
+      `כלל הפקרת נשק הוחל למפרע: הערת המשמעת של ${name} על הפקרת נשק ראשונה בוטלה (האירוע נשאר רשום ונספר)`,
+      now,
+    );
+  }
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON, V95_TAKPATZ_WEEKS_AND_HALVES, V96_TAKPATZ_WEEKS_FROM_COURSE, V97_THRESHOLD_WEEK_UNPUNISHED, V98_TAKPATZ_WEEK_SPANS, SCHEMA_V99, V100_STAFF_FEEDBACK, SCHEMA_V101, V102_WEAPON_LEFT_FIRST_NO_NOTE];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {
