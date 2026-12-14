@@ -9,7 +9,7 @@ import { ErrorBox, Field } from '../components/ui';
 import { CodeStep, ticketOf } from '../components/TwoFactor';
 import type { LoginResult } from '@shared/types';
 import { Icon } from '../components/Icon';
-import { BrandMark } from '../components/BrandMark';
+import { APP_NAME, BrandMark } from '../components/BrandMark';
 
 interface Info {
   courseName: string;
@@ -155,7 +155,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
       <div className="login-art">
         <BrandMark className="login-symbol" />
         <p className="login-tag">
-          {info?.courseName ?? ''}
+          {APP_NAME}
           <br />
           מקום אחד לכל המשימות, האחריות, הדד-ליינים ותמונת המצב של הקורס.
         </p>

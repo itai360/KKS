@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="72 72 1110 1110">
+  <!-- CodeKod's icon, as the app looks from outside: a C holding "</>", a K whose arm is green, on a dark green
+       square - the corners are left to the phone (the browser tab's icon rounds its own: scripts/icons.mjs) -->
+  <defs>
+    <radialGradient id="ground" cx="0.5" cy="0.5" r="0.72">
+      <stop offset="0" stop-color="#030a06"/>
+      <stop offset="0.62" stop-color="#05140b"/>
+      <stop offset="1" stop-color="#0b2b17"/>
+    </radialGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fae3a"/>
+      <stop offset="1" stop-color="#2a8c2f"/>
+    </linearGradient>
+  </defs>
+  <rect class="ground" x="72" y="72" width="1110" height="1110" fill="url(#ground)"/>
+  <g class="white" fill="#f6f6f2">
+    <path d="M770 410H485A216 216 0 0 0 485 842H740L690 750H485A127.5 127.5 0 0 1 485 495H690Z"/>
+    <path d="M736 571H832L787 621L992 842H872L692 655V609Z"/>
+  </g>
+  <g class="green" fill="url(#green)">
+    <path d="M875 410H993L845 557H732Z"/>
+    <path d="M490 560V580L441 622L490 664V684L418 632V612Z"/>
+    <path d="M557 547H580L529 698H505Z"/>
+    <path d="M592 560L664 612V632L592 684V664L641 622L592 580Z"/>
+  </g>
+</svg>

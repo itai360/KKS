@@ -27,9 +27,9 @@ const beret = beretImage.replace('href="/brand/green-beret.webp"', () =>
   `href="data:image/webp;base64,${readFileSync(`${root}client/public/brand/green-beret.webp`).toString('base64')}"`
 );
 
-// the mark's ground (look.css .brand-mark): a little lighter at the top, at 150°
-const FROM = '#2a2824';
-const TO = '#121110';
+// the shortcuts' ground: the icon's dark green, a little lighter at the top, at 150°
+const FROM = '#0b2b17';
+const TO = '#030a06';
 const GROUND = `linear-gradient(150deg, ${FROM} 0%, ${TO} 100%)`;
 const WHITE = '#fff';
 const GREY = '#b3afa7';
@@ -43,11 +43,16 @@ const word = (width, plain = false) =>
 // [file, size, the word's width as a share of it, on the ground (or clear, for the status bar's)]
 // The home screen's icons fill their square - the phone rounds the corners, and Android cuts its own shape
 // out of the middle: the word stays inside the circle that every shape keeps (80% across).
-const PNGS = [
-  ['apple-touch-icon.png', 180, 0.74, true],
-  ['icon-192.png', 192, 0.74, true],
-  ['icon-512.png', 512, 0.74, true],
-  ['badge-96.png', 96, 0.9, false],
+const PNGS = [['badge-96.png', 96, 0.9, false]];
+// the home screen's icons: the app as it looks from outside (client/brand/app-icon.svg) - a C holding "</>" and a
+// K with a green arm, on dark green - filling the square: the phone rounds the corners, and Android's own shapes
+// keep the middle, where the letters are
+const appIcon = readFileSync(`${root}client/brand/app-icon.svg`, 'utf8');
+const sized = (size) => appIcon.replace('<svg ', `<svg width="${size}" height="${size}" `);
+const HOME = [
+  ['apple-touch-icon.png', 180],
+  ['icon-192.png', 192],
+  ['icon-512.png', 512],
 ];
 
 // the shortcuts (manifest.webmanifest): a symbol of the app's, white on the same ground
@@ -76,24 +81,15 @@ const draw = async (file, size, inner, ground) => {
   await page.close();
   console.log('drawn', file);
 };
-for (const [name, size, share, ground] of PNGS) await draw(name, size, word(Math.round(size * share), !ground), ground);
+for (const [name, size] of HOME) await draw(name, size, sized(size), false);
+// the status bar's: the letters alone, white on nothing (Android reads only their shape)
+for (const [name, size] of PNGS) await draw(name, size, sized(size).replace(/<rect class="ground"[^>]*\/>/, '').replace(/fill="url\(#green\)"/, 'fill="#fff"').replace('fill="#f6f6f2"', 'fill="#fff"'), false);
 for (const [file, name] of SHORTCUTS) await draw(`shortcuts/${file}.png`, 96, symbol(name, 48), true);
 await browser.close();
 
-// the browser tab's: drawn as it is, its corners rounded as the mark's - the same 150° light as the CSS
-// (on a square, the gradient's line runs from (0.158, -0.092) to (0.842, 1.092))
-const share = 0.84;
-const w = 64 * share;
-const h = (w * boxH) / boxW;
 writeFileSync(
   `${root}client/public/favicon.svg`,
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="g" x1="0.158" y1="-0.092" x2="0.842" y2="1.092"><stop offset="0" stop-color="${FROM}"/><stop offset="1" stop-color="${TO}"/></linearGradient></defs>
-  <rect width="64" height="64" rx="14" fill="url(#g)"/>
-  <svg x="${((64 - w) / 2).toFixed(2)}" y="${((64 - h) / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" viewBox="${viewBox}">${beretDefs}${paths
-    .map((d, i) => `<path d="${d}" fill="${i === 0 ? WHITE : GREY}"/>`)
-    .join('')}${beret}</svg>
-</svg>
-`,
+  // the browser tab's: the home screen's icon with its corners rounded
+  appIcon.replace('<rect class="ground" x="72" y="72" width="1110" height="1110"', '<rect class="ground" x="72" y="72" width="1110" height="1110" rx="240"'),
 );
 console.log('drawn favicon.svg');
