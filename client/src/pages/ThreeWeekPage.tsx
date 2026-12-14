@@ -14,7 +14,7 @@ import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { PlanCalendars, useReloadWhileLoading } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
 import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
-import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording, RequestList } from '../components/PlanParts';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
 import { Empty, Loading, Modal, PageError, PageHead } from '../components/ui';
@@ -841,15 +841,7 @@ export function ThreeWeekPage() {
             <Wording edited={doc.requestsEdited} />
             {canEdit && <EditButton label="בקשות מהמפקד הממונה" onClick={() => setEditingRequests(true)} />}
           </div>
-          {doc.requests.length ? (
-            <ol className="doc-list">
-              {doc.requests.map((r, i) => (
-                <li key={i}>{r}</li>
-              ))}
-            </ol>
-          ) : (
-            <p className="muted">אין בקשות מיוחדות לתקופה.</p>
-          )}
+          <RequestList items={doc.requests} edited={doc.requestsEdited} canEdit={canEdit} empty="אין בקשות מיוחדות לתקופה." onSave={(items) => save({ requests: items })} />
           {doc.visit && (
             <div className="plan-visit">
               <Icon name="flag" size={16} />

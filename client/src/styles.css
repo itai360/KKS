@@ -19047,3 +19047,44 @@ a.grade-cadet:hover {
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+
+/* the requests from the commander above: each one changed or taken away in place */
+.plan-req {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.plan-req-actions {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.plan-reqs li:hover .plan-req-actions,
+.plan-req-actions:focus-within {
+  opacity: 1;
+}
+@media (hover: none) {
+  .plan-req-actions {
+    opacity: 1;
+  }
+}
+.plan-req-actions .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.plan-req-edit {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.plan-req-edit .input {
+  flex: 1;
+  min-width: 0;
+}
+.plan-req-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}

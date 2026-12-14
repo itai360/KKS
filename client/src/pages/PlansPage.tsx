@@ -9,7 +9,7 @@ import { shortDate } from '@shared/dates';
 import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus, TrackPlanListItem, PlanLessonMark } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording, RequestList } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -361,7 +361,9 @@ export function PlanPage() {
           <Wording edited={s.edited} />
           {canEdit && <EditButton label={SECTION_TITLES[k]} onClick={() => setEditing(k)} />}
         </div>
-        {s.items.length ? (
+        {k === 'requests' ? (
+          <RequestList items={s.items} edited={s.edited} canEdit={canEdit} empty="אין בקשות." onSave={(items) => save({ requests: items })} />
+        ) : s.items.length ? (
           <List className="doc-list">
             {s.items.map((t, i) => (
               <li key={i}>{t}</li>

@@ -628,3 +628,115 @@ export function EmphasesDialog({
     </Modal>
   );
 }
+
+/**
+ * The requests from the commander above, edited in the document itself: each one changed or taken away in
+ * place, and a new one added under them. Saved as the list in the writer's words (a list emptied - back to the
+ * automatic draft).
+ */
+export function RequestList({ items, edited, canEdit, empty, onSave }: { items: string[]; edited: boolean; canEdit: boolean; empty: string; onSave: (items: string[] | null) => Promise<void> }) {
+  // which one is being written: its place, or 'new' for one added at the end
+  const [at, setAt] = useState<number | 'new' | null>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const put = async (next: string[] | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(next && next.length ? next : null);
+      setAt(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const open = (i: number | 'new') => {
+    setAt(i);
+    setText(i === 'new' ? '' : items[i]);
+    setError(null);
+  };
+  const commit = () => {
+    const t = text.trim();
+    if (at === null) return;
+    if (at === 'new') return t ? void put([...items, t]) : setAt(null);
+    if (t === items[at]) return setAt(null);
+    void put(t ? items.map((x, i) => (i === at ? t : x)) : items.filter((_, i) => i !== at));
+  };
+  const remove = (i: number) => void put(items.filter((_, j) => j !== i));
+  const editor = (
+    <span className="plan-req-edit no-print">
+      <input
+        className="input"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={300}
+        placeholder="הבקשה מהמפקד הממונה"
+        aria-label="הבקשה"
+        autoFocus
+        disabled={busy}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape') {
+            e.stopPropagation();
+            setAt(null);
+          }
+        }}
+      />
+      <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={commit}>
+        שמירה
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setAt(null)}>
+        ביטול
+      </button>
+    </span>
+  );
+  return (
+    <>
+      {items.length || at === 'new' ? (
+        <ol className="doc-list plan-reqs">
+          {items.map((r, i) => (
+            <li key={`${i}-${r}`} className={canEdit ? 'is-editable' : undefined}>
+              {at === i ? (
+                editor
+              ) : (
+                <span className="plan-req">
+                  <span className="grow">{r}</span>
+                  {canEdit && (
+                    <span className="plan-req-actions no-print">
+                      <button type="button" className="icon-btn" onClick={() => open(i)} aria-label={`עריכת הבקשה: ${r}`} title="עריכה" disabled={busy}>
+                        <Icon name="edit" size={14} />
+                      </button>
+                      <button type="button" className="icon-btn" onClick={() => remove(i)} aria-label={`מחיקת הבקשה: ${r}`} title="מחיקה" disabled={busy}>
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </span>
+                  )}
+                </span>
+              )}
+            </li>
+          ))}
+          {at === 'new' && <li>{editor}</li>}
+        </ol>
+      ) : (
+        <p className="muted">{empty}</p>
+      )}
+      {canEdit && at !== 'new' && (
+        <div className="plan-req-foot no-print">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => open('new')} disabled={busy} aria-label="הוספת בקשה">
+            <Icon name="plus" size={14} /> בקשה
+          </button>
+          {edited && (
+            <button type="button" className="link-btn tiny" onClick={() => void put(null)} disabled={busy}>
+              חזרה לנוסח האוטומטי
+            </button>
+          )}
+        </div>
+      )}
+      <ErrorBox error={error} />
+    </>
+  );
+}

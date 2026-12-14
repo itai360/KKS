@@ -9,7 +9,7 @@ import { shortDate } from '@shared/dates';
 import type { PlanLessonMark, PlanSectionKey, TrackPlanDocument } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, Prep, StatusSteps, whenOf as when, Wording } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, Prep, StatusSteps, whenOf as when, Wording, RequestList } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { TrackPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -115,7 +115,9 @@ export function TrackPlanPage() {
           <Wording edited={s.edited} />
           {canEdit && <EditButton label={SECTION_TITLES[k]} onClick={() => setEditing(k)} />}
         </div>
-        {s.items.length ? (
+        {k === 'requests' ? (
+          <RequestList items={s.items} edited={s.edited} canEdit={canEdit} empty="אין בקשות." onSave={(items) => save({ requests: items })} />
+        ) : s.items.length ? (
           <List className="doc-list">
             {s.items.map((x, i) => (
               <li key={i}>{x}</li>
