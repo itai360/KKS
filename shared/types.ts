@@ -1,5 +1,6 @@
 // API data shapes shared by the server (producer) and the client (consumer).
 
+import type { CadetAbsence } from './absences';
 import type { DebriefAnswers, DebriefKind, LessonDecision, LessonHorizon, ProposalOwner } from './debriefForms';
 import type { EntryFields } from './entry';
 import type { TraitGroup } from './evaluationTraits';
@@ -1563,6 +1564,8 @@ export interface EvaluationFile {
   experiences: { role: string; startDate: string; endDate: string; mentorName: string | null; score: number | null; strengths: string; improvements: string; form: ExperienceFeedbackForm | null }[];
   /** the mid and end feedback (null: not written yet) */
   feedbacks: Record<CadetFeedbackKind, CadetFeedback | null>;
+  /** the cadet's absences (חיסורים), the latest first - a committee's older copy may have none */
+  absences?: CadetAbsence[];
   discipline: CadetRecord[];
   talks: CadetRecord[];
   committees: Committee[];

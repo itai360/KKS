@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { NewTaskProvider } from './components/NewTask';
 import { WeekDebriefAddHost } from './components/WeekDebriefAdd';
 import { EntryAddHost } from './components/EntryAdd';
+import { AbsenceReportHost } from './components/AbsenceReport';
 import { ProcedureReportHost } from './components/ProcedureReport';
 import { SmartEntryHost } from './components/SmartEntry';
 import { WeeklyAddHost } from './components/WeeklyAdd';
@@ -203,6 +204,7 @@ function AuthedRoutes() {
         <WeekDebriefAddHost />
         <EntryAddHost />
         <ProcedureReportHost />
+        <AbsenceReportHost />
         <SmartEntryHost />
       </NewTaskProvider>
     </ToastProvider>

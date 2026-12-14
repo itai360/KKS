@@ -15,9 +15,11 @@ import {
   STANDING_TONES,
   type CommitteeDecision,
 } from '@shared/constants';
+import { absencesWord, absenceTotals, daysWord, type CadetAbsence } from '@shared/absences';
 import { shortDate } from '@shared/dates';
 import { scoreText } from '@shared/experienceFeedback';
 import type { Committee, CommitteeDetail, EvaluationFile, EvaluationListItem, Team } from '@shared/types';
+import { absenceTone } from '../components/AbsenceReport';
 import { NoteDots, NotesBadge, noteTone, timeLabel } from '../components/Discipline';
 import { DocPager, useDocNav, WordButton, type DocLink } from '../components/DocNav';
 import { FileDocument, fileParts, HistoryDialog, LiveFile } from '../components/EvaluationFile';
@@ -364,7 +366,7 @@ export function EvaluationFilePage() {
             <FileDocument file={data} />
           </div>
         )}
-        <ContextColumn file={data} onFeedbacks={(feedbacks) => setFile({ ...data, feedbacks })} />
+        <ContextColumn file={data} onFeedbacks={(feedbacks) => setFile({ ...data, feedbacks })} onFile={setFile} />
       </div>
       {dialog === 'refer' && <ReferDialog cadetId={c.id} name={c.fullName} reasonInFile={data.committeeReason} onClose={() => setDialog(null)} onDone={setData} />}
       {dialog && typeof dialog === 'object' && 'decide' in dialog && <DecisionDialog committee={dialog.decide} name={c.fullName} onClose={() => setDialog(null)} onDone={setData} />}
@@ -381,13 +383,14 @@ function experienceSummary(x: EvaluationFile['experiences'][number]): string {
 }
 
 /** beside the file: what the cadet file already holds */
-function ContextColumn({ file, readOnly = false, onFeedbacks }: { file: EvaluationFile; readOnly?: boolean; onFeedbacks?: (f: EvaluationFile['feedbacks']) => void }) {
+function ContextColumn({ file, readOnly = false, onFeedbacks, onFile }: { file: EvaluationFile; readOnly?: boolean; onFeedbacks?: (f: EvaluationFile['feedbacks']) => void; onFile?: (f: EvaluationFile) => void }) {
   return (
     <div className="col gap-16 sticky-side eval-context">
       {/* the mid and end feedback: written here, given to the cadet as a Word file */}
       {!readOnly && onFeedbacks && <CadetFeedbacksCard file={file} onChange={onFeedbacks} />}
       <div className="label-caps">מתיק הצוער</div>
       <DisciplineCard file={file} />
+      <AbsencesCard file={file} onFile={readOnly ? undefined : onFile} />
       <SideCard title="שיחות אישיות" empty="אין שיחות מתועדות." items={file.talks.map((r) => `${dateLabel(r.occurredOn)} · ${r.category || r.title || 'שיחה'}${r.authorName ? ` (${r.authorName})` : ''}`)} />
       <SideCard title="הערכות לפי קריטריון" empty="אין הערכות בציון בתיק הצוער." items={file.scores.map((s) => `${s.criterion}: ${s.average.toFixed(1)} (${s.count})`)} />
       <SideCard
@@ -421,6 +424,55 @@ function ContextColumn({ file, readOnly = false, onFeedbacks }: { file: Evaluati
     </div>
   );
 }
+
+/** the cadet's absences (חיסורים), written from the "+": how many and how many days, and each one */
+function AbsencesCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: EvaluationFile) => void }) {
+  const list = file.absences ?? [];
+  const totals = absenceTotals(list);
+  const remove = async (a: CadetAbsence) => {
+    if (!onFile || !(await ask({ title: 'למחוק את החיסור?', body: `${dateRange(a)} · ${daysWord(a.days)}`, confirm: 'מחיקה', danger: true }))) return;
+    onFile(await api.del<EvaluationFile>(`/api/cadet-absences/${a.id}`));
+    emitLocalChange('cadets');
+  };
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h3 className="grow">חיסורים</h3>
+        {totals.days > 0 && <span className={`badge ${absenceTone(totals.days)}`}>{daysWord(totals.days)}</span>}
+        <span className="mono tiny muted">{list.length}</span>
+      </div>
+      <div className="card-body col gap-6">
+        {list.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>
+            אין חיסורים. מוסיפים מה-"+" ← חיסורים.
+          </p>
+        ) : (
+          <>
+            <div className="small strong">
+              סה״כ: {absencesWord(totals.count)} · {daysWord(totals.days)}
+            </div>
+            {list.map((a) => (
+              <div key={a.id} className="small row gap-6 absence-row">
+                <span className="grow">
+                  {dateRange(a)} · {daysWord(a.days)}
+                  {a.note ? ` - ${a.note}` : ''}
+                  {a.authorName ? <span className="muted"> ({a.authorName})</span> : null}
+                </span>
+                {onFile && a.canDelete && (
+                  <button type="button" className="icon-btn" onClick={() => void remove(a)} aria-label={`מחיקת החיסור ${dateRange(a)}`} title="מחיקה">
+                    <Icon name="trash" size={15} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const dateRange = (a: Pick<CadetAbsence, 'startDate' | 'endDate'>) => (a.startDate === a.endDate ? dateLabel(a.startDate) : `${dateLabel(a.startDate)} - ${dateLabel(a.endDate)}`);
 
 function DisciplineCard({ file }: { file: EvaluationFile }) {
   // a committee's copy from before discipline notes has no such field

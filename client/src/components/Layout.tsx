@@ -17,6 +17,7 @@ import { TabIcon } from './TabIcon';
 import { useNewTask } from './NewTask';
 import { addToWeekDebrief } from './WeekDebriefAdd';
 import { addToWeekly } from './WeeklyAdd';
+import { addAbsence } from './AbsenceReport';
 import { addProcedure } from './ProcedureReport';
 import { openSmartEntry } from './SmartEntry';
 import { ScreenBoundary } from './ScreenBoundary';
@@ -375,9 +376,7 @@ const PEEK_IN_MS = 140;
 const PEEK_OUT_MS = 260;
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { user, settings, unread, logout, isCommander, can, viewing, weeks } = useSession();
-  // the commander and the week leads add to the schedule from anywhere, as they add a task
-  const canEvent = !viewing && (can('schedule') || weeks.some((w) => w.leadId === user.id));
+  const { user, settings, unread, logout, isCommander, viewing } = useSession();
   const sections = useNavSections();
   const palettePages = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const newTask = useNewTask();
@@ -1090,7 +1089,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   setPlusAt('top');
                   setPlusOpen(true);
                 }}
-                aria-label={canEvent ? 'הוספה: משימה, אירוע בלו"ז, שבועי, תחקיר השבוע או אי עמידה בנהלים' : 'הוספה: משימה, שבועי, תחקיר השבוע או אי עמידה בנהלים'}
+                aria-label="הוספה: משימה, חיסורים, שבועי, תחקיר השבוע או אי עמידה בנהלים"
                 title="הוספה"
                 aria-haspopup="menu"
                 aria-expanded={plusOpen && plusAt === 'top'}
@@ -1189,7 +1188,7 @@ export function Layout({ children }: { children: ReactNode }) {
             // its menu opens over the whole bar
             setBarSmall(false);
           }}
-          aria-label={viewing ? 'קורס קודם - לקריאה בלבד' : canEvent ? 'הוספה: משימה, אירוע בלו"ז או שבועי' : 'הוספה: משימה או שבועי'}
+          aria-label={viewing ? 'קורס קודם - לקריאה בלבד' : 'הוספה: משימה, חיסורים, שבועי, תחקיר השבוע או אי עמידה בנהלים'}
           aria-disabled={viewing ? 'true' : undefined}
           aria-haspopup="menu"
           aria-expanded={plusOpen}
@@ -1233,14 +1232,10 @@ export function Layout({ children }: { children: ReactNode }) {
             setPlusOpen(false);
             addProcedure();
           }}
-          onEvent={
-            canEvent
-              ? () => {
-                  setPlusOpen(false);
-                  navigate('/?new=1');
-                }
-              : undefined
-          }
+          onAbsence={() => {
+            setPlusOpen(false);
+            addAbsence();
+          }}
         />
       )}
     </div>
@@ -1259,7 +1254,7 @@ function PlusMenu({
   onWeekly,
   onDebrief,
   onProcedure,
-  onEvent,
+  onAbsence,
   leaving,
 }: {
   at: 'bar' | 'top';
@@ -1269,7 +1264,7 @@ function PlusMenu({
   onWeekly: () => void;
   onDebrief: () => void;
   onProcedure: () => void;
-  onEvent?: () => void;
+  onAbsence: () => void;
   leaving: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -1314,7 +1309,7 @@ function PlusMenu({
   const items = [
     { key: 'smart', icon: 'sparkle', title: 'הזנה חכמה', sub: 'כותבים במילים שלכם - עונש, אישור כניסה, פטור, משימה - והאפליקציה מזינה למקום הנכון', run: onSmart },
     { key: 'task', icon: 'tasks', title: 'משימה', sub: 'משימה חדשה עם אחראי ודד-ליין', run: onTask },
-    ...(onEvent ? [{ key: 'event', icon: 'calendar', title: 'אירוע בלו"ז', sub: 'פעילות חדשה עם שעות, מיקום ואחראי', run: onEvent }] : []),
+    { key: 'absence', icon: 'calendar', title: 'חיסורים', sub: 'צוער שנעדר - מתאריך עד תאריך; נרשם בתיק ההערכה שלו', run: onAbsence },
     { key: 'weekly', icon: 'weekly', title: 'שבועי', sub: 'נושא, סגירה מקצועית או הערה לשבועי הקרוב', run: onWeekly },
     { key: 'debrief', icon: 'lightbulb', title: 'לתחקיר השבוע', sub: 'לשימור, לשיפור או לקח - לתחקיר השבועי של השבוע הזה', run: onDebrief },
     { key: 'procedure', icon: 'shield', title: 'אי עמידה בנהלים', sub: 'הפקרת נשק, נשק מאחורה, טלפון, דיגום - נרשם בתיק הצוער', run: onProcedure },

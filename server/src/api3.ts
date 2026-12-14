@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import express, { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireCommander, type UserRow } from './auth';
+import { absenceSummary, addCadetAbsence, deleteCadetAbsence } from './cadetAbsences';
 import { isCommander } from './taskRepo';
 import {
   addExemption,
@@ -213,6 +214,10 @@ export function v3Router(): Router {
   r.post('/procedures', (req, res) => res.json(reportProcedure(me(req), req.body)));
   // every report the user may see, for the overview by cadet
   r.get('/procedures', (req, res) => res.json(procedureOverview(me(req))));
+  // a cadet's absences (the "+"): how many so far, a new one, and taking one away (from the evaluation file)
+  r.get('/cadets/:id/absences/summary', (req, res) => res.json(absenceSummary(id(req.params.id))));
+  r.post('/cadet-absences', (req, res) => res.json(addCadetAbsence(me(req), req.body)));
+  r.delete('/cadet-absences/:id', (req, res) => res.json(evaluationFile(me(req), deleteCadetAbsence(me(req), id(req.params.id)))));
   r.get('/exemptions', (req, res) => res.json(listExemptions(me(req))));
   r.post('/cadets/:id/exemptions', (req, res) => {
     addExemption(me(req), id(req.params.id), req.body);

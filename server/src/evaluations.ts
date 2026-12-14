@@ -18,6 +18,7 @@ import { EVALUATION_FIELDS, EVALUATION_SECTIONS, EXAM_FIELDS, EXAM_TESTS, EXAM_T
 import { groupProblem, groupsText, TRAIT_AXES, traitPlace, type TraitGroup } from '../../shared/evaluationTraits';
 import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, EvaluationField, EvaluationFile, EvaluationListItem, EvaluationNote, EvaluationPoint, ExamSheet, GradesBoard, ExamTest } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
+import { cadetAbsences } from './cadetAbsences';
 import { cadetFeedbacks } from './cadetFeedback';
 import { cadetRow, canManageCadet, disciplineOrder, listExperiences, RECORD_BASE, toCadet, toRecord, type CadetRow, type RecordRow } from './cadets';
 import { badRequest, clock, forbidden, getSettings, HttpError, notFound, nowIso, tz } from './core';
@@ -381,6 +382,7 @@ function buildFile(viewer: UserRow, cadetId: number): EvaluationFile {
       .map((x) => ({ role: x.role, startDate: x.startDate, endDate: x.endDate, mentorName: x.mentorName, score: x.score, strengths: x.strengths, improvements: x.improvements, form: x.feedbackForm })),
     feedbacks: cadetFeedbacks(cadetId),
     discipline: records.filter((r) => r.kind === 'discipline').map((r) => toRecord(viewer, r, order)),
+    absences: cadetAbsences(viewer, cadetId),
     talks: records.filter((r) => r.kind === 'talk').map((r) => toRecord(viewer, r)),
     committees: db().all<CommitteeRow>(`${COMMITTEE_BASE} WHERE c.cadet_id = ? ORDER BY c.referred_at DESC`, cadetId).map(toCommittee),
     updatedAt: f?.updated_at ?? null,
@@ -1233,6 +1235,7 @@ function fromLegacy(old: LegacyFile): EvaluationFile {
     experiences: old.experiences ?? [],
     feedbacks: { mid: null, end: null },
     discipline: old.discipline ?? [],
+    absences: [],
     talks: old.talks ?? [],
     committees: old.committees ?? [],
     updatedAt: null,

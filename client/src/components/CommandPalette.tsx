@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 import { useNewTask } from './NewTask';
 import { addToWeekDebrief } from './WeekDebriefAdd';
 import { addEntry, pasteEntry } from './EntryAdd';
+import { addAbsence } from './AbsenceReport';
 import { addProcedure } from './ProcedureReport';
 import { openSmartEntry } from './SmartEntry';
 import { addToWeekly } from './WeeklyAdd';
@@ -85,6 +86,7 @@ export function useFindItems(q: string, pages: FindPage[], { capped = false }: {
       { id: 'a:weeklyadd', group: 'פעולות', label: 'הוספה לשבועי - נקודה לשיח, סגירה מקצועית, הערה ללו"ז או דגש מ"פ', icon: 'weekly', run: () => addToWeekly() },
       { id: 'a:weeknote', group: 'פעולות', label: 'לתחקיר השבוע - לשימור, לשיפור או לקח', icon: 'lightbulb', run: () => addToWeekDebrief() },
       { id: 'a:procedure', group: 'פעולות', label: 'אי עמידה בנהלים - הפקרת נשק, נשק מאחורה, טלפון, דיגום', icon: 'shield', run: () => addProcedure() },
+      { id: 'a:absence', group: 'פעולות', label: 'חיסורים - צוער שנעדר, מתאריך עד תאריך', icon: 'calendar', run: () => addAbsence() },
       { id: 'a:entry', group: 'פעולות', label: 'אישור כניסה - מבקר שמגיע לבסיס', icon: 'stamp', run: () => addEntry() },
       { id: 'a:entrypaste', group: 'פעולות', label: 'הדבקת פורמט אישור כניסה - מתמלא לבד', icon: 'clipboard', run: () => pasteEntry() },
       { id: 'a:weeklynow', group: 'פעולות', label: 'השבועי הקרוב', icon: 'weekly', run: go('/weekly') },

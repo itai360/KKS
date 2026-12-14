@@ -19040,3 +19040,10 @@ a.grade-cadet:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* a cadet's absence (the "+"): from - to, side by side */
+.absence-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
