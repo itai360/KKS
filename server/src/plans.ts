@@ -436,6 +436,7 @@ interface DocRow {
   approval_notes: string;
   signoff: string | null;
   risks_mine: string | null;
+  visit_mine: string | null;
   approved_events: string | null;
   updated_at: string;
   updated_by_name: string | null;
@@ -555,6 +556,7 @@ function composePlan(week: Week, weeks: Week[], events: PlanEvent[]): PlanDocume
     risks: readRisks(row?.risks_mine) ?? risks,
     risksEdited: readRisks(row?.risks_mine) !== null,
     visit,
+    visitNote: row?.visit_mine ?? null,
     cadets,
     absences,
     lessons: lessons.map((l) => ({ ...l, mark: weekMarks.get(searchKey(l.body)) ?? null })),
@@ -722,6 +724,8 @@ const saveSchema = z.object({
   status: z.enum(['draft', 'ready']).optional(),
   signoff: signoffSchema,
   risks: risksSchema,
+  // the good time to visit, in the writer's words (null: back to the one worked out from the schedule)
+  visit: z.string().trim().min(1).max(400).nullable().optional(),
 });
 
 function ensureRow(weekId: number, actor: UserRow): void {
@@ -741,6 +745,7 @@ export function savePlan(actor: UserRow, weekId: number, raw: unknown): void {
     if (p.bluf !== undefined) db().run('UPDATE plan_docs SET bluf = ? WHERE week_id = ?', p.bluf, weekId);
     if (p.signoff !== undefined) db().run('UPDATE plan_docs SET signoff = ? WHERE week_id = ?', signoffValue(p.signoff), weekId);
     if (p.risks !== undefined) db().run('UPDATE plan_docs SET risks_mine = ? WHERE week_id = ?', risksValue(p.risks), weekId);
+    if (p.visit !== undefined) db().run('UPDATE plan_docs SET visit_mine = ? WHERE week_id = ?', p.visit, weekId);
     for (const k of SECTIONS) {
       const v = p[k];
       if (v === undefined) continue;
@@ -1054,6 +1059,7 @@ interface WindowRow {
   signoff: string | null;
   risks_mine: string | null;
   requests_mine: string | null;
+  visit_mine: string | null;
   approved_events: string | null;
   updated_at: string;
   updated_by_name: string | null;
@@ -1180,6 +1186,7 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
     requests: requestsMine ?? windowRequests(key, risks, cadets, written),
     requestsEdited: requestsMine !== null,
     visit: bestVisit(key),
+    visitNote: row?.visit_mine ?? null,
     // where the activities came from: each Google calendar by its name, how many of the main blocks it held
     calendars: reads.map((r) => ({ name: r.name, count: withMarks(readEvents(r.events.map(fromCalendar).filter((e): e is RawEvent => !!e))).filter(isKey).length, error: r.error, loading: r.loading })),
     calendarsFrom,
@@ -1198,6 +1205,8 @@ const windowSchema = z.object({
   signoff: signoffSchema,
   risks: risksSchema,
   requests: lines,
+  // the good time to visit, in the writer's words (null: back to the one worked out from the schedule)
+  visit: z.string().trim().min(1).max(400).nullable().optional(),
 });
 
 function ensureWindow(weekId: number, actor: UserRow): void {
@@ -1216,6 +1225,7 @@ export function saveThreeWeek(actor: UserRow, weekId: number, raw: unknown): voi
     if (p.bluf !== undefined) db().run('UPDATE plan_windows SET bluf = ? WHERE week_id = ?', p.bluf, weekId);
     if (p.signoff !== undefined) db().run('UPDATE plan_windows SET signoff = ? WHERE week_id = ?', signoffValue(p.signoff), weekId);
     if (p.risks !== undefined) db().run('UPDATE plan_windows SET risks_mine = ? WHERE week_id = ?', risksValue(p.risks), weekId);
+    if (p.visit !== undefined) db().run('UPDATE plan_windows SET visit_mine = ? WHERE week_id = ?', p.visit, weekId);
     // none (or an empty list): back to the draft
     if (p.requests !== undefined) db().run('UPDATE plan_windows SET requests_mine = ? WHERE week_id = ?', p.requests?.length ? JSON.stringify(p.requests) : null, weekId);
     if (p.status) db().run("UPDATE plan_windows SET status = ?, approved_by = '', approved_on = NULL, approval_notes = '', approved_events = NULL WHERE week_id = ?", p.status, weekId);

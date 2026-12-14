@@ -2168,6 +2168,8 @@ export interface PlanDocument {
   risks: PlanRisk[];
   /** the moment that shows the course best, for the superior to come and see */
   visit: PlanEvent | null;
+  /** the good time to visit in the writer's words, instead of the one worked out (null: none written) */
+  visitNote: string | null;
   cadets: { active: number; dropped: number; watch: number; risk: number; committees: number; twoNotes: number };
   absences: Absence[];
   lessons: (BankLesson & { mark: PlanLessonMark | null })[];
@@ -2282,6 +2284,8 @@ export interface ThreeWeekPlan {
   requestsEdited: boolean;
   /** the moment that shows the course best, for the commander above to come and see */
   visit: PlanEvent | null;
+  /** the good time to visit in the writer's words, instead of the one worked out (null: none written) */
+  visitNote: string | null;
   /** the Google calendars read with the course's schedule: by their names, how many of the period's main blocks
    * each held, and whether it could be read */
   calendars: { name: string; count: number; error: string | null; loading: boolean }[];

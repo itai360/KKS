@@ -19088,3 +19088,15 @@ a.grade-cadet:hover {
   gap: 12px;
   margin-top: 6px;
 }
+.plan-visit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.plan-visit .plan-req-edit {
+  flex-wrap: wrap;
+}
+.plan-visit-add {
+  margin-top: 8px;
+}

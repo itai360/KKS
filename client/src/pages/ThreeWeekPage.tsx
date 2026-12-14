@@ -14,7 +14,7 @@ import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { PlanCalendars, useReloadWhileLoading } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
 import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
-import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording, RequestList } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording, RequestList, VisitLine } from '../components/PlanParts';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
 import { Empty, Loading, Modal, PageError, PageHead } from '../components/ui';
@@ -842,17 +842,7 @@ export function ThreeWeekPage() {
             {canEdit && <EditButton label="בקשות מהמפקד הממונה" onClick={() => setEditingRequests(true)} />}
           </div>
           <RequestList items={doc.requests} edited={doc.requestsEdited} canEdit={canEdit} empty="אין בקשות מיוחדות לתקופה." onSave={(items) => save({ requests: items })} />
-          {doc.visit && (
-            <div className="plan-visit">
-              <Icon name="flag" size={16} />
-              <span>
-                <b>הזמן הטוב לבקר בקורס:</b> {doc.visit.title}, {doc.visit.endDate !== doc.visit.date ? '' : 'יום '}
-                {whenOf(doc.visit)}
-                {doc.visit.startTime && doc.visit.endDate === doc.visit.date && `, ${doc.visit.startTime}${doc.visit.endTime ? `-${doc.visit.endTime}` : ''}`}
-                {doc.visit.location && `, ${doc.visit.location}`}
-              </span>
-            </div>
-          )}
+          {<VisitLine visit={doc.visit} note={doc.visitNote} canEdit={canEdit} onSave={(v) => save({ visit: v })} />}
         </section>
 
         <footer className="doc-foot">

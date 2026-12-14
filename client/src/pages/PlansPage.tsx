@@ -9,7 +9,7 @@ import { shortDate } from '@shared/dates';
 import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus, TrackPlanListItem, PlanLessonMark } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording, RequestList } from '../components/PlanParts';
+import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording, RequestList, VisitLine } from '../components/PlanParts';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -372,17 +372,7 @@ export function PlanPage() {
         ) : (
           <p className="muted">אין סעיפים.</p>
         )}
-        {k === 'requests' && doc.visit && (
-          <div className="plan-visit">
-            <Icon name="flag" size={16} />
-            <span>
-              <b>הזמן הטוב לבקר בקורס:</b> {doc.visit.title}, {doc.visit.endDate !== doc.visit.date ? '' : 'יום '}
-              {when(doc.visit)}
-              {doc.visit.startTime && doc.visit.endDate === doc.visit.date && `, ${doc.visit.startTime}${doc.visit.endTime ? `-${doc.visit.endTime}` : ''}`}
-              {doc.visit.location && `, ${doc.visit.location}`}
-            </span>
-          </div>
-        )}
+        {k === 'requests' && <VisitLine visit={doc.visit} note={doc.visitNote} canEdit={canEdit} onSave={(v) => save({ visit: v })} />}
       </section>
     );
   };

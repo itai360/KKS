@@ -740,3 +740,121 @@ export function RequestList({ items, edited, canEdit, empty, onSave }: { items: 
     </>
   );
 }
+
+/** the good time to visit, worked out from the schedule, in words */
+export function visitText(v: PlanEvent): string {
+  const same = v.endDate === v.date;
+  return [
+    `${v.title}, ${same ? 'יום ' : ''}${whenOf(v)}`,
+    v.startTime && same ? `${v.startTime}${v.endTime ? `-${v.endTime}` : ''}` : '',
+    v.location ?? '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * "הזמן הטוב לבקר בקורס": worked out from the schedule (the moment that shows the course best), or in the
+ * writer's words - written in place, and back to the worked-out one at will.
+ */
+export function VisitLine({ visit, note, canEdit, onSave }: { visit: PlanEvent | null; note: string | null; canEdit: boolean; onSave: (v: string | null) => Promise<void> }) {
+  const shown = note ?? (visit ? visitText(visit) : '');
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const put = async (v: string | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(v);
+      setEditing(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const commit = () => {
+    const t = text.trim();
+    if (t === shown) return setEditing(false);
+    void put(t || null);
+  };
+  if (!shown && !editing) {
+    return canEdit ? (
+      <div className="plan-visit-add no-print">
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => {
+            setText('');
+            setEditing(true);
+          }}
+        >
+          <Icon name="flag" size={14} /> הזמן הטוב לבקר בקורס
+        </button>
+      </div>
+    ) : null;
+  }
+  return (
+    <div className="plan-visit">
+      <Icon name="flag" size={16} />
+      {editing ? (
+        <span className="plan-req-edit grow no-print">
+          <b>הזמן הטוב לבקר בקורס:</b>
+          <input
+            className="input"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={400}
+            placeholder="לדוגמה: תרגיל ההתקפה, יום ה׳ 24.12, 08:00-12:00, שטח אש 30"
+            aria-label="הזמן הטוב לבקר בקורס"
+            autoFocus
+            disabled={busy}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commit();
+              } else if (e.key === 'Escape') {
+                e.stopPropagation();
+                setEditing(false);
+              }
+            }}
+          />
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={commit}>
+            שמירה
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setEditing(false)}>
+            ביטול
+          </button>
+        </span>
+      ) : (
+        <span className="grow">
+          <b>הזמן הטוב לבקר בקורס:</b> {shown}
+        </span>
+      )}
+      {canEdit && !editing && (
+        <span className="plan-visit-actions no-print">
+          {note !== null && (
+            <button type="button" className="link-btn tiny" disabled={busy} onClick={() => void put(null)} title={visit ? `לפי הלו"ז: ${visitText(visit)}` : undefined}>
+              חזרה לחישוב מהלו״ז
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="עריכת הזמן הטוב לבקר בקורס"
+            title="עריכה"
+            onClick={() => {
+              setText(shown);
+              setEditing(true);
+            }}
+          >
+            <Icon name="edit" size={14} />
+          </button>
+        </span>
+      )}
+      {error && <ErrorBox error={error} />}
+    </div>
+  );
+}

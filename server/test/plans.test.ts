@@ -125,6 +125,20 @@ describe('plan approval', () => {
     expect((await c.cmd.patch(`/api/plans/${weekIds[0]}`, { goals: ['x'.repeat(501)] })).status).toBe(400);
   });
 
+  it('the good time to visit is written in the plan and the four weeks, and goes back to the one from the schedule', async () => {
+    const words = 'תרגיל ההתקפה, יום ד׳ 7.10, 08:00-12:00';
+    let d = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { visit: words })).body as PlanDocument;
+    expect(d.visitNote).toBe(words);
+    d = (await c.cmd.patch(`/api/plans/${weekIds[0]}`, { visit: null })).body as PlanDocument;
+    expect(d.visitNote).toBeNull();
+    expect((await c.cmd.patch(`/api/plans/${weekIds[0]}`, { visit: 'x'.repeat(401) })).status).toBe(400);
+    let t = (await c.cmd.patch(`/api/three-week/${weekIds[0]}`, { visit: words })).body as ThreeWeekPlan;
+    expect(t.visitNote).toBe(words);
+    expect(t.visit).not.toBeNull();
+    t = (await c.cmd.patch(`/api/three-week/${weekIds[0]}`, { visit: null })).body as ThreeWeekPlan;
+    expect(t.visitNote).toBeNull();
+  });
+
   it('the lines for the approval are written before it - on the week, the track and the four weeks - and kept', async () => {
     const signoff = { by: 'אל"ם ישראלי, מפקד בה"ד', on: '2026-10-02', notes: 'להציג את תוכנית המטווח' };
     let d = (await c.s1.patch(`/api/plans/${weekIds[0]}`, { signoff })).body as PlanDocument;
