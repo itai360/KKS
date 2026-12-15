@@ -3,11 +3,13 @@
 
 import { sortHe } from './sort';
 
-export const ROLES = ['commander', 'staff'] as const;
+export const ROLES = ['commander', 'staff', 'hq'] as const;
 export type Role = (typeof ROLES)[number];
 export const ROLE_LABELS: Record<Role, string> = {
   commander: 'מפקד הקורס',
   staff: 'איש סגל',
+  /** HQ: reads everything, changes nothing */
+  hq: 'מטה',
 };
 
 export const STATUSES = ['todo', 'in_progress', 'waiting', 'pending_approval', 'done', 'cancelled'] as const;

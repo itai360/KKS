@@ -92,13 +92,13 @@ export function TracksPage() {
 function TrackCard({ t, previous }: { t: Track; previous: PreviousTrackDebriefs | null }) {
   const navigate = useNavigate();
   const newTask = useNewTask();
-  const { viewing } = useSession();
+  const { readOnly } = useSession();
   const today = todayKey();
   const menu = useRowMenu({
     title: `ציר ${t.name}`,
     items: [
       { key: 'open', label: 'פתיחת הציר', icon: 'route', primary: true, run: () => navigate(`/tracks/${t.id}`) },
-      ...(viewing ? [] : [{ key: 'task', label: 'משימה לציר', icon: 'plus', run: () => newTask({ trackId: t.id, ownerIds: t.leadId ? [t.leadId] : undefined, deadline: isoAt(addDays(today, 7), '18:00') }) }]),
+      ...(readOnly ? [] : [{ key: 'task', label: 'משימה לציר', icon: 'plus', run: () => newTask({ trackId: t.id, ownerIds: t.leadId ? [t.leadId] : undefined, deadline: isoAt(addDays(today, 7), '18:00') }) }]),
       { key: 'tasks', label: 'משימות הציר בכל המשימות', icon: 'tasks', run: () => navigate(`/tasks?track=${t.id}&scope=all`) },
       ...(t.overdueTasks ? [{ key: 'late', label: `${t.overdueTasks} באיחור`, icon: 'clock', run: () => navigate(`/tasks?track=${t.id}&scope=overdue`) }] : []),
     ],

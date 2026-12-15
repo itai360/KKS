@@ -27,11 +27,11 @@ export function PlansReviewedBadge({ value }: { value: PlansReviewed | null }) {
 
 /** on a week's or a track's page: the row with its switch */
 export function PlansReviewedRow({ of, id, leadId, value }: { of: 'weeks' | 'tracks'; id: number; leadId: number | null; value: PlansReviewed | null }) {
-  const { isCommander, can, user, viewing } = useSession();
+  const { isCommander, can, user, readOnly } = useSession();
   const toast = useToast();
   // the switch moves at once; the page catches up when the save comes back
   const [pending, setPending] = useState<boolean | null>(null);
-  const mayMark = !viewing && (isCommander || can('plans') || (leadId !== null && leadId === user.id));
+  const mayMark = !readOnly && (isCommander || can('plans') || (leadId !== null && leadId === user.id));
   const done = pending ?? !!value;
   const flip = async (next: boolean) => {
     setPending(next);

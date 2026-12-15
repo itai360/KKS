@@ -52,7 +52,7 @@ const SCOPE_NOTE: Record<ProcedureOverview['scope'], string> = {
 const isKind = (v: string | null): v is ProcedureKind => !!v && (PROCEDURE_KINDS as readonly string[]).includes(v);
 
 export function ProceduresPage() {
-  const { viewing } = useSession();
+  const { readOnly } = useSession();
   const toast = useToast();
   const wide = !useMedia(BOTTOM_BAR_MEDIA);
   const { data, error, loading } = useApi<ProcedureOverview>('/api/procedures', ['cadets']);
@@ -140,7 +140,7 @@ export function ProceduresPage() {
       ]),
     ).catch((e: Error) => toast({ title: e.message, tone: 'red' }));
 
-  const entries = (c: ProcedureCadet) => <Entries c={c} onRemove={viewing ? undefined : remove} />;
+  const entries = (c: ProcedureCadet) => <Entries c={c} onRemove={readOnly ? undefined : remove} />;
 
   return (
     <div className="page proc-page">
@@ -149,7 +149,7 @@ export function ProceduresPage() {
         sub={data ? SCOPE_NOTE[data.scope] : undefined}
         actions={
           <>
-            {!viewing && (
+            {!readOnly && (
               <button className="btn btn-primary" onClick={() => addProcedure()}>
                 <Icon name="plus" /> דיווח
               </button>
@@ -168,7 +168,7 @@ export function ProceduresPage() {
           icon="shield"
           title={data?.scope === 'mine' ? 'עוד לא דיווחת על אי עמידה בנהלים' : 'עוד לא דווח על אי עמידה בנהלים'}
           text={
-            viewing ? undefined : (
+            readOnly ? undefined : (
               <>
                 דיווח נעשה מה-"+" - בוחרים צוער ומה קרה.{' '}
                 <button type="button" className="link-btn" onClick={() => addProcedure()}>

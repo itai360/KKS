@@ -46,6 +46,10 @@ export interface Session {
   /** the course's tracks (צירים), in alphabetical order */
   tracks: Track[];
   isCommander: boolean;
+  /** HQ (מטה): reads everything, changes nothing */
+  isHq: boolean;
+  /** nothing can be changed here: a previous course is open, or the user is HQ */
+  readOnly: boolean;
   /** the commander - or the staff, where the commander lets them (settings - permissions) */
   can: (ability: StaffAbility) => boolean;
   /** a previous course open for reading: every screen shows it, and nothing can be changed */
@@ -62,6 +66,9 @@ export interface Session {
   logout: () => Promise<void>;
   userName: (id: number | null | undefined) => string;
 }
+
+/** the abilities that only widen what one sees - all an HQ user gets on the screens */
+const HQ_READS: StaffAbility[] = ['tasks', 'cadetFiles', 'plans'];
 
 const Ctx = createContext<Session | null>(null);
 
@@ -163,8 +170,10 @@ function AuthedProvider({ me, refresh, onLogout, children }: { me: MeResponse; r
 
   const value = useMemo<Session>(() => {
     // people and areas are offered in alphabetical order on every screen
-    const list = sortHe(users.data ?? [me.user], (u) => u.displayName);
-    const byId = new Map(list.map((u) => [u.id, u]));
+    const everyone = sortHe(users.data ?? [me.user], (u) => u.displayName);
+    const byId = new Map(everyone.map((u) => [u.id, u]));
+    // the HQ only read: they are not offered as owners, leads or attendees anywhere
+    const list = everyone.filter((u) => u.role !== 'hq');
     // what was saved since signing in (my phone, a name the commander changed) comes with the people list
     const self = { ...me.user, ...byId.get(me.user.id) };
     return {
@@ -175,7 +184,10 @@ function AuthedProvider({ me, refresh, onLogout, children }: { me: MeResponse; r
       weeks: sortCourseWeeks(weeks.data ?? []),
       tracks: tracks.data ?? [],
       isCommander: me.user.role === 'commander',
-      can: (ability) => me.user.role === 'commander' || staffMay(currentSettings.staffPermissions, ability),
+      isHq: me.user.role === 'hq',
+      readOnly: !!me.course || me.user.role === 'hq',
+      // the HQ read what the staff may read; what changes things is not theirs
+      can: (ability) => (me.user.role === 'hq' ? HQ_READS.includes(ability) : me.user.role === 'commander' || staffMay(currentSettings.staffPermissions, ability)),
       viewing: me.course ?? null,
       parallel: me.parallel ?? null,
       recoveryLeft: me.recoveryLeft ?? null,

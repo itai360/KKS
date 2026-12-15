@@ -40,7 +40,7 @@ const newCount = (n: number) => (n === 1 ? 'נוספה הודעה חדשה אח�
 const added = (r: AlignmentImport) => (r.added ? `${newCount(r.added)}${r.existing ? ` (${r.existing} כבר היו)` : ''}` : 'כל ההודעות כבר היו כאן');
 
 export function AlignmentPage() {
-  const { can, viewing } = useSession();
+  const { can, readOnly } = useSession();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
@@ -51,7 +51,7 @@ export function AlignmentPage() {
   const [importing, setImporting] = useState(false);
   const toast = useToast();
   const newTask = useNewTask();
-  const canManage = can('alignment') && !viewing;
+  const canManage = can('alignment') && !readOnly;
   // an instruction in the group becomes a task: the message is read like a typed task (who, by when)
   const toTask = (m: AlignmentMessage) =>
     newTask({
@@ -87,13 +87,13 @@ export function AlignmentPage() {
   const seenAt = useRef('');
   useEffect(() => {
     const mark = data?.lastImport?.at ?? '';
-    if (!data || viewing || query || seenAt.current === mark) return;
+    if (!data || readOnly || query || seenAt.current === mark) return;
     seenAt.current = mark;
     void api
       .post('/api/alignment/seen', {})
       .then(() => emitLocalChange('alignment-seen'))
       .catch(() => (seenAt.current = ''));
-  }, [data, viewing, query]);
+  }, [data, readOnly, query]);
 
   const all = [...older, ...(data?.messages ?? [])];
   const hasMore = !query && (moreOlder ?? data?.more ?? false);
@@ -148,7 +148,7 @@ export function AlignmentPage() {
         title="יישור קו"
         sub="ההודעות מקבוצת הוואטסאפ של הסגל - במקום אחד, עם חיפוש."
         actions={
-          !viewing && (
+          !readOnly && (
             <button className="btn btn-primary" onClick={() => setImporting(true)}>
               <Icon name="download" /> עדכון מהוואטסאפ
             </button>
@@ -180,7 +180,7 @@ export function AlignmentPage() {
                 <h3 className="grow">מוצמדות</h3>
               </div>
               {data.pinned.map((m) => (
-                <Message key={m.id} m={m} withDay canManage={canManage} q={query} onTask={viewing ? undefined : () => toTask(m)} onPin={() => void pin(m)} onRemove={() => void remove(m)} />
+                <Message key={m.id} m={m} withDay canManage={canManage} q={query} onTask={readOnly ? undefined : () => toTask(m)} onPin={() => void pin(m)} onRemove={() => void remove(m)} />
               ))}
             </section>
           )}
@@ -192,7 +192,7 @@ export function AlignmentPage() {
                 <span className="tiny mono muted">{list.length}</span>
               </div>
               {list.map((m) => (
-                <Message key={m.id} m={m} canManage={canManage} q={query} onTask={viewing ? undefined : () => toTask(m)} onPin={() => void pin(m)} onRemove={() => void remove(m)} />
+                <Message key={m.id} m={m} canManage={canManage} q={query} onTask={readOnly ? undefined : () => toTask(m)} onPin={() => void pin(m)} onRemove={() => void remove(m)} />
               ))}
             </section>
           ))}

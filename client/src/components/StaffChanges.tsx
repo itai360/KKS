@@ -314,7 +314,7 @@ function NewStaff({
 }) {
   const [displayName, setDisplayName] = useState('');
   const [title, setTitle] = useState(replacing?.title ?? '');
-  const [role, setRole] = useState<'staff' | 'commander'>(replacing?.role ?? 'staff');
+  const [role, setRole] = useState<'staff' | 'commander'>(replacing?.role === 'commander' ? 'commander' : 'staff');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState(tempPassword);
   const [phone, setPhone] = useState('');

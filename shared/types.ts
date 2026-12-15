@@ -845,7 +845,7 @@ export interface CourseStaffPerson {
   id: number;
   name: string;
   title: string;
-  role: 'commander' | 'staff';
+  role: Role;
   inCourse: boolean;
   /** who took their place in the course (when they do not go on in it) */
   replacedBy: number | null;

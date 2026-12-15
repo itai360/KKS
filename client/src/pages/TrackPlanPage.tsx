@@ -35,7 +35,7 @@ const TOPICS = ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debrief
 export function TrackPlanPage() {
   const { trackId } = useParams();
   const toast = useToast();
-  const { settings, tracks, viewing, isCommander } = useSession();
+  const { settings, tracks, readOnly, isCommander } = useSession();
   const { data: doc, error, status, loading, setData } = useApi<TrackPlanDocument>(`/api/plans/tracks/${trackId}`, TOPICS);
   const [editing, setEditing] = useState<PlanSectionKey | 'bluf' | 'risks' | null>(null);
   const [approving, setApproving] = useState(false);
@@ -74,7 +74,7 @@ export function TrackPlanPage() {
     );
 
   const t = doc.track;
-  const canEdit = !viewing;
+  const canEdit = !readOnly;
   // an emphasis by its area - the course's areas, as a task's "תחום"
   const areas = planAreas(settings.domains);
   const title = `אישור תוכנית - ציר ${t.name}`;

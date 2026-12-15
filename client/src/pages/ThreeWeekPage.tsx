@@ -367,7 +367,7 @@ function WeekDays({
 export function ThreeWeekPage() {
   const { weekId } = useParams();
   const toast = useToast();
-  const { settings, weeks, viewing, isCommander } = useSession();
+  const { settings, weeks, readOnly, isCommander } = useSession();
   // each week's debriefs in the previous cycle - fetched once for the four weeks
   const previous = usePreviousWeekDebriefs();
   const { data: doc, error, status, loading, setData, reload } = useApi<ThreeWeekPlan>(weeks.length ? (weekId ? `/api/three-week/${weekId}` : '/api/three-week') : null, TOPICS);
@@ -454,7 +454,7 @@ export function ThreeWeekPage() {
     );
 
   const today = todayKey();
-  const canEdit = !viewing;
+  const canEdit = !readOnly;
   const span = doc.weeks.length;
   const label = weeksLabel(first.number, last.number);
   const approvedWeeks = doc.weeks.filter((p) => p.plan.status === 'approved').length;

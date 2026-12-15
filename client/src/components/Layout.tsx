@@ -376,7 +376,7 @@ const PEEK_IN_MS = 140;
 const PEEK_OUT_MS = 260;
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { user, settings, unread, logout, isCommander, viewing } = useSession();
+  const { user, settings, unread, logout, isCommander, viewing, readOnly, isHq } = useSession();
   const sections = useNavSections();
   const palettePages = useMemo(() => sections.flatMap((s) => s.items), [sections]);
   const newTask = useNewTask();
@@ -474,8 +474,8 @@ export function Layout({ children }: { children: ReactNode }) {
     params.delete('new');
     const search = params.toString();
     navigate({ pathname: location.pathname, search: search ? `?${search}` : '', hash: location.hash }, { replace: true });
-    if (!viewing) open();
-  }, [location.search, location.pathname, location.hash, navigate, newTask, viewing]);
+    if (!readOnly) open();
+  }, [location.search, location.pathname, location.hash, navigate, newTask, readOnly]);
   // back: the screen before this one in the app's own history (react-router numbers it), or - opened from a
   // link, with nothing before it - the screen above; named for that screen. The calendar is where it ends
   const historyIdx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
@@ -950,7 +950,7 @@ export function Layout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className={`app${folded ? ' rail-collapsed' : ''}${drawer ? ' menu-open' : ''}${viewing ? ' viewing-past' : ''}${focusPage ? ' is-focus' : ''}`}>
+    <div className={`app${folded ? ' rail-collapsed' : ''}${drawer ? ' menu-open' : ''}${readOnly ? ' viewing-past' : ''}${focusPage ? ' is-focus' : ''}`}>
       {/* keyboard and screen-reader users skip the menu */}
       <a
         className="skip-link"
@@ -1078,7 +1078,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <ThemeButton />
             <Bell unread={unread} />
             {/* a computer: the "+" with everything one adds - the screens are in the side menu, the settings in the person's menu */}
-            {!phone && !viewing && (
+            {!phone && !readOnly && (
               <button
                 id="top-plus-button"
                 type="button"
@@ -1109,6 +1109,14 @@ export function Layout({ children }: { children: ReactNode }) {
             <button className="btn btn-sm" onClick={() => void switchCourse(null)}>
               חזרה לקורס הנוכחי
             </button>
+          </div>
+        )}
+        {isHq && !viewing && (
+          <div className="update-bar course-bar no-print" role="status">
+            <Icon name="eye" size={16} />
+            <span className="grow">
+              הרשאת מטה - צפייה בלבד. אפשר לעבור בכל המסכים; אין אפשרות לערוך, לכתוב או להוסיף.
+            </span>
           </div>
         )}
         <CourseBesideBar />
@@ -1181,14 +1189,14 @@ export function Layout({ children }: { children: ReactNode }) {
           id="plus-button"
           className={plusOpen ? 'plus-open' : ''}
           onClick={() => {
-            if (viewing) return;
+            if (readOnly) return;
             setPlusAt('bar');
             setPlusOpen((o) => !o);
             // its menu opens over the whole bar
             setBarSmall(false);
           }}
-          aria-label={viewing ? 'קורס קודם - לקריאה בלבד' : 'הוספה: משימה, חיסורים, שבועי, תחקיר השבוע או אי עמידה בנהלים'}
-          aria-disabled={viewing ? 'true' : undefined}
+          aria-label={readOnly ? (isHq ? 'הרשאת מטה - לקריאה בלבד' : 'קורס קודם - לקריאה בלבד') : 'הוספה: משימה, חיסורים, שבועי, תחקיר השבוע או אי עמידה בנהלים'}
+          aria-disabled={readOnly ? 'true' : undefined}
           aria-haspopup="menu"
           aria-expanded={plusOpen}
           aria-controls={plusOpen ? 'plus-menu' : undefined}

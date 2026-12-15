@@ -32,7 +32,7 @@ export function ActivityStatusBadge({ status }: { status: ActivityFileStatus }) 
 /** one activity file: its steps to tap (or where it stands), where it is, what is missing, who fills it in */
 export function ActivityFileItem({ file }: { file: ActivityFile }) {
   const toast = useToast();
-  const { isCommander, viewing } = useSession();
+  const { isCommander, readOnly } = useSession();
   const [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>, done?: string) => {
     setBusy(true);
@@ -76,7 +76,7 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
         ) : (
           <b className="grow small">{file.title}</b>
         )}
-        {(!file.canSetStatus || viewing) && <ActivityStatusBadge status={file.status} />}
+        {(!file.canSetStatus || readOnly) && <ActivityStatusBadge status={file.status} />}
         {file.link && isLink(file.link) && (
           <a className="btn btn-ghost btn-sm" href={safeUrl(file.link)} target="_blank" rel="noreferrer">
             <Icon name="external" size={14} /> לתיק
@@ -94,7 +94,7 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
         )}
       </div>
       {/* anyone on the staff moves it; the company commander's approval is the commander's */}
-      {file.canSetStatus && !viewing && (
+      {file.canSetStatus && !readOnly && (
         <div className="af-steps" role="radiogroup" aria-label={`הסטטוס של ${file.title}`}>
           {ACTIVITY_FILE_STATUSES.map((s) => (
             <button

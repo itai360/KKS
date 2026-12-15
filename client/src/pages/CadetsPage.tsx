@@ -53,7 +53,7 @@ import { SocioCard } from '../components/SocioCard';
 import { WeaponFormDialog, WeaponFormsCard } from './WeaponFormPage';
 
 export function CadetsPage() {
-  const { isCommander, can, user, viewing } = useSession();
+  const { isCommander, can, user, readOnly } = useSession();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const team = params.get('team') ?? '';
@@ -131,7 +131,7 @@ export function CadetsPage() {
             >
               <Icon name="download" /> Sheets / אקסל
             </button>
-            {!viewing && (
+            {!readOnly && (
               <button className="btn" onClick={() => setDialog('discipline')} title="רישום משמעת לצוער, בלי לפתוח את התיק">
                 <Icon name="shield" /> רישום משמעת
               </button>
@@ -293,10 +293,10 @@ function CadetRow({ c, onExempt }: { c: Cadet; onExempt: () => void }) {
 /** A cadet's quick actions: a note, a talk, discipline or an evaluation opens the file ready to write; and a call. */
 function useCadetMenuItems(c: Cadet, onExempt: () => void): RowMenuItem[] {
   const navigate = useNavigate();
-  const { viewing } = useSession();
+  const { readOnly } = useSession();
   const write = (kind: RecordKind) => navigate(`/cadets/${c.id}?add=${kind}`);
   // a talk is the team commander's (or the course commander's); a note, discipline or an evaluation anyone's
-  const may = (kind: RecordKind) => !viewing && (c.canManage || !MANAGER_RECORD_KINDS.includes(kind));
+  const may = (kind: RecordKind) => !readOnly && (c.canManage || !MANAGER_RECORD_KINDS.includes(kind));
   const tel = telHref(c.phone);
   const wa = waHref(c.phone);
   return [
@@ -304,8 +304,8 @@ function useCadetMenuItems(c: Cadet, onExempt: () => void): RowMenuItem[] {
     ...(may('talk') ? [{ key: 'talk', label: 'שיחה אישית', icon: 'message', run: () => write('talk') }] : []),
     ...(may('discipline') ? [{ key: 'discipline', label: 'רישום משמעת', icon: 'shield', run: () => write('discipline') }] : []),
     ...(may('evaluation') ? [{ key: 'evaluation', label: 'הערכה', icon: 'chart', run: () => write('evaluation') }] : []),
-    ...(!viewing ? [{ key: 'weapon', label: 'טופס נשק חריג', icon: 'alert', run: () => navigate(`/cadets/${c.id}?add=weapon`) }] : []),
-    ...(c.canEdit && !viewing ? [{ key: 'exempt', label: 'הוספת פטור', icon: 'flag', run: onExempt }] : []),
+    ...(!readOnly ? [{ key: 'weapon', label: 'טופס נשק חריג', icon: 'alert', run: () => navigate(`/cadets/${c.id}?add=weapon`) }] : []),
+    ...(c.canEdit && !readOnly ? [{ key: 'exempt', label: 'הוספת פטור', icon: 'flag', run: onExempt }] : []),
     ...(tel ? [{ key: 'call', label: 'חיוג', icon: 'phone', run: () => void (location.href = tel) }] : []),
     ...(wa ? [{ key: 'wa', label: 'וואטסאפ', icon: 'message', run: () => void window.open(wa, '_blank', 'noopener') }] : []),
     ...(c.canManage ? [{ key: 'eval', label: 'תיק הערכה', icon: 'folder', run: () => navigate(`/evaluations/${c.id}`) }] : []),
@@ -727,7 +727,7 @@ export function CadetPage() {
   const { id } = useParams();
   const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks', 'weeks', 'users', 'settings']);
   const teams = useApi<Team[]>('/api/teams', ['cadets']);
-  const { user, viewing } = useSession();
+  const { user, readOnly } = useSession();
   const newTask = useNewTask();
   const [kind, setKind] = useState<RecordKind | 'all'>('all');
   const [dialog, setDialog] = useState<null | 'edit' | 'experience' | 'talk' | 'weapon'>(null);
@@ -802,7 +802,7 @@ export function CadetPage() {
                 <Icon name="message" /> שיחה אישית
               </button>
             )}
-            {!viewing && (
+            {!readOnly && (
               <button className="btn" onClick={() => setDialog('weapon')}>
                 <Icon name="alert" /> טופס נשק חריג
               </button>
@@ -862,7 +862,7 @@ export function CadetPage() {
           {(c.canManage || c.disciplineNotes > 0) && (
             <DisciplineSummary count={c.disciplineNotes} committee={c.notesCommittee} notes={data.records.filter((r) => r.kind === 'discipline' && r.formal).sort((a, b) => (a.noteNumber ?? 0) - (b.noteNumber ?? 0))} />
           )}
-          {data.weaponForms.length > 0 && <WeaponFormsCard cadetId={c.id} forms={data.weaponForms} onNew={viewing ? undefined : () => setDialog('weapon')} />}
+          {data.weaponForms.length > 0 && <WeaponFormsCard cadetId={c.id} forms={data.weaponForms} onNew={readOnly ? undefined : () => setDialog('weapon')} />}
           {(c.canEdit || data.exemptions.length > 0) && <ExemptionsCard cadet={c} exemptions={data.exemptions} />}
           {c.canManage && <SocioCard cadetId={c.id} />}
           <EmergencyCard cadet={c} />

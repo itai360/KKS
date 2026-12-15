@@ -26,7 +26,7 @@ const outOfCourse = () => new Map(db().all<{ user_id: number; replaced_by: numbe
 
 /** the people the courses know: every open account, and the staff waiting for the next course */
 function people(): { id: number; display_name: string; title: string; role: string }[] {
-  return homeDb().all("SELECT id, display_name, title, role FROM users WHERE active = 1 OR id IN (SELECT user_id FROM course_staff_out) ORDER BY role, display_name");
+  return homeDb().all("SELECT id, display_name, title, role FROM users WHERE role <> 'hq' AND (active = 1 OR id IN (SELECT user_id FROM course_staff_out)) ORDER BY role, display_name");
 }
 
 /** the course's people, each with what is theirs in it - what moves to whoever takes their place */

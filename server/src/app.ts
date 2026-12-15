@@ -8,6 +8,7 @@ import { apiRouter } from './api';
 import { csrfGuard, loadUser } from './auth';
 import { googleSignInEnabled } from './google';
 import { courseScope } from './courses';
+import { hqReadOnly } from './hq';
 import { slotScope, syncNextCourse } from './parallel';
 import { HttpError } from './core';
 import { zodMessage } from './validation';
@@ -66,6 +67,7 @@ export function createApp(opts: { staticDir?: string } = {}) {
     loadUser,
     csrfGuard,
     courseScope,
+    hqReadOnly,
     (req, res, next) => {
       if (!req.user) return next();
       try { syncNextCourse(); } catch (e) { return next(e); }

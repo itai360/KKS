@@ -26,7 +26,7 @@ export function useTaskMenu(
   /** a subtask added from the menu: the list shows it (its task's parts opened) */
   onSubtask?: () => void,
 ) {
-  const { user, isCommander, viewing } = useSession();
+  const { user, isCommander, readOnly } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
   const newTask = useNewTask();
@@ -75,9 +75,9 @@ export function useTaskMenu(
     }
   };
 
-  const moves = !viewing && (isCommander || task.createdBy === user.id) && tick.open && !!task.deadline;
+  const moves = !readOnly && (isCommander || task.createdBy === user.id) && tick.open && !!task.deadline;
   // a part of an open task, by whoever works on it (as on the task's page) - not of a whole group's row
-  const parts = !viewing && tick.open && !isGrouped(task) && (isCommander || task.createdBy === user.id || task.ownerId === user.id || task.participantIds.includes(user.id));
+  const parts = !readOnly && tick.open && !isGrouped(task) && (isCommander || task.createdBy === user.id || task.ownerId === user.id || task.participantIds.includes(user.id));
   const items: RowMenuItem[] = [
     ...(tick.canCheck && !tick.done ? [{ key: 'done', label: task.requiresApproval && !isCommander ? 'בוצע - לאישור' : 'בוצע', icon: 'check', primary: true, run: () => void tick.complete() }] : []),
     ...(tick.canCheck && task.status === 'todo' ? [{ key: 'start', label: 'התחלתי לטפל', icon: 'play', run: () => void start() }] : []),

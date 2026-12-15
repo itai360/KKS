@@ -282,7 +282,7 @@ function Horizon({ doc }: { doc: PlanDocument }) {
 export function PlanPage() {
   const { id } = useParams();
   const toast = useToast();
-  const { settings, weeks, viewing, isCommander } = useSession();
+  const { settings, weeks, readOnly, isCommander } = useSession();
   const { data: doc, error, status, loading, setData } = useApi<PlanDocument>(`/api/plans/${id}`, TOPICS);
   const [editing, setEditing] = useState<PlanSectionKey | 'bluf' | 'risks' | null>(null);
   const [approving, setApproving] = useState(false);
@@ -323,7 +323,7 @@ export function PlanPage() {
 
   const w = doc.week;
   const keyEvents = doc.horizon[0]?.events ?? [];
-  const canEdit = !viewing;
+  const canEdit = !readOnly;
   // an emphasis by its area - the course's areas, as a task's "תחום"
   const areas = planAreas(settings.domains);
 

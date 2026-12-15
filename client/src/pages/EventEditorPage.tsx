@@ -72,7 +72,7 @@ function Editor({ event, google }: { event: ScheduleEvent | null; google: EventG
   const location = useLocation();
   const [params] = useSearchParams();
   const toast = useToast();
-  const { users, user, can, weeks, viewing } = useSession();
+  const { users, user, can, weeks, readOnly } = useSession();
   const pre = (location.state as { prefill?: EventPrefill } | null)?.prefill ?? {};
   usePageTitle(event ? 'עריכת אירוע' : 'אירוע חדש');
 
@@ -80,7 +80,7 @@ function Editor({ event, google }: { event: ScheduleEvent | null; google: EventG
   const initialDate = event?.date ?? pre.date ?? (isDateKey(qDate) ? qDate : todayKey());
   const initialStart = event?.startTime ?? pre.start ?? params.get('start') ?? '08:00';
   const leadOn = (d: string) => weeks.some((w) => w.startDate <= d && w.endDate >= d && w.leadId === user.id);
-  const mayCourse = (d: string) => !viewing && (can('schedule') || leadOn(d));
+  const mayCourse = (d: string) => !readOnly && (can('schedule') || leadOn(d));
 
   const [title, setTitle] = useState(event?.title ?? pre.title ?? '');
   const [date, setDate] = useState(initialDate);

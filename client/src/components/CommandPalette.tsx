@@ -44,7 +44,7 @@ export const OPEN_PALETTE = 'kks:palette';
  * each, for the top bar's list.
  */
 export function useFindItems(q: string, pages: FindPage[], { capped = false }: { capped?: boolean } = {}): FindItem[] {
-  const { isCommander, can, weeks, users, settings } = useSession();
+  const { isCommander, can, weeks, users, settings, readOnly } = useSession();
   const navigate = useNavigate();
   const newTask = useNewTask();
   const [found, setFound] = useState<SearchResults | null>(null);
@@ -74,7 +74,7 @@ export function useFindItems(q: string, pages: FindPage[], { capped = false }: {
     const typed = !!q.trim();
     const cap = <T,>(list: T[], n: number) => (capped ? list.slice(0, n) : list);
     const cur = weeks.find((w) => w.startDate <= today && w.endDate >= today) ?? weeks.find((w) => w.startDate > today);
-    const actions: Item[] = [
+    const all: Item[] = [
       { id: 'a:smart', group: 'פעולות', label: 'הזנה חכמה - כותבים חופשי והאפליקציה מזינה למקום הנכון', icon: 'sparkle', keywords: 'עונש משמעת אישור כניסה פטור גימלים היעדרות', run: () => openSmartEntry() },
       { id: 'a:task', group: 'פעולות', label: 'משימה חדשה', icon: 'plus', hint: 'N', run: () => newTask() },
       ...(cur
@@ -99,6 +99,9 @@ export function useFindItems(q: string, pages: FindPage[], { capped = false }: {
       { id: 'a:dark', group: 'פעולות', label: 'מצב כהה', icon: 'moon', run: () => setThemePref('dark') },
       { id: 'a:light', group: 'פעולות', label: 'מצב בהיר', icon: 'sun', run: () => setThemePref('light') },
     ];
+    // read only (HQ, a previous course): only the actions that go somewhere or change the look
+    const LOOK = ['a:week', 'a:order', 'a:weeklynow', 'a:bank', 'a:dark', 'a:light'];
+    const actions = readOnly ? all.filter((a) => LOOK.includes(a.id)) : all;
     const screens: Item[] = pages.map((p) => ({ id: `p:${p.to}`, group: 'מסכים', label: p.label, icon: p.icon, keywords: p.keywords, run: go(p.to) }));
     const match = (i: Item) => !typed || matchesSearch(q, i.label, i.keywords);
     // the palette leads with what to do; the top bar's search with where to go
@@ -137,7 +140,7 @@ export function useFindItems(q: string, pages: FindPage[], { capped = false }: {
       ...found.documents.slice(0, capped ? 3 : 4).map((d) => ({ id: `doc:${d.id}`, group: 'מסמכים', label: d.title, sub: d.category, icon: 'file', run: go(`/search?q=${encodeURIComponent(d.title)}`) })),
     ];
     return [...near, ...fromSearch, { id: 'all', group: 'חיפוש', label: `כל התוצאות עבור "${q.trim()}"`, icon: 'search', run: go(`/search?q=${encodeURIComponent(q.trim())}`) }];
-  }, [q, found, pages, weeks, users, settings.domains, isCommander, can, navigate, newTask, capped]);
+  }, [q, found, pages, weeks, users, settings.domains, isCommander, can, navigate, newTask, capped, readOnly]);
 }
 
 export function CommandPalette({ pages }: { pages: FindPage[] }) {

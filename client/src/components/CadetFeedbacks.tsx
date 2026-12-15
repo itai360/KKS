@@ -20,7 +20,7 @@ import { useSession } from '../lib/session';
 const KINDS: CadetFeedbackKind[] = ['mid', 'end'];
 
 export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; onChange: (f: EvaluationFile['feedbacks']) => void }) {
-  const { settings, viewing } = useSession();
+  const { settings, readOnly } = useSession();
   const toast = useToast();
   const [writing, setWriting] = useState<CadetFeedbackKind | null>(null);
   const c = file.cadet;
@@ -88,7 +88,7 @@ export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; o
                 </div>
               )}
               <div className="row gap-6 wrap mt-8">
-                {!viewing && (
+                {!readOnly && (
                   <button type="button" className={`btn btn-sm${f ? '' : ' btn-primary'}`} onClick={() => setWriting(kind)}>
                     <Icon name={f ? 'edit' : 'plus'} size={14} /> {f ? 'עריכה' : 'כתיבת משוב'}
                   </button>
@@ -96,7 +96,7 @@ export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; o
                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => word(kind, f)} title={f ? 'המשוב כקובץ Word בפורמט הקורס - לתת לצוער' : 'טופס ריק בפורמט הקורס, עם פרטי הצוער'}>
                   <Icon name="file" size={14} /> {f ? 'Docs / Word' : 'טופס ריק'}
                 </button>
-                {f && !viewing && (
+                {f && !readOnly && (
                   <button type="button" className="icon-btn" onClick={() => void remove(kind)} aria-label={`מחיקת ה${FEEDBACK_DOC_TITLES[kind]}`} title="מחיקה">
                     <Icon name="trash" size={15} />
                   </button>

@@ -17,7 +17,7 @@ import { useApi } from '../lib/useApi';
 import { ImportCadets } from './CadetsPage';
 
 export function EmergencyPage() {
-  const { can, viewing } = useSession();
+  const { can, readOnly } = useSession();
   const { data, error, loading } = useApi<Cadet[]>('/api/cadets', ['cadets']);
   const teams = useApi<Team[]>('/api/teams', ['cadets']).data ?? [];
   const [q, setQ] = useState('');
@@ -45,7 +45,7 @@ export function EmergencyPage() {
         title="כתובת למקרה אסון"
         sub="איש הקשר של כל צוער: מי, הקרבה, הטלפון והכתובת. נרשם בפרטי הצוער, או מגיע מהגיליון בייבוא רשימת הצוערים."
         actions={
-          can('imports') && !viewing ? (
+          can('imports') && !readOnly ? (
             <button className="btn" onClick={() => setImporting(true)}>
               <Icon name="upload" /> ייבוא מגיליון
             </button>
@@ -79,7 +79,7 @@ export function EmergencyPage() {
                     {c.fullName}
                   </Link>
                   <div className="grow">{hasEmergency(c.emergency) ? <EmergencyLines e={c.emergency} /> : <span className="small muted">לא נרשם</span>}</div>
-                  {c.canEdit && !viewing && (
+                  {c.canEdit && !readOnly && (
                     <button className="btn btn-ghost btn-sm" onClick={() => setEditing(c)} aria-label={`עריכת הכתובת למקרה אסון של ${c.fullName}`}>
                       <Icon name="edit" size={14} />
                     </button>

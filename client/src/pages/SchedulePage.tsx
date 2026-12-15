@@ -192,7 +192,7 @@ export function SchedulePage() {
   // the search over the events (?q=): what it finds, as the schedule's list, in place of the calendar
   const q = (params.get('q') ?? '').trim();
   const view = fitView(asView(params.get('view')) ?? savedView(phone) ?? (phone ? 'day' : 'week'), phone);
-  const { can, weeks, user, viewing, isCommander: commanderRole } = useSession();
+  const { can, weeks, user, readOnly, isCommander: commanderRole } = useSession();
   const isCommander = can('schedule');
   const prefs = useCalendarPrefs();
   const on = (id: LayerId) => layerShown(prefs.layers, id);
@@ -450,14 +450,14 @@ export function SchedulePage() {
   const weekOf = (d: string) => weeks.find((w) => w.startDate <= d && w.endDate >= d);
   const week = weekOf(focus);
   const leadOn = (d: string) => weekOf(d)?.leadId === user.id;
-  const canAdd = !viewing && (isCommander || week?.leadId === user.id);
-  const canAddOn = (d: string) => !viewing && (isCommander || leadOn(d));
-  const canManage = (e: ScheduleEvent) => !viewing && (isCommander || e.ownerId === user.id || leadOn(e.date));
+  const canAdd = !readOnly && (isCommander || week?.leadId === user.id);
+  const canAddOn = (d: string) => !readOnly && (isCommander || leadOn(d));
+  const canManage = (e: ScheduleEvent) => !readOnly && (isCommander || e.ownerId === user.id || leadOn(e.date));
   const nowTime = fmtTime(new Date().toISOString());
 
   /** a new event from "יצירה", C or ?new=1: the quick create in the middle of the screen, at the next hour */
   const createHere = (d = focus) => {
-    if (viewing) return;
+    if (readOnly) return;
     setCard(null);
     // a time already chosen (a phone): the new event opens there
     if (draft?.pending) {
@@ -860,7 +860,7 @@ export function SchedulePage() {
             draft={draft ? { date: draft.date, start: draft.allDay ? null : (draft.start ?? null), end: draft.end ?? null, title: draft.title, color: draft.color, pending: draft.pending } : null}
             allDayOpen={prefs.allDayOpen}
             onAllDayToggle={() => setCalendarPrefs((p) => ({ allDayOpen: !p.allDayOpen }))}
-            canCreate={() => !viewing && !(phone && view === 'month')}
+            canCreate={() => !readOnly && !(phone && view === 'month')}
             canMove={canManage}
             onOpen={openItem}
             onCreate={(d, at) => {

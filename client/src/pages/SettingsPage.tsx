@@ -446,7 +446,7 @@ function StaffCard() {
                 </div>
               </td>
               <td>
-                <span className={`badge${u.role === 'commander' ? ' t-blue' : ''}`}>{ROLE_LABELS[u.role]}</span>
+                <span className={`badge${u.role === 'commander' ? ' t-blue' : u.role === 'hq' ? ' t-purple' : ''}`}>{ROLE_LABELS[u.role]}</span>
                 {u.nextCourse ? (
                   <span className="badge t-purple" style={{ marginInlineStart: 4 }} title="בסגל של הקורס הבא - עוד לא בקורס הנוכחי">
                     לקורס הבא
@@ -592,8 +592,9 @@ function UserEditor({ user, draft, onClose }: { user: User | null; draft?: Googl
           <input className="input" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="הרשאה">
-          <Seg value={role} onChange={setRole} options={[{ value: 'staff', label: 'איש סגל' }, { value: 'commander', label: 'מפקד הקורס' }]} />
+          <Seg value={role} onChange={setRole} options={[{ value: 'staff', label: 'איש סגל' }, { value: 'commander', label: 'מפקד הקורס' }, { value: 'hq', label: 'מטה' }]} />
         </Field>
+        {role === 'hq' && <div className="span-2 tiny muted">מטה: צפייה בכל המסכים בלבד - בלי לערוך, לכתוב או להוסיף.</div>}
         {user && (
           <label className="check span-2">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />

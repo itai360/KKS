@@ -14,7 +14,7 @@ import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 
 export function Remarks({ subject, id }: { subject: RemarkSubject; id: number }) {
-  const { viewing } = useSession();
+  const { readOnly } = useSession();
   const { data, error, setData } = useApi<Remark[]>(`/api/remarks?subject=${subject}&id=${id}`, ['weeks', 'users']);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -54,7 +54,7 @@ export function Remarks({ subject, id }: { subject: RemarkSubject; id: number })
         ) : (
           <p className="small muted">{subject === 'week' ? 'עוד אין התייחסויות לשבוע.' : 'עוד אין התייחסויות לציר.'}</p>
         )}
-        {!viewing && (
+        {!readOnly && (
           <form
             className="remark-new no-print"
             onSubmit={(e) => {

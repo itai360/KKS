@@ -78,13 +78,13 @@ const part = (key: PartKey) => SECTIONS.findIndex((s) => s.key === key);
 
 export function WeeklyPage() {
   const { weekId } = useParams();
-  const { viewing, can } = useSession();
+  const { readOnly, can } = useSession();
   const { data, error, loading, status } = useApi<WeeklyView>(`/api/weekly/${weekId}`, ['weekly', 'tasks', 'events', 'weeks', 'settings', 'users']);
   const external = useApi<ExternalEvent[]>(data ? `/api/calendar/external?from=${data.week.startDate}&to=${data.week.endDate}` : null, ['events']);
   const brief = useApi<WeeklyBrief>(weekId ? `/api/weekly/${weekId}/brief` : null, ['weekly', 'events', 'weeks', 'plans', 'settings']);
   const procedures = useApi<ProcedureOverview>('/api/procedures', ['cadets']);
   // the hour of the meeting, from the moment the screen opens - not once it is held, nor in a cycle looked back on
-  const clock = useMeetingClock(Number(weekId), PARTS, !!data && !data.heldAt && !viewing);
+  const clock = useMeetingClock(Number(weekId), PARTS, !!data && !data.heldAt && !readOnly);
   const navigate = useNavigate();
   const toast = useToast();
   const [editing, setEditing] = useState<WeeklyItem | null>(null);

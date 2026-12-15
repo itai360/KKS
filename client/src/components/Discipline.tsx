@@ -134,7 +134,7 @@ function EnforcedToggle({ offense, off }: { offense: DisciplineOffense; off: boo
 
 /** The ladder as staff read it: by category, what to do each time; and the wording of the notes. */
 export function GuideView({ guide }: { guide: DisciplineGuide }) {
-  const { isCommander, viewing } = useSession();
+  const { isCommander, readOnly } = useSession();
   const [q, setQ] = useState('');
   const term = q.trim();
   const offenses = guide.offenses.filter((o) => matchesSearch(term, o.key, o.category, ...o.definition));
@@ -152,7 +152,7 @@ export function GuideView({ guide }: { guide: DisciplineGuide }) {
                 <div className="row gap-8">
                   <span className="strong grow">{o.name}</span>
                   {guide.unenforced.includes(o.key) && <span className="badge t-gray">לא נאכף</span>}
-                  {isCommander && !viewing && <EnforcedToggle offense={o} off={guide.unenforced.includes(o.key)} />}
+                  {isCommander && !readOnly && <EnforcedToggle offense={o} off={guide.unenforced.includes(o.key)} />}
                 </div>
                 {o.definition.length > 0 && <div className="tiny muted">{o.definition.join(' · ')}</div>}
                 <OffenseSteps offense={o} />
