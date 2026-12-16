@@ -79,6 +79,20 @@ describe('the tracking table', () => {
     expect(await one(c.s2, x.id)).toMatchObject({ status: 'done', score: 88, evaluatedAt: given.evaluatedAt });
   });
 
+  it('feedback written before the form is edited into it, in its record of the cadet file', async () => {
+    const x = (await c.s1.post('/api/experiences', { cadetId: cadet, role: 'סמל תורן', startDate: '2026-09-20', endDate: '2026-09-22', mentorId: c.ids.s2 })).body as Experience;
+    // as feedback was kept before: its parts as text, a score out of 5, its record not linked
+    db().run("UPDATE experiences SET status = 'done', strengths = 'יוזמה', improvements = 'סדר', feedback = 'טוב', score = 4, evaluated_by = ?, evaluated_at = '2026-09-23T10:00:00.000Z' WHERE id = ?", c.ids.s2, x.id);
+    db().run("INSERT INTO cadet_records(cadet_id, kind, title, body, category, private, author_id, occurred_on, created_at) VALUES (?, 'evaluation', 'משוב התנסות: סמל תורן', 'ישן', 'התנסות', 1, ?, '2026-09-22', '2026-09-23T10:00:01.000Z')", cadet, c.ids.s2);
+    const point = (title: string, axis = 'המקצוע הצבאי - להוביל') => ({ title, axis, text: '' });
+    const fb = { general: 'יוזמה, צריך סדר', keep: [point('תשדורת סמכותית'), point('מיקום המפקד')], improve: [point('ניהול זמנים', 'המקצוע הצבאי - לבצע'), point('מיקוד במסרים')], score: 82 };
+    expect((await c.s2.post(`/api/experiences/${x.id}/feedback`, fb)).status).toBe(200);
+    const records = db().all<{ body: string }>("SELECT body FROM cadet_records WHERE cadet_id = ? AND kind = 'evaluation'", cadet);
+    expect(records).toHaveLength(1);
+    expect(records[0].body).toContain('יוזמה, צריך סדר');
+    expect((await one(c.s2, x.id)).feedbackForm).toBeTruthy();
+  });
+
   it('a role in an event moves with the event to its new day - its feedback task too', async () => {
     const ev = (await c.cmd.post('/api/events', { date: '2026-10-04', startTime: '08:00', title: 'תרגיל התקפה' })).body.event.id;
     const x = (await c.s1.post('/api/experiences', { cadetId: cadet, role: 'מ"כ בתרגיל', startDate: '2026-10-04', endDate: '2026-10-04', mentorId: c.ids.s2, eventId: ev })).body as Experience;

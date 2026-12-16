@@ -60,7 +60,7 @@ interface Draft {
   score: string;
 }
 
-function readDraft(stored: string, initial?: { form: ExperienceFeedbackForm; score: number } | null): Draft {
+function readDraft(stored: string, initial?: { form: ExperienceFeedbackForm; score: number | null } | null): Draft {
   try {
     const d = JSON.parse(stored) as { form?: unknown; score?: unknown } | null;
     const form = asFeedbackForm(d?.form);
@@ -69,7 +69,7 @@ function readDraft(stored: string, initial?: { form: ExperienceFeedbackForm; sco
     /* nothing kept */
   }
   // written before: opened to change it
-  return initial ? { form: initial.form, score: String(initial.score) } : { form: emptyFeedback(), score: '' };
+  return initial ? { form: initial.form, score: initial.score == null ? '' : String(initial.score) } : { form: emptyFeedback(), score: '' };
 }
 
 const anyTyped = (d: Draft) => !!(d.score || d.form.general.trim() || d.form.scoreReason?.trim() || [...d.form.keep, ...d.form.improve].some((p) => p.title.trim() || p.axis.trim() || p.text.trim()));
@@ -84,7 +84,7 @@ export interface FeedbackSpec {
   /** where what is typed is kept until it is saved */
   draftKey: string;
   /** written before - opened to change it */
-  initial?: { form: ExperienceFeedbackForm; score: number } | null;
+  initial?: { form: ExperienceFeedbackForm; score: number | null } | null;
   /** "ציון להתנסות", "ציון" */
   scoreLabel: string;
   /** an experience's feedback: its points can be recommended from what was written */
@@ -106,6 +106,14 @@ export function ScoreBadge({ x }: { x: Pick<Experience, 'score' | 'feedbackForm'
   );
 }
 
+/** feedback given, as the form opens to edit it. One written before the form (its parts as text, its score out
+ * of 5) opens with that text in the general part, to be written into the points and scored out of 100 */
+function savedFeedback(x: Experience): { form: ExperienceFeedbackForm; score: number | null } | null {
+  if (x.feedbackForm) return { form: x.feedbackForm, score: x.score };
+  const general = [x.strengths && `חוזקות: ${x.strengths}`, x.improvements && `לשיפור: ${x.improvements}`, x.feedback].filter(Boolean).join('\n');
+  return general ? { form: { ...emptyFeedback(), general }, score: null } : null;
+}
+
 export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => void }) {
   // feedback already given opens as it was saved, to add to it over time
   const editing = x.status === 'done';
@@ -118,7 +126,7 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
     ],
     goals: x.goals,
     draftKey: `experience-feedback:${x.id}`,
-    initial: editing && x.feedbackForm && x.score != null ? { form: x.feedbackForm, score: x.score } : null,
+    initial: editing ? savedFeedback(x) : null,
     scoreLabel: 'ציון להתנסות',
     recommendFor: x.id,
     save: async (body) => {

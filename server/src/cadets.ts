@@ -1480,7 +1480,15 @@ export function giveFeedback(actor: UserRow, id: number, raw: z.input<typeof fee
   const at = nowIso();
   // feedback already given is edited: what was added over time replaces it, in the same record of the cadet's file
   const editing = x.status === 'done' && !!x.evaluated_at;
-  const recordId = editing ? db().get<{ id: number }>("SELECT id FROM cadet_records WHERE id = ? AND kind = 'evaluation'", x.feedback_record_id ?? -1)?.id : undefined;
+  // its record in the cadet's file - for feedback given before the record was kept, the one it wrote by its title
+  const recordId = !editing
+    ? undefined
+    : (db().get<{ id: number }>("SELECT id FROM cadet_records WHERE id = ? AND kind = 'evaluation'", x.feedback_record_id ?? -1)?.id ??
+      db().get<{ id: number }>(
+        "SELECT id FROM cadet_records WHERE cadet_id = ? AND kind = 'evaluation' AND category = 'התנסות' AND title = ? AND id NOT IN (SELECT feedback_record_id FROM experiences WHERE feedback_record_id IS NOT NULL) ORDER BY id DESC LIMIT 1",
+        x.cadet_id,
+        `משוב התנסות: ${experienceName(x.kind, x.role, x.span)}`,
+      )?.id);
   db().tx(() => {
     // the form whole, and its parts as text where feedback was read before it (the evaluation file, search)
     db().run(
@@ -1495,6 +1503,7 @@ export function giveFeedback(actor: UserRow, id: number, raw: z.input<typeof fee
     );
     if (recordId) {
       db().run('UPDATE cadet_records SET body = ? WHERE id = ?', feedbackText(form, f.score), recordId);
+      db().run('UPDATE experiences SET feedback_record_id = ? WHERE id = ?', recordId, id);
       return;
     }
     for (const t of db().all<{ id: number; deadline: string }>("SELECT id, deadline FROM tasks WHERE experience_id = ? AND status NOT IN ('done', 'cancelled')", id)) {
