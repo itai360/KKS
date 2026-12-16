@@ -4,8 +4,9 @@
 
 import { Link } from 'react-router';
 import { shortDate, weekdayName } from '@shared/dates';
+import { byHe } from '@shared/sort';
 import { PROCEDURE_KINDS, PROCEDURE_LABELS, byCadet, kindCounts, type ProcedureCadet, type ProcedureOverview } from '@shared/procedures';
-import type { PlanEvent, WeekPunishments } from '@shared/types';
+import type { PlanEvent, WeekPunishment, WeekPunishments } from '@shared/types';
 import type { WeeklyBrief } from '@shared/weekly';
 import { CheckMark } from './CheckMark';
 import { Icon } from './Icon';
@@ -155,65 +156,78 @@ export function ProceduresPart({ data, error, since, until, afterWeekly }: { dat
   );
 }
 
+/** how heavy a row is: a committee, a discipline note, a punishment, nothing */
+const severity = (r: WeekPunishment) => (r.committee ? 3 : r.note ? 2 : r.punishment && !r.none ? 1 : 0);
+
 /**
- * Who gets a punishment in the time given: a row for each discipline record, with what the enforcement ladder
- * gives for it - a discipline note and a committee in red, the threshold week's "no punishment" in gray.
+ * Who gets a punishment in the time given: a block for each cadet - their name once, the heaviest first - and in
+ * it a line for each record: what they did and which time, beside the punishment the enforcement ladder gives
+ * (a discipline note and a committee in red, the threshold week's "no punishment" in gray). On a phone, a card
+ * for each cadet.
  */
 export function PunishmentsTable({ data, error, afterWeekly }: { data: WeekPunishments | null; error: string | null; afterWeekly: boolean }) {
   if (!data) return error ? <p className="small muted">לא הצלחנו לקרוא את העונשים: {error}</p> : <div className="skeleton" style={{ height: 90 }} aria-busy="true" />;
+  const byCadetId = new Map<number, WeekPunishment[]>();
+  for (const r of data.rows) byCadetId.set(r.cadetId, [...(byCadetId.get(r.cadetId) ?? []), r]);
+  const groups = [...byCadetId.values()]
+    .map((rows) => ({ rows: [...rows].sort((a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.recordId - b.recordId), sev: Math.max(...rows.map(severity)) }))
+    .sort((a, b) => b.sev - a.sev || b.rows.length - a.rows.length || byHe(a.rows[0].teamName ?? '', b.rows[0].teamName ?? '') || byHe(a.rows[0].cadetName, b.rows[0].cadetName));
   // counted: what has a punishment (not a threshold week's "none", nor a case the ladder holds no step for)
-  const due = data.rows.filter((r) => !r.none && !!r.punishment);
+  const due = data.rows.filter((r) => severity(r) > 0);
   const people = new Set(due.map((r) => r.cadetId)).size;
   const notes = due.filter((r) => r.note).length;
   return (
     <div className="wpun">
       <div className="wpun-head">
         <h3 className="wpun-title">מי מקבל עונש</h3>
-        <span className="tiny muted grow">
-          {people ? `${people} צוערים · ${due.length} עונשים` : 'אין עונשים לפי המדרג'}
-          {notes ? ` · ${notes} הערות משמעת` : ''}
-          {data.scope === 'teams' ? ' · הצוערים בצוותים שלך' : data.scope === 'mine' ? ' · הרישומים שלך' : ''}
-        </span>
+        {people > 0 && (
+          <span className="wpun-sum">
+            <b>{people}</b> צוערים · <b>{due.length}</b> עונשים
+            {notes > 0 && (
+              <>
+                {' '}
+                · <b className="wpun-red">{notes}</b> הערות משמעת
+              </>
+            )}
+          </span>
+        )}
+        {data.scope !== 'all' && <span className="tiny muted">{data.scope === 'teams' ? 'הצוערים בצוותים שלך' : 'הרישומים שלך'}</span>}
       </div>
-      {data.rows.length ? (
-        <div className="table-wrap">
-          <table className="table wpun-table">
-            <thead>
-              <tr>
-                <th>צוער</th>
-                <th>צוות</th>
-                <th>על מה</th>
-                <th>פעם</th>
-                <th>העונש</th>
-                <th>תאריך</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
+      {groups.length ? (
+        <table className="wpun-table">
+          <thead>
+            <tr>
+              <th scope="col">צוער</th>
+              <th scope="col">מה קרה</th>
+              <th scope="col">העונש</th>
+              <th scope="col">מתי</th>
+            </tr>
+          </thead>
+          {groups.map((g) => (
+            <tbody key={g.rows[0].cadetId} className={`wpun-group sev-${g.sev}`}>
+              {g.rows.map((r, i) => (
                 <tr key={r.recordId} className={r.none ? 'is-none' : undefined}>
-                  <td>
-                    <Link to={`/cadets/${r.cadetId}`} className="strong">
-                      {r.cadetName}
-                    </Link>
+                  {i === 0 && (
+                    <th scope="rowgroup" rowSpan={g.rows.length} className="wpun-who">
+                      <Link to={`/cadets/${r.cadetId}`}>{r.cadetName}</Link>
+                      {r.teamName && <span className="wpun-team">{r.teamName}</span>}
+                    </th>
+                  )}
+                  <td className="wpun-what">
+                    {r.what}
+                    {r.occurrence && r.occurrence > 1 && <span className={`wpun-time${r.occurrence >= 3 ? ' is-many' : ''}`}>{timeWord(r.occurrence)}</span>}
                   </td>
-                  <td className="small">{r.teamName ?? '-'}</td>
-                  <td className="small">{r.what}</td>
-                  <td className="small nowrap">{r.occurrence ? timeWord(r.occurrence) : '-'}</td>
-                  <td>
-                    {r.punishment ? (
-                      <span className={`wpun-step${r.committee || r.note ? ' is-red' : r.none ? ' is-none' : ''}`}>{r.punishment}</span>
-                    ) : (
-                      <span className="tiny muted" title="למקרה הזה אין צעד במדרג האכיפה">לא נקבע במדרג</span>
-                    )}
+                  <td className="wpun-pun">
+                    {r.punishment ? <span className={`wpun-step${severity(r) >= 2 ? ' is-red' : r.none ? ' is-none' : ''}`}>{r.punishment}</span> : <span className="wpun-nostep" title="למקרה הזה אין צעד במדרג האכיפה">אין צעד במדרג</span>}
                   </td>
-                  <td className="small nowrap" title={r.authorName ? `נרשם ע"י ${r.authorName}` : undefined}>
+                  <td className="wpun-when" title={r.authorName ? `נרשם ע"י ${r.authorName}` : undefined}>
                     {weekdayName(r.occurredOn)} {shortDate(r.occurredOn)}
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          ))}
+        </table>
       ) : (
         <p className="small weekly-all-settled">
           <CheckMark size={16} /> אף צוער לא צריך לקבל עונש {afterWeekly ? 'מאז השבועי הקודם' : 'בשבוע האחרון'}.
