@@ -1,5 +1,5 @@
 // The staff's checklist for each cadet (server/src/staffChecks.ts): what a team commander does with each of their
-// cadets through the course - a square each, marked once it happened. The assignment's check needs its grade: it
+// cadets through the course - a square each, marked once it happened. The graded checks (the assignments) need their grade: it
 // goes into the cadet's evaluation file and into the course's grade sheet in Google (gradeSheet.ts).
 
 export interface StaffCheckItem {
@@ -13,6 +13,8 @@ export const STAFF_CHECK_ITEMS: StaffCheckItem[] = [
   { key: 'opening_talk', label: 'שיחת פתיחה' },
   { key: 'experience_plan', label: 'א.ת התנסות' },
   { key: 'experience_feedback', label: 'משוב לאחר התנסות' },
+  { key: 'command_concept', label: 'תפיסת פיקוד בוסרית' },
+  { key: 'why_israel', label: 'למה דווקא ישראל', grade: { item: 'ציון למה דווקא ישראל', column: 'ציון למה דווקא ישראל' } },
   { key: 'sifra_assignment', label: 'בדיקת מטלה ספרא וסייפא', grade: { item: 'ציון ספרא סייפא', column: 'ציון ספרא סייפא' } },
   { key: 'mid_socio', label: 'הורדת סוציומטרי אמצע' },
   { key: 'mid_feedback_written', label: 'כתבתי משוב אמצע' },

@@ -393,7 +393,7 @@ function GradeSheetCard({ sheet, onChanged }: { sheet: GradeSheetStatus; onChang
           )}
         </div>
       )}
-      <p className="tiny muted">החשבון שמתחברים איתו צריך הרשאת עריכה לגליון. הציון נכתב בשורה של הצוער (לפי מספר אישי או שם), בעמודה "ציון ספרא סייפא".</p>
+      <p className="tiny muted">החשבון שמתחברים איתו צריך הרשאת עריכה לגליון. הציון נכתב בשורה של הצוער (לפי מספר אישי או שם), בעמודה של הציון: {STAFF_CHECK_ITEMS.filter((i) => i.grade).map((i) => `"${i.grade!.column}"`).join(', ')}.</p>
     </section>
   );
 }

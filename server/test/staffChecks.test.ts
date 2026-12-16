@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StaffChecksBoard } from '../../shared/types';
+import { STAFF_CHECK_ITEMS } from '../../shared/staffChecks';
 import { zipStore } from '../../shared/zip';
 import { Db, db, migrate } from '../src/db';
 import { seal } from '../src/gcalSync';
@@ -145,6 +146,16 @@ describe("the staff's checklist", () => {
     expect(Object.keys(marks).sort()).toEqual(['opening_talk', 'sifra_assignment']);
     // one of the course's grades in the cadet's evaluation file
     expect(db().get<{ value: number }>("SELECT v.value FROM grade_values v JOIN grade_items i ON i.id = v.item_id WHERE i.name = 'ציון ספרא סייפא' AND v.cadet_id = ?", cadet)?.value).toBe(88);
+
+    // "תפיסת פיקוד בוסרית" is a plain square; "למה דווקא ישראל" needs its grade, just before ספרא וסייפא
+    const keys = STAFF_CHECK_ITEMS.map((i) => i.key);
+    expect(keys.slice(keys.indexOf('command_concept'), keys.indexOf('sifra_assignment') + 1)).toEqual(['command_concept', 'why_israel', 'sifra_assignment']);
+    expect((await c.s1.put(`/api/staff-checks/${cadet}/command_concept`, { done: true })).status).toBe(200);
+    expect((await c.s1.put(`/api/staff-checks/${cadet}/why_israel`, { done: true })).body.error).toContain('צריך לרשום את הציון');
+    expect((await c.s1.put(`/api/staff-checks/${cadet}/why_israel`, { done: true, grade: 95 })).status).toBe(200);
+    expect(db().get<{ value: number }>("SELECT v.value FROM grade_values v JOIN grade_items i ON i.id = v.item_id WHERE i.name = 'ציון למה דווקא ישראל' AND v.cadet_id = ?", cadet)?.value).toBe(95);
+    expect((await c.s1.put(`/api/staff-checks/${cadet}/command_concept`, { done: false })).status).toBe(200);
+    expect((await c.s1.put(`/api/staff-checks/${cadet}/why_israel`, { done: false })).status).toBe(200);
 
     // cleared
     expect((await c.s1.put(`/api/staff-checks/${cadet}/opening_talk`, { done: false })).body.mark).toBeNull();
