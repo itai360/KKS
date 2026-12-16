@@ -107,8 +107,10 @@ export function ScoreBadge({ x }: { x: Pick<Experience, 'score' | 'feedbackForm'
 }
 
 export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => void }) {
+  // feedback already given opens as it was saved, to add to it over time
+  const editing = x.status === 'done';
   const spec: FeedbackSpec = {
-    title: 'משוב לאחר התנסות',
+    title: editing ? 'עריכת משוב לאחר התנסות' : 'משוב לאחר התנסות',
     head: [
       { label: 'שם הצוער', value: <>{x.cadetName}{x.teamName && <span className="muted"> · {x.teamName}</span>}</> },
       { label: 'נושא ההתנסות', value: experienceName(x.kind, x.role, x.span) },
@@ -116,13 +118,14 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
     ],
     goals: x.goals,
     draftKey: `experience-feedback:${x.id}`,
+    initial: editing && x.feedbackForm && x.score != null ? { form: x.feedbackForm, score: x.score } : null,
     scoreLabel: 'ציון להתנסות',
     recommendFor: x.id,
     save: async (body) => {
       await api.post(`/api/experiences/${x.id}/feedback`, body);
       emitLocalChange('cadets', 'tasks');
     },
-    saved: 'המשוב נשמר ונכנס לתיק הצוער',
+    saved: editing ? 'המשוב עודכן, גם בתיק הצוער' : 'המשוב נשמר ונכנס לתיק הצוער',
   };
   return <FeedbackFormDialog spec={spec} onClose={onClose} />;
 }

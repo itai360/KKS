@@ -1118,6 +1118,7 @@ interface ExperienceRow {
   score: number | null;
   evaluated_by_name: string | null;
   evaluated_at: string | null;
+  feedback_record_id: number | null;
   created_by: number;
   feedback_task_id: number | null;
   marked_at: string | null;
@@ -1477,19 +1478,25 @@ export function giveFeedback(actor: UserRow, id: number, raw: z.input<typeof fee
   // a point added and left empty is not kept
   const form = catalogForm(f);
   const at = nowIso();
+  // feedback already given is edited: what was added over time replaces it, in the same record of the cadet's file
+  const editing = x.status === 'done' && !!x.evaluated_at;
+  const recordId = editing ? db().get<{ id: number }>("SELECT id FROM cadet_records WHERE id = ? AND kind = 'evaluation'", x.feedback_record_id ?? -1)?.id : undefined;
   db().tx(() => {
     // the form whole, and its parts as text where feedback was read before it (the evaluation file, search)
     db().run(
-      "UPDATE experiences SET status = 'done', strengths = ?, improvements = ?, feedback = ?, feedback_form = ?, score = ?, evaluated_by = ?, evaluated_at = ? WHERE id = ?",
+      `UPDATE experiences SET status = 'done', strengths = ?, improvements = ?, feedback = ?, feedback_form = ?, score = ?${editing ? '' : ', evaluated_by = ?, evaluated_at = ?'} WHERE id = ?`,
       pointsText(form.keep),
       pointsText(form.improve),
       f.general,
       JSON.stringify(form),
       f.score,
-      actor.id,
-      at,
+      ...(editing ? [] : [actor.id, at]),
       id,
     );
+    if (recordId) {
+      db().run('UPDATE cadet_records SET body = ? WHERE id = ?', feedbackText(form, f.score), recordId);
+      return;
+    }
     for (const t of db().all<{ id: number; deadline: string }>("SELECT id, deadline FROM tasks WHERE experience_id = ? AND status NOT IN ('done', 'cancelled')", id)) {
       const late = Date.parse(t.deadline) < clock.now().getTime() ? 1 : 0;
       db().run("UPDATE tasks SET status = 'done', completed_at = ?, completed_late = ?, needs_commander = 0 WHERE id = ?", at, late, t.id);
@@ -1497,7 +1504,7 @@ export function giveFeedback(actor: UserRow, id: number, raw: z.input<typeof fee
     }
     // in the cadet's file: the whole feedback as text. Its score (out of 100) is in the text and not the
     // record's score, which is out of 5 and averaged with the other evaluations
-    db().run(
+    const rec = db().run(
       `INSERT INTO cadet_records(cadet_id, kind, title, body, category, score, private, week_id, author_id, occurred_on, created_at)
        VALUES (?, 'evaluation', ?, ?, 'התנסות', NULL, 1, ?, ?, ?, ?)`,
       x.cadet_id,
@@ -1508,6 +1515,8 @@ export function giveFeedback(actor: UserRow, id: number, raw: z.input<typeof fee
       x.end_date < today() ? x.end_date : today(),
       at,
     );
+    db().run('UPDATE experiences SET feedback_record_id = ? WHERE id = ?', rec.id, id);
+    if (editing) return;
     if (x.team_commander_id) {
       notify([x.team_commander_id], { type: 'experience_feedback', category: 'info', title: `התקבל משוב על ההתנסות של ${x.cadet_name} (${x.role}): ${scoreText(f.score)}`, link: `/cadets/${x.cadet_id}` }, actor.id);
     }

@@ -57,6 +57,28 @@ describe('the tracking table', () => {
     expect((await c.s3.post(`/api/experiences/${x.id}/mark`, { marked: true })).status).toBe(200);
   });
 
+  it('feedback saved can be edited later: the same record in the cadet file, not another', async () => {
+    const made = await c.s1.post('/api/experiences', { cadetId: cadet, kind: 'broad', span: 'first_half', role: 'שטח', startDate: '2026-09-20', endDate: '2026-09-30', mentorId: c.ids.s2 });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const x = made.body as Experience;
+    const point = (title: string, axis = 'המקצוע הצבאי - להוביל') => ({ title, axis, text: '' });
+    const fb = { general: 'התחלה טובה', keep: [point('תשדורת סמכותית'), point('מיקום המפקד')], improve: [point('ניהול זמנים', 'המקצוע הצבאי - לבצע'), point('מיקוד במסרים')], score: 80 };
+    expect((await c.s2.post(`/api/experiences/${x.id}/feedback`, fb)).status).toBe(200);
+    const records = () => db().all<{ id: number; body: string }>("SELECT id, body FROM cadet_records WHERE cadet_id = ? AND kind = 'evaluation'", cadet);
+    const first = records();
+    expect(first).toHaveLength(1);
+    const given = await one(c.s2, x.id);
+    // another staff member does not edit it
+    expect((await c.s3.post(`/api/experiences/${x.id}/feedback`, { ...fb, general: 'אחר' })).status).toBe(403);
+    // the mentor adds to it over time
+    expect((await c.s2.post(`/api/experiences/${x.id}/feedback`, { ...fb, general: 'התחלה טובה. בהמשך השבוע שיפר את ניהול הזמנים', score: 88 })).status).toBe(200);
+    const after = records();
+    expect(after).toHaveLength(1);
+    expect(after[0].id).toBe(first[0].id);
+    expect(after[0].body).toContain('שיפר את ניהול הזמנים');
+    expect(await one(c.s2, x.id)).toMatchObject({ status: 'done', score: 88, evaluatedAt: given.evaluatedAt });
+  });
+
   it('a role in an event moves with the event to its new day - its feedback task too', async () => {
     const ev = (await c.cmd.post('/api/events', { date: '2026-10-04', startTime: '08:00', title: 'תרגיל התקפה' })).body.event.id;
     const x = (await c.s1.post('/api/experiences', { cadetId: cadet, role: 'מ"כ בתרגיל', startDate: '2026-10-04', endDate: '2026-10-04', mentorId: c.ids.s2, eventId: ev })).body as Experience;

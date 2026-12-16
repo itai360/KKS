@@ -320,6 +320,11 @@ export function ExperienceCard({ x, compact, leaving }: { x: Experience; compact
               <Icon name="message" /> מתן משוב
             </button>
           )}
+          {x.canGiveFeedback && x.status === 'done' && x.feedbackForm && (
+            <button className="btn btn-sm btn-ghost" onClick={() => setFeedback(true)}>
+              <Icon name="edit" /> עריכת משוב
+            </button>
+          )}
           {x.canEdit && x.status !== 'done' && (
             <button className="btn btn-sm btn-ghost" onClick={() => setEditing(true)}>
               <Icon name="edit" /> עריכה
