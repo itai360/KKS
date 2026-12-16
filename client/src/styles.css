@@ -191,6 +191,8 @@ body {
 
 body {
   font-family: var(--font);
+  /* figures keep one width, so times and counts still line up without a monospace font */
+  font-variant-numeric: tabular-nums;
   font-size: 15px;
   line-height: 1.5;
   color: var(--ink);
@@ -284,9 +286,12 @@ p {
   padding: 18px 12px 14px;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--rail-2) transparent;
+  /* it scrolls (wheel, finger, keyboard) with no scrollbar beside the menu */
+  scrollbar-width: none;
   transition: width 0.22s ease, box-shadow 0.22s ease;
+}
+.rail::-webkit-scrollbar {
+  display: none;
 }
 
 .rail-link,
@@ -4241,6 +4246,17 @@ input::-webkit-date-and-time-value {
 .parse-preview .badge {
   height: 26px;
   font-size: 12.5px;
+}
+
+.new-task-what {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.new-task-what .req {
+  color: var(--red-ink);
 }
 
 .nl-box {

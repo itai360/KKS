@@ -51,7 +51,9 @@
   --board-col: rgba(232, 230, 225, 0.6);
   --event-bg: #ebe9e4;
   --event-ink: #3b3a36;
-  --mono: ui-monospace, 'SF Mono', SFMono-Regular, 'Cascadia Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  /* one typeface across the app: numbers, dates and titles too (Hebrew in a monospace font fell back to another face) */
+  --mono: var(--font);
+  --display: var(--font);
 }
 
 @media (prefers-color-scheme: dark) {

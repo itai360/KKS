@@ -19,7 +19,6 @@ import { addToWeekDebrief } from './WeekDebriefAdd';
 import { addToWeekly } from './WeeklyAdd';
 import { addAbsence } from './AbsenceReport';
 import { addProcedure } from './ProcedureReport';
-import { openSmartEntry } from './SmartEntry';
 import { ScreenBoundary } from './ScreenBoundary';
 import { BackContext, parentPath, useEdgeBack, type Back } from './BackButton';
 import { CommandPalette } from './CommandPalette';
@@ -1219,10 +1218,6 @@ export function Layout({ children }: { children: ReactNode }) {
           at={plusAt}
           leaving={plus.leaving}
           onClose={() => setPlusOpen(false)}
-          onSmart={() => {
-            setPlusOpen(false);
-            openSmartEntry();
-          }}
           onTask={() => {
             setPlusOpen(false);
             newTask();
@@ -1256,7 +1251,6 @@ export function Layout({ children }: { children: ReactNode }) {
 function PlusMenu({
   at,
   onClose,
-  onSmart,
   onTask,
   onWeekly,
   onDebrief,
@@ -1266,7 +1260,6 @@ function PlusMenu({
 }: {
   at: 'bar' | 'top';
   onClose: () => void;
-  onSmart: () => void;
   onTask: () => void;
   onWeekly: () => void;
   onDebrief: () => void;
@@ -1314,11 +1307,10 @@ function PlusMenu({
     };
   }, [onClose, anchorId]);
   const items = [
-    { key: 'smart', icon: 'sparkle', title: 'הזנה חכמה', sub: 'כותבים במילים שלכם - עונש, אישור כניסה, פטור, משימה - והאפליקציה מזינה למקום הנכון', run: onSmart },
     { key: 'task', icon: 'tasks', title: 'משימה', sub: 'משימה חדשה עם אחראי ודד-ליין', run: onTask },
-    { key: 'absence', icon: 'calendar', title: 'חיסורים', sub: 'צוער שנעדר - מתאריך עד תאריך; נרשם בתיק ההערכה שלו', run: onAbsence },
     { key: 'weekly', icon: 'weekly', title: 'שבועי', sub: 'נושא, סגירה מקצועית או הערה לשבועי הקרוב', run: onWeekly },
     { key: 'debrief', icon: 'lightbulb', title: 'לתחקיר השבוע', sub: 'לשימור, לשיפור או לקח - לתחקיר השבועי של השבוע הזה', run: onDebrief },
+    { key: 'absence', icon: 'calendar', title: 'חיסורים', sub: 'צוער שנעדר - מתאריך עד תאריך; נרשם בתיק ההערכה שלו', run: onAbsence },
     { key: 'procedure', icon: 'shield', title: 'אי עמידה בנהלים', sub: 'הפקרת נשק, נשק מאחורה, טלפון, דיגום - נרשם בתיק הצוער', run: onProcedure },
   ];
   // each action rises out of the "+" as a bubble of its own, the nearest first (styles: --i): above the
@@ -1342,7 +1334,6 @@ function PlusMenu({
             key={it.key}
             type="button"
             role="menuitem"
-            className={it.key === 'smart' ? 'plus-menu-smart' : undefined}
             onClick={it.run}
             style={{ '--i': near(i), '--n': items.length } as CSSProperties}
           >

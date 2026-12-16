@@ -372,19 +372,21 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
       : users.filter((u) => u.active && u.role === 'commander' && !ownerIds.includes(u.id)).map((u) => u.id);
   // what the form holds now - picked by hand or read from the sentence
   const ownerNames = allStaff ? ['כל הסגל'] : ownerIds.map((id) => users.find((u) => u.id === id)?.displayName ?? '');
-  const missing = [!title.trim() && 'שם'].filter((x): x is string => !!x);
+  // the sentence is the one must: what it does not name, the rest of the form fills - its title, the sentence itself
+  const taskTitle = (title.trim() || text.trim()).slice(0, 200);
+  const missing = [!taskTitle && 'מה המשימה'].filter((x): x is string => !!x);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setError(null);
-    if (!title.trim()) return setError('חובה למלא שם משימה');
+    if (!taskTitle) return setError('כתבו בשורה למעלה מה המשימה');
     if (startDate && startDate > dueDate) return setError('תאריך ההתחלה אחרי הדד-ליין');
     // a start date ahead: it waits till then (one of today is no different from none)
     const ahead = startDate > todayKey() ? startDate : '';
     setBusy(true);
     try {
       const res = await api.post<{ ids: number[] }>('/api/tasks', {
-        title: title.trim(),
+        title: taskTitle,
         description,
         assignMode: allStaff ? 'all' : mode,
         ownerIds: allStaff ? [] : owners,
@@ -407,12 +409,12 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
         ahead
           ? {
               title: res.ids.length > 1 ? `${res.ids.length} משימות תוזמנו` : 'המשימה תוזמנה',
-              body: `${title.trim()} · תופיע ${askNames.length ? 'לאישור ' : !allStaff && owners.length === 1 && owners[0] === user.id ? 'אצלך ' : 'לאחראי '}ב-${shortDate(ahead)} · עד אז תחת "מתוזמנות"`,
+              body: `${taskTitle} · תופיע ${askNames.length ? 'לאישור ' : !allStaff && owners.length === 1 && owners[0] === user.id ? 'אצלך ' : 'לאחראי '}ב-${shortDate(ahead)} · עד אז תחת "מתוזמנות"`,
               tone: 'green',
             }
           : {
               title: askNames.length ? `נשלחה לאישור של ${askNames.join(', ')}` : res.ids.length > 1 ? `נפתחו ${res.ids.length} משימות` : 'המשימה נפתחה',
-              body: askNames.length ? `${title.trim()} · תעבור אחרי האישור` : `${title.trim()} · ${fmtDeadline(deadlineIso)}`,
+              body: askNames.length ? `${taskTitle} · תעבור אחרי האישור` : `${taskTitle} · ${fmtDeadline(deadlineIso)}`,
               tone: 'green',
             },
       );
@@ -435,10 +437,14 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
         className="col gap-16"
       >
         <div>
+          <label className="field-label new-task-what" htmlFor="new-task-text">
+            מה המשימה? <span className="req" aria-hidden>*</span>
+          </label>
           <div className="nl-box">
             <input
               className="input"
               value={text}
+              id="new-task-text"
               onChange={(e) => applyText(e.target.value)}
               placeholder='כתבו משפט: "מפק"צ 2 לסגור את המטווח עד רביעי 18:00 בעדיפות גבוהה"'
               aria-label="יצירת משימה בטקסט חופשי"
@@ -468,30 +474,6 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
           )}
         </div>
 
-        <Field label="שם המשימה" required>
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder='לדוגמה: לסגור לו"ז לשבוע התקפה' maxLength={200} />
-        </Field>
-
-        <Field label="אחראי" hint={noOwner ? 'לא חובה - בלי אחראי המשימה תהיה שלך' : !forAnyone ? 'אפשר לבחור את עצמך או כל איש סגל אחר; משימה למפקד הקורס - רק בשבוע שבאחריותך' : undefined}>
-          <UserPicker value={ownerIds} onChange={setOwnerIds} allowAll={forAnyone} all={allStaff} onAll={setAllStaff} date={date || undefined} />
-          {askNames.length > 0 && (
-            <span className="hint">
-              המשימה תעבור רק אחרי אישור של {askNames.join(', ')}
-            </span>
-          )}
-        </Field>
-        {hasMany && (
-          <Seg
-            wrap
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'shared', label: `משימה משותפת - אחראי ראשי: ${users.find((u) => u.id === ownerIds[0])?.displayName ?? ''}` },
-              { value: 'copies', label: 'עותק נפרד לכל אחד' },
-            ]}
-          />
-        )}
-        {allStaff && <div className="info-box">תיפתח משימה נפרדת לכל איש סגל, ותוכל לראות מי השלים ומי עדיין לא.</div>}
         <Field label="דד-ליין" hint={date ? undefined : `לא חובה - בלי דד-ליין: בעוד שבוע, ${shortDate(fallbackDate)} ${defaultTime}`}>
           <DateTimeInputs date={date} time={time} onDate={setDate} onTime={setTime} optional />
           <div className="chips mt-8">
@@ -513,11 +495,36 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
 
         <button type="button" className="btn btn-ghost btn-sm new-task-more" style={{ alignSelf: 'flex-start' }} onClick={() => setMore(!more)} aria-expanded={more}>
           <Icon name={more ? 'chevronDown' : 'chevronLeft'} /> אפשרויות נוספות
-          {!more && <span className="tiny muted"> - פירוט, עדיפות, תחום, שבוע וציר, תאריך התחלה, בקרה, נראות, קישור ואישור</span>}
         </button>
 
         {more && (
           <div className="form-grid">
+            <div className="span-2 col gap-12">
+            <Field label="שם המשימה" className="span-2" hint={title.trim() ? undefined : 'לא חובה - נלקח מהשורה למעלה'}>
+              <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder='לדוגמה: לסגור לו"ז לשבוע התקפה' maxLength={200} />
+            </Field>
+
+            <Field label="אחראי" className="span-2" hint={noOwner ? 'לא חובה - בלי אחראי המשימה תהיה שלך' : !forAnyone ? 'אפשר לבחור את עצמך או כל איש סגל אחר; משימה למפקד הקורס - רק בשבוע שבאחריותך' : undefined}>
+              <UserPicker value={ownerIds} onChange={setOwnerIds} allowAll={forAnyone} all={allStaff} onAll={setAllStaff} date={date || undefined} />
+              {askNames.length > 0 && (
+                <span className="hint">
+                  המשימה תעבור רק אחרי אישור של {askNames.join(', ')}
+                </span>
+              )}
+            </Field>
+            {hasMany && (
+              <Seg
+                wrap
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: 'shared', label: `משימה משותפת - אחראי ראשי: ${users.find((u) => u.id === ownerIds[0])?.displayName ?? ''}` },
+                  { value: 'copies', label: 'עותק נפרד לכל אחד' },
+                ]}
+              />
+            )}
+            {allStaff && <div className="info-box">תיפתח משימה נפרדת לכל איש סגל, ותוכל לראות מי השלים ומי עדיין לא.</div>}
+            </div>
           <Field label="שבוע בקורס" hint={weekId === 'auto' ? (autoWeek ? `לפי הדד-ליין: ${weekLabel(autoWeek)}` : date ? 'הדד-ליין לא נופל באף שבוע' : 'נקבע לפי הדד-ליין') : undefined}>
             <Select className="select" value={weekId} onChange={(e) => setWeekId(e.target.value)}>
               <option value="auto">{autoWeek ? `אוטומטי - ${autoWeek.name}` : 'אוטומטי לפי הדד-ליין'}</option>
