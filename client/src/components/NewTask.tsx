@@ -104,11 +104,11 @@ export function quickDeadlines(defaultTime: string): { label: string; date: stri
 /** "שבוע 3 · שבוע שטח (27.9-3.10)" */
 const weekLabel = (w: { number: number; name: string; startDate: string; endDate: string }) => `שבוע ${w.number} · ${w.name} (${shortDate(w.startDate)}-${shortDate(w.endDate)})`;
 
-export function DateTimeInputs({ date, time, onDate, onTime }: { date: string; time: string; onDate: (v: string) => void; onTime: (v: string) => void }) {
+export function DateTimeInputs({ date, time, onDate, onTime, optional = false }: { date: string; time: string; onDate: (v: string) => void; onTime: (v: string) => void; optional?: boolean }) {
   return (
     <div className="row gap-6">
-      <DateInput value={date} onChange={(v) => onDate(v)} required aria-label="תאריך" style={{ flex: 1.4 }} />
-      <TimeInput value={time} onChange={onTime} required aria-label="שעה" style={{ flex: 1 }} />
+      <DateInput value={date} onChange={(v) => onDate(v)} required={!optional} aria-label="תאריך" style={{ flex: 1.4 }} />
+      <TimeInput value={time} onChange={onTime} required={!optional} aria-label="שעה" style={{ flex: 1 }} />
     </div>
   );
 }
@@ -350,9 +350,14 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
   }, []);
 
   const quick = useMemo(() => quickDeadlines(defaultTime), [defaultTime]);
-  const deadlineIso = date && time ? isoAt(date, time) : null;
+  // neither is a must: with no owner the task is the one who opens it, with no deadline it is due in a week
+  const fallbackDate = addDays(todayKey(), 7);
+  const deadlineIso = date ? isoAt(date, time || defaultTime) : isoAt(fallbackDate, defaultTime);
+  const noOwner = !allStaff && !ownerIds.length;
+  const owners = noOwner ? [user.id] : ownerIds;
   // the week a task falls in by its deadline, when none is chosen
-  const autoWeek = date ? weeks.find((w) => w.startDate <= date && w.endDate >= date) : undefined;
+  const dueDate = date || fallbackDate;
+  const autoWeek = weeks.find((w) => w.startDate <= dueDate && w.endDate >= dueDate);
   // a task in an area named like a track (שטח, ניווטים...) goes in that track unless another is chosen
   const autoTrack = domain ? tracks.find((t) => t.name === domain) : undefined;
   const hasMany = !allStaff && ownerIds.length > 1;
@@ -367,15 +372,13 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
       : users.filter((u) => u.active && u.role === 'commander' && !ownerIds.includes(u.id)).map((u) => u.id);
   // what the form holds now - picked by hand or read from the sentence
   const ownerNames = allStaff ? ['כל הסגל'] : ownerIds.map((id) => users.find((u) => u.id === id)?.displayName ?? '');
-  const missing = [!title.trim() && 'שם', !allStaff && !ownerIds.length && 'אחראי', !deadlineIso && 'דד-ליין'].filter((x): x is string => !!x);
+  const missing = [!title.trim() && 'שם'].filter((x): x is string => !!x);
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setError(null);
     if (!title.trim()) return setError('חובה למלא שם משימה');
-    if (!allStaff && !ownerIds.length) return setError('חובה לבחור אחראי');
-    if (!deadlineIso) return setError('כל משימה חייבת דד-ליין - משימה בלי זמן היא רק תזכורת');
-    if (startDate && startDate > date) return setError('תאריך ההתחלה אחרי הדד-ליין');
+    if (startDate && startDate > dueDate) return setError('תאריך ההתחלה אחרי הדד-ליין');
     // a start date ahead: it waits till then (one of today is no different from none)
     const ahead = startDate > todayKey() ? startDate : '';
     setBusy(true);
@@ -384,7 +387,7 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
         title: title.trim(),
         description,
         assignMode: allStaff ? 'all' : mode,
-        ownerIds: allStaff ? [] : ownerIds,
+        ownerIds: allStaff ? [] : owners,
         attachIds: attach ? attachTargets : [],
         deadline: deadlineIso,
         startDate: startDate || null,
@@ -404,7 +407,7 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
         ahead
           ? {
               title: res.ids.length > 1 ? `${res.ids.length} משימות תוזמנו` : 'המשימה תוזמנה',
-              body: `${title.trim()} · תופיע ${askNames.length ? 'לאישור ' : !allStaff && ownerIds.length === 1 && ownerIds[0] === user.id ? 'אצלך ' : 'לאחראי '}ב-${shortDate(ahead)} · עד אז תחת "מתוזמנות"`,
+              body: `${title.trim()} · תופיע ${askNames.length ? 'לאישור ' : !allStaff && owners.length === 1 && owners[0] === user.id ? 'אצלך ' : 'לאחראי '}ב-${shortDate(ahead)} · עד אז תחת "מתוזמנות"`,
               tone: 'green',
             }
           : {
@@ -469,33 +472,7 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder='לדוגמה: לסגור לו"ז לשבוע התקפה' maxLength={200} />
         </Field>
 
-        <Field label="שבוע בקורס" hint={weekId === 'auto' ? (autoWeek ? `לפי הדד-ליין: ${weekLabel(autoWeek)}` : date ? 'הדד-ליין לא נופל באף שבוע' : 'נקבע לפי הדד-ליין') : undefined}>
-          <Select className="select" value={weekId} onChange={(e) => setWeekId(e.target.value)}>
-            <option value="auto">{autoWeek ? `אוטומטי - ${autoWeek.name}` : 'אוטומטי לפי הדד-ליין'}</option>
-            <option value="none">ללא שבוע</option>
-            {[...weeks]
-              .sort((a, b) => a.startDate.localeCompare(b.startDate))
-              .map((w) => (
-                <option key={w.id} value={w.id}>
-                  {weekLabel(w)}
-                </option>
-              ))}
-          </Select>
-        </Field>
-
-        <Field label="ציר בקורס" hint={trackId === 'auto' ? (autoTrack ? `לפי התחום: ${autoTrack.name}` : 'ללא ציר - או בחירת ציר מהרשימה') : undefined}>
-          <Select className="select" value={trackId} onChange={(e) => setTrackId(e.target.value)}>
-            <option value="auto">{autoTrack ? `אוטומטי - ${autoTrack.name}` : 'אוטומטי לפי התחום'}</option>
-            <option value="none">ללא ציר</option>
-            {tracks.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-
-        <Field label="אחראי" required hint={!forAnyone ? 'אפשר לבחור את עצמך או כל איש סגל אחר; משימה למפקד הקורס - רק בשבוע שבאחריותך' : undefined}>
+        <Field label="אחראי" hint={noOwner ? 'לא חובה - בלי אחראי המשימה תהיה שלך' : !forAnyone ? 'אפשר לבחור את עצמך או כל איש סגל אחר; משימה למפקד הקורס - רק בשבוע שבאחריותך' : undefined}>
           <UserPicker value={ownerIds} onChange={setOwnerIds} allowAll={forAnyone} all={allStaff} onAll={setAllStaff} date={date || undefined} />
           {askNames.length > 0 && (
             <span className="hint">
@@ -515,18 +492,8 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
           />
         )}
         {allStaff && <div className="info-box">תיפתח משימה נפרדת לכל איש סגל, ותוכל לראות מי השלים ומי עדיין לא.</div>}
-        {attachTargets.length > 0 && (
-          <label className="check new-task-attach">
-            <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-            <span>
-              {isCommander ? 'לצרף אותי לבקרה' : 'לצרף את מפקד הקורס לבקרה'}
-              <span className="tiny muted"> - {isCommander ? 'תופיע אצלי ב"בקרה שלי" ואקבל עליה עדכונים' : 'תופיע אצלו בבקרה, לא כמשימה שלו, ויקבל עליה עדכונים'}</span>
-            </span>
-          </label>
-        )}
-
-        <Field label="דד-ליין" required>
-          <DateTimeInputs date={date} time={time} onDate={setDate} onTime={setTime} />
+        <Field label="דד-ליין" hint={date ? undefined : `לא חובה - בלי דד-ליין: בעוד שבוע, ${shortDate(fallbackDate)} ${defaultTime}`}>
+          <DateTimeInputs date={date} time={time} onDate={setDate} onTime={setTime} optional />
           <div className="chips mt-8">
             {quick.map((q) => (
               <button
@@ -543,14 +510,50 @@ function NewTaskModal({ initial, onClose, onCreated }: { initial: NewTaskInitial
             ))}
           </div>
         </Field>
-        <StartDateField value={startDate} onChange={setStartDate} deadlineDate={date} self={!allStaff && ownerIds.length === 1 && ownerIds[0] === user.id} />
 
-        <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setMore(!more)}>
-          <Icon name={more ? 'chevronDown' : 'chevronLeft'} /> פרטים נוספים
+        <button type="button" className="btn btn-ghost btn-sm new-task-more" style={{ alignSelf: 'flex-start' }} onClick={() => setMore(!more)} aria-expanded={more}>
+          <Icon name={more ? 'chevronDown' : 'chevronLeft'} /> אפשרויות נוספות
+          {!more && <span className="tiny muted"> - פירוט, עדיפות, תחום, שבוע וציר, תאריך התחלה, בקרה, נראות, קישור ואישור</span>}
         </button>
 
         {more && (
           <div className="form-grid">
+          <Field label="שבוע בקורס" hint={weekId === 'auto' ? (autoWeek ? `לפי הדד-ליין: ${weekLabel(autoWeek)}` : date ? 'הדד-ליין לא נופל באף שבוע' : 'נקבע לפי הדד-ליין') : undefined}>
+            <Select className="select" value={weekId} onChange={(e) => setWeekId(e.target.value)}>
+              <option value="auto">{autoWeek ? `אוטומטי - ${autoWeek.name}` : 'אוטומטי לפי הדד-ליין'}</option>
+              <option value="none">ללא שבוע</option>
+              {[...weeks]
+                .sort((a, b) => a.startDate.localeCompare(b.startDate))
+                .map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {weekLabel(w)}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+
+          <Field label="ציר בקורס" hint={trackId === 'auto' ? (autoTrack ? `לפי התחום: ${autoTrack.name}` : 'ללא ציר - או בחירת ציר מהרשימה') : undefined}>
+            <Select className="select" value={trackId} onChange={(e) => setTrackId(e.target.value)}>
+              <option value="auto">{autoTrack ? `אוטומטי - ${autoTrack.name}` : 'אוטומטי לפי התחום'}</option>
+              <option value="none">ללא ציר</option>
+              {tracks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+            <StartDateField className="span-2" value={startDate} onChange={setStartDate} deadlineDate={dueDate} self={!allStaff && owners.length === 1 && owners[0] === user.id} />
+          {attachTargets.length > 0 && (
+            <label className="check new-task-attach span-2">
+              <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
+              <span>
+                {isCommander ? 'לצרף אותי לבקרה' : 'לצרף את מפקד הקורס לבקרה'}
+                <span className="tiny muted"> - {isCommander ? 'תופיע אצלי ב"בקרה שלי" ואקבל עליה עדכונים' : 'תופיע אצלו בבקרה, לא כמשימה שלו, ויקבל עליה עדכונים'}</span>
+              </span>
+            </label>
+          )}
+
             <Field label="פירוט" className="span-2">
               <textarea className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="מה בדיוק צריך לבצע" />
             </Field>
