@@ -19117,11 +19117,11 @@ a.grade-cadet:hover {
   margin-top: 8px;
 }
 
-/* the weekly: who gets a punishment - a block for each cadet, the heaviest first */
+/* the weekly: the punishments due - a row for each punishment, with who gets it */
 .wpun {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 18px;
 }
 .wpun-head {
@@ -19144,75 +19144,21 @@ a.grade-cadet:hover {
 }
 .wpun-table {
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+  border-collapse: collapse;
   font-size: 14px;
 }
-.wpun-table thead th {
-  text-align: right;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  padding: 0 12px 6px;
-  white-space: nowrap;
-}
-.wpun-table td,
-.wpun-table .wpun-who {
-  padding: 9px 12px;
-  text-align: right;
-  vertical-align: middle;
-}
-/* each cadet a block of its own, a line between them */
-.wpun-group > tr:first-child > * {
+.wpun-table td {
+  padding: 8px 10px;
   border-top: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
 }
-.wpun-group > tr + tr > td {
-  border-top: 1px dashed var(--line-2, var(--line));
-}
-.wpun-who {
-  width: 1%;
-  min-width: 140px;
-  white-space: nowrap;
-  vertical-align: top !important;
-  font-weight: 400;
-  border-inline-start: 4px solid transparent;
-}
-.wpun-who a {
-  display: block;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.wpun-team {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
-}
-.wpun-group.sev-3 .wpun-who,
-.wpun-group.sev-2 .wpun-who {
-  border-inline-start-color: var(--red-ink);
-}
-.wpun-group.sev-1 .wpun-who {
-  border-inline-start-color: var(--orange-ink);
-}
-.wpun-what {
-  color: var(--ink);
-}
-.wpun-time {
-  display: inline-block;
-  margin-inline-start: 8px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--fill, rgba(120, 120, 128, 0.12));
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.wpun-time.is-many {
-  color: var(--red-ink);
-  font-weight: 600;
+.wpun-table tr:first-child td {
+  border-top: 0;
 }
 .wpun-pun {
-  width: 38%;
+  width: 1%;
+  white-space: nowrap;
 }
 .wpun-step {
   display: inline-block;
@@ -19220,7 +19166,6 @@ a.grade-cadet:hover {
   border-radius: 8px;
   background: rgba(255, 149, 0, 0.14);
   color: var(--orange-ink);
-  font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
 }
@@ -19228,95 +19173,33 @@ a.grade-cadet:hover {
   background: rgba(255, 59, 48, 0.13);
   color: var(--red-ink);
 }
-.wpun-step.is-none {
-  background: var(--fill, rgba(120, 120, 128, 0.12));
-  color: var(--muted);
-  font-weight: 400;
+.wpun-who-list {
+  line-height: 1.9;
 }
-.wpun-nostep {
+.wpun-who-list a {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wpun-times {
+  color: var(--muted);
   font-size: 12px;
-  color: var(--muted);
 }
-.wpun-when {
-  width: 1%;
-  white-space: nowrap;
-  font-size: 13px;
-  color: var(--muted);
-}
-.wpun-table tr.is-none .wpun-what {
-  color: var(--muted);
-}
-
-/* a phone: a card for each cadet - the name on top, a line for each record */
 @media (max-width: 640px) {
-  .wpun-table,
-  .wpun-table tbody,
-  .wpun-table tr,
-  .wpun-table td,
-  .wpun-table .wpun-who {
-    display: block;
-    width: auto;
-  }
-  .wpun-table thead {
-    display: none;
-  }
-  .wpun-group {
-    margin-bottom: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-inline-start-width: 4px;
-    border-radius: 12px;
-  }
-  .wpun-group.sev-3,
-  .wpun-group.sev-2 {
-    border-inline-start-color: var(--red-ink);
-  }
-  .wpun-group.sev-1 {
-    border-inline-start-color: var(--orange-ink);
-  }
-  .wpun-group > tr > * {
-    border-top: 0 !important;
-  }
-  .wpun-table .wpun-who {
-    padding: 0 0 6px;
-    border: 0;
-    min-width: 0;
-  }
-  .wpun-who a,
-  .wpun-team {
-    display: inline;
-  }
-  .wpun-team::before {
-    content: ' · ';
-  }
-  .wpun-group > tr {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-areas: 'what when' 'pun pun';
-    align-items: baseline;
-    gap: 4px 10px;
-    padding: 6px 0;
-  }
-  .wpun-group > tr:first-child {
-    grid-template-areas: 'who who' 'what when' 'pun pun';
-  }
-  .wpun-group > tr > .wpun-who {
-    grid-area: who;
-  }
-  .wpun-group > tr + tr {
-    border-top: 1px dashed var(--line);
-  }
   .wpun-table td {
-    padding: 0;
+    display: block;
+    padding: 0 0 4px;
+    border: 0;
   }
-  .wpun-what {
-    grid-area: what;
+  .wpun-table tr {
+    display: block;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  .wpun-table tr:first-child {
+    border-top: 0;
   }
   .wpun-pun {
-    grid-area: pun;
-  }
-  .wpun-when {
-    grid-area: when;
-    font-size: 12px;
+    width: auto;
+    white-space: normal;
   }
 }
