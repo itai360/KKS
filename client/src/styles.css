@@ -19117,89 +19117,35 @@ a.grade-cadet:hover {
   margin-top: 8px;
 }
 
-/* the weekly: the punishments due - a row for each punishment, with who gets it */
-.wpun {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-.wpun-head {
-  display: flex;
-  align-items: baseline;
-  gap: 4px 12px;
-  flex-wrap: wrap;
-}
-.wpun-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-}
-.wpun-sum {
-  font-size: 13px;
-  color: var(--ink-2);
-}
-.wpun-red {
-  color: var(--red-ink);
-}
+/* the weekly: who gets a punishment - the cadet, what they did, the punishment */
 .wpun-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 14px;
 }
+.wpun-table th {
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
 .wpun-table td {
   padding: 8px 10px;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   text-align: right;
   vertical-align: top;
 }
-.wpun-table tr:first-child td {
-  border-top: 0;
+.wpun-table tr:last-child td {
+  border-bottom: 0;
 }
-.wpun-pun {
-  width: 1%;
-  white-space: nowrap;
-}
-.wpun-step {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 8px;
-  background: rgba(255, 149, 0, 0.14);
-  color: var(--orange-ink);
-  font-weight: 600;
-  line-height: 1.4;
-}
-.wpun-step.is-red {
-  background: rgba(255, 59, 48, 0.13);
-  color: var(--red-ink);
-}
-.wpun-who-list {
-  line-height: 1.9;
-}
-.wpun-who-list a {
+.wpun-table td:first-child a {
   color: var(--ink);
   font-weight: 600;
+  white-space: nowrap;
 }
-.wpun-times {
-  color: var(--muted);
-  font-size: 12px;
-}
-@media (max-width: 640px) {
-  .wpun-table td {
-    display: block;
-    padding: 0 0 4px;
-    border: 0;
-  }
-  .wpun-table tr {
-    display: block;
-    padding: 8px 0;
-    border-top: 1px solid var(--line);
-  }
-  .wpun-table tr:first-child {
-    border-top: 0;
-  }
-  .wpun-pun {
-    width: auto;
-    white-space: normal;
-  }
+.wpun-table td.is-red {
+  color: var(--red-ink);
+  font-weight: 600;
 }

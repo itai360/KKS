@@ -18,7 +18,7 @@ import { useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { MeetingClockCard, PartTime, goToPart, useMeetingClock, type ClockPart, type MeetingClock, type StepState } from '../components/MeetingClock';
-import { ProceduresPart, PunishmentsTable, WeekBriefPart } from '../components/WeeklyParts';
+import { PunishmentsTable, WeekBriefPart } from '../components/WeeklyParts';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useNewTask } from '../components/NewTask';
 import { usePhonePicker } from '../components/pickers';
@@ -68,7 +68,7 @@ type PartKey = WeeklyKind | 'procedures';
 /** short: in the steps, the strip and the small clock */
 const SECTIONS: { key: PartKey; id: string; title: string; short: string; sub?: string; icon: string; minutes: number }[] = [
   { key: 'schedule', id: 'weekly-schedule', title: 'לו"ז השבוע', short: 'לו"ז השבוע', sub: 'לפי הלבנות הגדולות ומטרות השבוע', icon: 'calendar', minutes: 5 },
-  { key: 'procedures', id: 'weekly-procedures', title: 'אכיפת נהלים', short: 'אכיפת נהלים', sub: 'הצוערים, ועל איזה נוהל עברו', icon: 'shield', minutes: 5 },
+  { key: 'procedures', id: 'weekly-procedures', title: 'אכיפת נהלים', short: 'אכיפת נהלים', icon: 'shield', minutes: 5 },
   { key: 'topic', id: 'weekly-topics', title: 'נקודות לשיח', short: 'נקודות לשיח', icon: 'hand', minutes: 30 },
   { key: 'closure', id: 'weekly-closures', title: 'סגירות מקצועיות לשבוע הבא', short: 'סגירות מקצועיות', icon: 'check', minutes: 10 },
   { key: 'point', id: 'weekly-points', title: 'דגשי מ"פ', short: 'דגשי מ"פ', icon: 'flag', minutes: 10 },
@@ -303,9 +303,8 @@ export function WeeklyPage() {
           <ScheduleDays view={data} external={external.data ?? []} canAdd={canAdd} onEdit={setEditing} />
         </Section>
 
-        <Section n={2} {...SECTIONS[1]} clock={clock} hint="מי מהצוערים לא עמד בנהלים, ועל איזה נוהל עבר - לאכיפה ולמעקב. דיווח חדש - מה-+ בסרגל התחתון.">
-          <PunishmentsTable data={punishments.data ?? null} error={punishments.error} afterWeekly={window_.afterWeekly} />
-          <ProceduresPart data={procedures.data ?? null} error={procedures.error} since={window_.since} until={window_.until} afterWeekly={window_.afterWeekly} />
+        <Section n={2} {...SECTIONS[1]} clock={clock}>
+          <PunishmentsTable data={punishments.data ?? null} error={punishments.error} />
         </Section>
 
         <Section n={3} {...SECTIONS[2]} clock={clock} hint="מה שעלה במהלך השבוע והמפק״צים רוצים להעלות לשיח. בשבועי מסמנים ״נדון״ וכותבים מה הוחלט." progress={settled(of('topic'))}>

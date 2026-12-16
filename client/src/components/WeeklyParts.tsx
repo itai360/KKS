@@ -159,63 +159,31 @@ export function ProceduresPart({ data, error, since, until, afterWeekly }: { dat
 /** how heavy a row is: a committee, a discipline note, a punishment, nothing */
 const severity = (r: WeekPunishment) => (r.committee ? 3 : r.note ? 2 : r.punishment && !r.none ? 1 : 0);
 
-/**
- * What punishments are due in the time given, in short: a row for each punishment the enforcement ladder gives -
- * the discipline notes and committees first - with the cadets who are to get it. Records the ladder gives no
- * punishment for (a threshold week, a case without a step) are left out.
- */
-export function PunishmentsTable({ data, error, afterWeekly }: { data: WeekPunishments | null; error: string | null; afterWeekly: boolean }) {
-  if (!data) return error ? <p className="small muted">לא הצלחנו לקרוא את העונשים: {error}</p> : <div className="skeleton" style={{ height: 60 }} aria-busy="true" />;
-  const due = data.rows.filter((r) => severity(r) > 0);
-  const byStep = new Map<string, { punishment: string; sev: number; cadets: Map<number, { id: number; name: string; n: number }> }>();
-  for (const r of due) {
-    const g = byStep.get(r.punishment) ?? { punishment: r.punishment, sev: 0, cadets: new Map() };
-    g.sev = Math.max(g.sev, severity(r));
-    const c = g.cadets.get(r.cadetId) ?? { id: r.cadetId, name: r.cadetName, n: 0 };
-    c.n++;
-    g.cadets.set(r.cadetId, c);
-    byStep.set(r.punishment, g);
-  }
-  const rows = [...byStep.values()].sort((a, b) => b.sev - a.sev || b.cadets.size - a.cadets.size || byHe(a.punishment, b.punishment));
-  const notes = due.filter((r) => r.note).length;
+/** who gets a punishment in the time given: the cadet, what they did, the punishment - nothing more */
+export function PunishmentsTable({ data, error }: { data: WeekPunishments | null; error: string | null }) {
+  if (!data) return error ? <p className="small muted">לא הצלחנו לקרוא: {error}</p> : <div className="skeleton" style={{ height: 60 }} aria-busy="true" />;
+  const rows = data.rows.filter((r) => severity(r) > 0).sort((a, b) => byHe(a.cadetName, b.cadetName) || a.cadetId - b.cadetId || severity(b) - severity(a));
+  if (!rows.length) return <p className="small muted">אין עונשים השבוע.</p>;
   return (
-    <div className="wpun">
-      <div className="wpun-head">
-        <h3 className="wpun-title">עונשים לביצוע</h3>
-        {notes > 0 && (
-          <span className="wpun-sum">
-            <b className="wpun-red">{notes}</b> הערות משמעת
-          </span>
-        )}
-      </div>
-      {rows.length ? (
-        <table className="wpun-table">
-          <tbody>
-            {rows.map((g) => (
-              <tr key={g.punishment}>
-                <td className="wpun-pun">
-                  <span className={`wpun-step${g.sev >= 2 ? ' is-red' : ''}`}>{g.punishment}</span>
-                </td>
-                <td className="wpun-who-list">
-                  {[...g.cadets.values()]
-                    .sort((a, b) => byHe(a.name, b.name))
-                    .map((c, i) => (
-                      <span key={c.id}>
-                        {i > 0 && ', '}
-                        <Link to={`/cadets/${c.id}`}>{c.name}</Link>
-                        {c.n > 1 && <b className="wpun-times"> ×{c.n}</b>}
-                      </span>
-                    ))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="small weekly-all-settled">
-          <CheckMark size={16} /> אין עונשים לביצוע {afterWeekly ? 'מאז השבועי הקודם' : 'בשבוע האחרון'}.
-        </p>
-      )}
-    </div>
+    <table className="wpun-table">
+      <thead>
+        <tr>
+          <th scope="col">צוער</th>
+          <th scope="col">מה עשה</th>
+          <th scope="col">עונש</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.recordId}>
+            <td>
+              <Link to={`/cadets/${r.cadetId}`}>{r.cadetName}</Link>
+            </td>
+            <td>{r.what}</td>
+            <td className={severity(r) >= 2 ? 'is-red' : undefined}>{r.punishment}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
