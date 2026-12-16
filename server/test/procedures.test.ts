@@ -252,6 +252,32 @@ describe('by the course’s enforcement ladder', () => {
     expect(((await report({})).body as ProcedureSaved).occurrence).toBe(4);
   });
 
+  it('the weekly: who gets a punishment, with the step the ladder gives - a report from the "+" or a record in the file', async () => {
+    await paste();
+    const cadet = await cadetOfTeam1();
+    await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק' });
+    await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'phone', ladder: 'טלפונים · כלל הנהלים' });
+    await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: 'זמנים · איחור לשיעור', body: 'איחר' });
+    await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: 'זמנים · איחור לשיעור', body: 'שוב איחר' });
+    const get = (agent: Ctx['cmd']) => agent.get('/api/punishments').query({ since: '2026-09-25', until: '2026-10-01' });
+    const res = await get(c.cmd);
+    expect(res.status).toBe(200);
+    const rows = res.body.rows as { what: string; occurrence: number | null; punishment: string; note: boolean; teamName: string }[];
+    expect(rows.map((r) => [r.what, r.occurrence, r.punishment])).toEqual([
+      ['הפקרת נשק', 1, 'כתיבת תחקיר · שיחת מפק"צ'],
+      ['טלפון', 1, 'הערה במקום'],
+      ['איחור לשיעור', 1, 'הערה'],
+      ['איחור לשיעור', 2, 'הערה + שיחה'],
+    ]);
+    expect(rows.every((r) => r.teamName === 'צוות 1' && !r.note)).toBe(true);
+    // the team's commander sees them; another staff member, not
+    expect((await get(c.s1)).body.rows).toHaveLength(4);
+    expect((await get(c.s2)).body).toMatchObject({ scope: 'mine', rows: [] });
+    // outside the days asked: none
+    expect((await c.cmd.get('/api/punishments').query({ since: '2026-09-01', until: '2026-09-20' })).body.rows).toEqual([]);
+    expect((await c.cmd.get('/api/punishments').query({ since: 'x', until: '2026-09-20' })).status).toBe(400);
+  });
+
   it('a weapon left: a discipline note the second time, not the first - whatever the table says', async () => {
     await paste();
     await c.cmd.post('/api/weeks', { name: 'שבוע סף', startDate: '2026-09-20', endDate: '2026-09-26' });

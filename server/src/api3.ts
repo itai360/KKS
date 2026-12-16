@@ -20,7 +20,7 @@ import {
   deleteRecord,
   disciplinePreview,
   reportProcedure,
-  procedureOverview,
+  procedureOverview, weekPunishments,
   talkCadet,
   updateTalk,
   deleteTeam,
@@ -214,6 +214,10 @@ export function v3Router(): Router {
   r.post('/procedures', (req, res) => res.json(reportProcedure(me(req), req.body)));
   // every report the user may see, for the overview by cadet
   r.get('/procedures', (req, res) => res.json(procedureOverview(me(req))));
+  r.get('/punishments', (req, res) => {
+    const q = z.object({ since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(req.query);
+    res.json(weekPunishments(me(req), q.since, q.until));
+  });
   // a cadet's absences (the "+"): how many so far, a new one, and taking one away (from the evaluation file)
   r.get('/cadets/:id/absences/summary', (req, res) => res.json(absenceSummary(id(req.params.id))));
   r.post('/cadet-absences', (req, res) => res.json(addCadetAbsence(me(req), req.body)));

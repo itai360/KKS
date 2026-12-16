@@ -19116,3 +19116,49 @@ a.grade-cadet:hover {
 .plan-visit-add {
   margin-top: 8px;
 }
+
+/* the weekly: who gets a punishment */
+.wpun {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.wpun-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wpun-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.wpun-table th {
+  white-space: nowrap;
+}
+.wpun-table td {
+  vertical-align: top;
+}
+.wpun-table tr.is-none td {
+  color: var(--muted);
+}
+.wpun-step {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--orange-bg, rgba(255, 149, 0, 0.12));
+  color: var(--orange-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.wpun-step.is-red {
+  background: var(--red-bg, rgba(255, 59, 48, 0.12));
+  color: var(--red-ink);
+}
+.wpun-step.is-none {
+  background: var(--fill, rgba(120, 120, 128, 0.12));
+  color: var(--muted);
+}

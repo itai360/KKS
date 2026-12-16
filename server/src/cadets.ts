@@ -24,7 +24,7 @@ import { phoneKey, resolveColumns, tidyPhone, type CadetColumn } from '../../sha
 import { DRESS_ITEMS, isCaseOf, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, timeWord, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
-import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team } from '../../shared/types';
+import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team, WeekPunishment, WeekPunishments } from '../../shared/types';
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
@@ -819,6 +819,68 @@ export function procedureOverview(actor: UserRow): ProcedureOverview {
   }
   const scope = may(actor, 'cadetFiles') ? 'all' : [...cadets.values()].some((c) => c.team_commander_id === actor.id) ? 'teams' : 'mine';
   return { scope, entries };
+}
+
+/** the step a report wrote into its body: "לפי מדרג האכיפה (פעם שנייה): ריתוק · הערת משמעת" */
+const STEP_LINE = /^לפי מדרג האכיפה \([^)]*\): (.*)$/m;
+
+/**
+ * Who gets a punishment for what happened between two days (the weekly's window): every discipline record the
+ * user may see, with the step the enforcement ladder gives - written into a report from the "+", or worked out
+ * from the ladder for a record written in the cadet's file. By team, then by name, then by day.
+ */
+export function weekPunishments(actor: UserRow, since: string, until: string): WeekPunishments {
+  const cadets = new Map(db().all<CadetRow>(CADET_BASE).map((c) => [c.id, c]));
+  const all = db().all<RecordRow>(`${RECORD_BASE} WHERE r.kind = 'discipline' ORDER BY r.occurred_on, r.id`);
+  const order = disciplineOrder(all);
+  const rows: WeekPunishment[] = [];
+  for (const r of all) {
+    if (r.occurred_on < since || r.occurred_on > until) continue;
+    const c = cadets.get(r.cadet_id);
+    if (!c || !canViewRecord(actor, r, c)) continue;
+    const occurrence = order.get(r.id)?.occurrence ?? null;
+    const proc = readProcedure(r.offense, r.title);
+    const what = proc ? procedureWhat(proc) : r.offense ? r.offense.split(' · ').slice(-1)[0] : r.title || 'משמעת';
+    let punishment = '';
+    let note = !!r.formal;
+    let committee = false;
+    let none = false;
+    const written = r.body.match(STEP_LINE)?.[1]?.trim();
+    if (/^שבוע סף: ללא עונש$/m.test(r.body) || written?.includes('ללא עונש')) {
+      none = true;
+      punishment = 'ללא עונש - שבוע סף';
+    } else if (written) {
+      punishment = written;
+      note = note || /הערת משמעת/.test(written);
+    } else if (!proc && r.offense && occurrence) {
+      const lc = enforcedCase(r.offense);
+      const step = lc ? ladderStepOn(lc.offense, lc.letters, occurrence, r.occurred_on).step : null;
+      if (step) {
+        none = step.text.includes('ללא עונש');
+        punishment = step.text.replace(/\n/g, ' · ');
+        note = note || step.note;
+        committee = step.committee;
+      }
+    }
+    if (!punishment && r.formal) punishment = 'הערת משמעת';
+    rows.push({
+      recordId: r.id,
+      cadetId: c.id,
+      cadetName: `${c.first_name} ${c.last_name}`.trim(),
+      teamName: c.team_name,
+      occurredOn: r.occurred_on,
+      what,
+      occurrence,
+      punishment,
+      note,
+      committee: committee || /ועדה/.test(punishment),
+      none,
+      authorName: r.author_name,
+    });
+  }
+  rows.sort((a, b) => byHe(a.teamName ?? '', b.teamName ?? '') || byHe(a.cadetName, b.cadetName) || a.occurredOn.localeCompare(b.occurredOn) || a.recordId - b.recordId);
+  const scope = may(actor, 'cadetFiles') ? 'all' : [...cadets.values()].some((c) => c.team_commander_id === actor.id) ? 'teams' : 'mine';
+  return { scope, rows };
 }
 
 /**

@@ -9,7 +9,7 @@ import { CourseOrigin } from '../components/CourseOrigin';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { addDays, diffDays, shortDate, weekdayName } from '@shared/dates';
-import type { ExternalEvent, Task } from '@shared/types';
+import type { ExternalEvent, Task, WeekPunishments } from '@shared/types';
 import type { ProcedureOverview } from '@shared/procedures';
 import { WEEKLY_DONE_LABELS, WEEKLY_KIND_LABELS, weeklySummaryText, type WeeklyBrief, type WeeklyHoldResult, type WeeklyItem, type WeeklyKind, type WeeklyTarget, type WeeklyView } from '@shared/weekly';
 import { CheckMark } from '../components/CheckMark';
@@ -18,7 +18,7 @@ import { useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { MeetingClockCard, PartTime, goToPart, useMeetingClock, type ClockPart, type MeetingClock, type StepState } from '../components/MeetingClock';
-import { ProceduresPart, WeekBriefPart } from '../components/WeeklyParts';
+import { ProceduresPart, PunishmentsTable, WeekBriefPart } from '../components/WeeklyParts';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useNewTask } from '../components/NewTask';
 import { usePhonePicker } from '../components/pickers';
@@ -114,6 +114,14 @@ export function WeeklyPage() {
     if (now) haptic('success');
   }, [heldWeek, heldAt]);
 
+  // enforcing the procedures and who gets a punishment: what was recorded since the weekly before (held), else in
+  // the last week - up to this one
+  const until = data?.heldAt ? dateKeyOf(data.heldAt) : todayKey();
+  const before = weeks.slice(0, Math.max(0, at)).filter((x) => x.heldAt).pop();
+  const beforeDay = before?.heldAt ? dateKeyOf(before.heldAt) : null;
+  const window_ = beforeDay && beforeDay <= until ? { since: beforeDay, until, afterWeekly: true } : { since: addDays(until, -6), until, afterWeekly: false };
+  const punishments = useApi<WeekPunishments>(data ? `/api/punishments?since=${window_.since}&until=${window_.until}` : null, ['cadets', 'settings']);
+
   if (loading && !data)
     return (
       <div className="page">
@@ -134,11 +142,6 @@ export function WeeklyPage() {
   const of = (k: WeeklyKind) => data.items.filter((i) => i.kind === k);
   const editingItem = editing ? data.items.find((i) => i.id === editing.id) : undefined;
 
-  // enforcing the procedures: what was reported since the weekly before (held), else in the last week - up to this one
-  const until = held ? dateKeyOf(data.heldAt!) : today;
-  const before = weeks.slice(0, Math.max(0, at)).filter((x) => x.heldAt).pop();
-  const beforeDay = before?.heldAt ? dateKeyOf(before.heldAt) : null;
-  const window_ = beforeDay && beforeDay <= until ? { since: beforeDay, until, afterWeekly: true } : { since: addDays(until, -6), until, afterWeekly: false };
   const nextWeek = at >= 0 ? weeks[at + 1] : undefined;
   const reported = procedures.data?.entries.filter((e) => e.occurredOn >= window_.since && e.occurredOn <= window_.until) ?? null;
 
@@ -301,6 +304,7 @@ export function WeeklyPage() {
         </Section>
 
         <Section n={2} {...SECTIONS[1]} clock={clock} hint="מי מהצוערים לא עמד בנהלים, ועל איזה נוהל עבר - לאכיפה ולמעקב. דיווח חדש - מה-+ בסרגל התחתון.">
+          <PunishmentsTable data={punishments.data ?? null} error={punishments.error} afterWeekly={window_.afterWeekly} />
           <ProceduresPart data={procedures.data ?? null} error={procedures.error} since={window_.since} until={window_.until} afterWeekly={window_.afterWeekly} />
         </Section>
 

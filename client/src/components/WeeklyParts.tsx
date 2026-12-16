@@ -5,7 +5,7 @@
 import { Link } from 'react-router';
 import { shortDate, weekdayName } from '@shared/dates';
 import { PROCEDURE_KINDS, PROCEDURE_LABELS, byCadet, kindCounts, type ProcedureCadet, type ProcedureOverview } from '@shared/procedures';
-import type { PlanEvent } from '@shared/types';
+import type { PlanEvent, WeekPunishments } from '@shared/types';
 import type { WeeklyBrief } from '@shared/weekly';
 import { CheckMark } from './CheckMark';
 import { Icon } from './Icon';
@@ -151,6 +151,74 @@ export function ProceduresPart({ data, error, since, until, afterWeekly }: { dat
         לכל הדיווחים על אי עמידה בנהלים
         <Icon name="chevronLeft" size={14} />
       </Link>
+    </div>
+  );
+}
+
+/**
+ * Who gets a punishment in the time given: a row for each discipline record, with what the enforcement ladder
+ * gives for it - a discipline note and a committee in red, the threshold week's "no punishment" in gray.
+ */
+export function PunishmentsTable({ data, error, afterWeekly }: { data: WeekPunishments | null; error: string | null; afterWeekly: boolean }) {
+  if (!data) return error ? <p className="small muted">לא הצלחנו לקרוא את העונשים: {error}</p> : <div className="skeleton" style={{ height: 90 }} aria-busy="true" />;
+  // counted: what has a punishment (not a threshold week's "none", nor a case the ladder holds no step for)
+  const due = data.rows.filter((r) => !r.none && !!r.punishment);
+  const people = new Set(due.map((r) => r.cadetId)).size;
+  const notes = due.filter((r) => r.note).length;
+  return (
+    <div className="wpun">
+      <div className="wpun-head">
+        <h3 className="wpun-title">מי מקבל עונש</h3>
+        <span className="tiny muted grow">
+          {people ? `${people} צוערים · ${due.length} עונשים` : 'אין עונשים לפי המדרג'}
+          {notes ? ` · ${notes} הערות משמעת` : ''}
+          {data.scope === 'teams' ? ' · הצוערים בצוותים שלך' : data.scope === 'mine' ? ' · הרישומים שלך' : ''}
+        </span>
+      </div>
+      {data.rows.length ? (
+        <div className="table-wrap">
+          <table className="table wpun-table">
+            <thead>
+              <tr>
+                <th>צוער</th>
+                <th>צוות</th>
+                <th>על מה</th>
+                <th>פעם</th>
+                <th>העונש</th>
+                <th>תאריך</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r) => (
+                <tr key={r.recordId} className={r.none ? 'is-none' : undefined}>
+                  <td>
+                    <Link to={`/cadets/${r.cadetId}`} className="strong">
+                      {r.cadetName}
+                    </Link>
+                  </td>
+                  <td className="small">{r.teamName ?? '-'}</td>
+                  <td className="small">{r.what}</td>
+                  <td className="small nowrap">{r.occurrence ? timeWord(r.occurrence) : '-'}</td>
+                  <td>
+                    {r.punishment ? (
+                      <span className={`wpun-step${r.committee || r.note ? ' is-red' : r.none ? ' is-none' : ''}`}>{r.punishment}</span>
+                    ) : (
+                      <span className="tiny muted" title="למקרה הזה אין צעד במדרג האכיפה">לא נקבע במדרג</span>
+                    )}
+                  </td>
+                  <td className="small nowrap" title={r.authorName ? `נרשם ע"י ${r.authorName}` : undefined}>
+                    {weekdayName(r.occurredOn)} {shortDate(r.occurredOn)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="small weekly-all-settled">
+          <CheckMark size={16} /> אף צוער לא צריך לקבל עונש {afterWeekly ? 'מאז השבועי הקודם' : 'בשבוע האחרון'}.
+        </p>
+      )}
     </div>
   );
 }

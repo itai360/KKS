@@ -2300,3 +2300,31 @@ export interface ThreeWeekPlan {
   updatedAt: string | null;
   updatedByName: string | null;
 }
+
+/** a discipline record of the week, with what the enforcement ladder gives for it - the weekly's punishments table */
+export interface WeekPunishment {
+  recordId: number;
+  cadetId: number;
+  cadetName: string;
+  teamName: string | null;
+  occurredOn: string;
+  /** what the cadet did: "הפקרת נשק", "דיגום - כומתה", a ladder case, or the record's title */
+  what: string;
+  /** which time, in the course, of this offense (null: no offense recorded) */
+  occurrence: number | null;
+  /** the punishment, as the ladder gives it ('' - the ladder holds none for it) */
+  punishment: string;
+  /** the step is (or the record was saved as) a discipline note */
+  note: boolean;
+  /** the step sends the cadet to an evaluation committee */
+  committee: boolean;
+  /** no punishment: the threshold week */
+  none: boolean;
+  authorName: string;
+}
+
+export interface WeekPunishments {
+  /** what the user sees, as with all discipline */
+  scope: 'all' | 'teams' | 'mine';
+  rows: WeekPunishment[];
+}
