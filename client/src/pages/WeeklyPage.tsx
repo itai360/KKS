@@ -116,10 +116,17 @@ export function WeeklyPage() {
 
   // enforcing the procedures and who gets a punishment: what was recorded since the weekly before (held), else in
   // the last week - up to this one
-  const until = data?.heldAt ? dateKeyOf(data.heldAt) : todayKey();
+  // - the week's own: a weekly not held yet, up to today within its week; a week not begun yet, its own days (none yet)
+  const today = todayKey();
+  const notBegun = !!data && !data.heldAt && data.week.startDate > today;
+  const until = data?.heldAt ? dateKeyOf(data.heldAt) : data && data.week.endDate < today ? data.week.endDate : today;
   const before = weeks.slice(0, Math.max(0, at)).filter((x) => x.heldAt).pop();
   const beforeDay = before?.heldAt ? dateKeyOf(before.heldAt) : null;
-  const window_ = beforeDay && beforeDay <= until ? { since: beforeDay, until, afterWeekly: true } : { since: addDays(until, -6), until, afterWeekly: false };
+  const window_ = notBegun
+    ? { since: data!.week.startDate, until: data!.week.endDate, afterWeekly: false }
+    : beforeDay && beforeDay <= until
+      ? { since: beforeDay, until, afterWeekly: true }
+      : { since: addDays(until, -6), until, afterWeekly: false };
   const punishments = useApi<WeekPunishments>(data ? `/api/punishments?since=${window_.since}&until=${window_.until}` : null, ['cadets', 'settings']);
 
   if (loading && !data)
@@ -138,7 +145,6 @@ export function WeeklyPage() {
   const w = data.week;
   const held = !!data.heldAt;
   const canAdd = !held || data.canHold;
-  const today = todayKey();
   const of = (k: WeeklyKind) => data.items.filter((i) => i.kind === k);
   const editingItem = editing ? data.items.find((i) => i.id === editing.id) : undefined;
 

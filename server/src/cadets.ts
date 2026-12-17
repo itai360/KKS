@@ -247,10 +247,18 @@ export function disciplineOrder(rows: RecordRow[]): Map<number, { occurrence: nu
   const seen = new Map<string, number>();
   const notes = new Map<number, number>();
   const out = new Map<number, { occurrence: number | null; noteNumber: number | null }>();
+  // a weapon left is one offense however it was recorded (from the "+", by the ladder's case, in words)
+  const weapon = new Map<string, boolean>();
+  const isWeapon = (r: RecordRow) => {
+    const k = `${r.offense}\u0000${r.title}`;
+    if (!weapon.has(k)) weapon.set(k, isWeaponLeft(r.offense, r.title));
+    return weapon.get(k)!;
+  };
   for (const r of sorted) {
-    const key = `${r.cadet_id}|${r.offense}`;
-    const occurrence = r.offense ? (seen.get(key) ?? 0) + 1 : null;
-    if (r.offense) seen.set(key, occurrence!);
+    const w = isWeapon(r);
+    const key = `${r.cadet_id}|${w ? 'weapon_left' : r.offense}`;
+    const occurrence = r.offense || w ? (seen.get(key) ?? 0) + 1 : null;
+    if (r.offense || w) seen.set(key, occurrence!);
     const noteNumber = r.formal ? (notes.get(r.cadet_id) ?? 0) + 1 : null;
     if (noteNumber) notes.set(r.cadet_id, noteNumber);
     out.set(r.id, { occurrence, noteNumber });
@@ -904,6 +912,12 @@ export function weekPunishments(actor: UserRow, since: string, until: string, on
       }
     }
     if (!punishment && r.formal) punishment = 'הערת משמעת';
+    // a weapon left: a discipline note from the second time on, whatever was written when it was reported (a step
+    // written before the rule, or counted apart from a weapon left recorded another way)
+    if (!none && occurrence !== null && occurrence >= 2 && !note && isWeaponLeft(r.offense, r.title)) {
+      note = true;
+      punishment = punishment ? `${punishment} · הערת משמעת` : 'הערת משמעת';
+    }
     rows.push({
       recordId: r.id,
       cadetId: c.id,
@@ -1011,14 +1025,21 @@ export function disciplinePreview(cadetId: number, offense: string, ladder?: str
   const c = cadetRow(cadetId);
   // as a case of the ladder (a report from the "+"): counted with the case's own records too
   const lc = enforcedCase(ladder);
-  const prior = offense ? db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND offense IN (?, ?)", cadetId, offense, lc?.offense.key ?? offense)!.n : 0;
+  const weaponLeft = lc ? isCaseOf('weapon_left', lc.offense) : isWeaponLeft(offense, '');
+  // a weapon left: every one before it, however it was recorded
+  const prior = weaponLeft
+    ? db()
+        .all<{ offense: string; title: string }>("SELECT offense, title FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND occurred_on <= ?", cadetId, day ?? today())
+        .filter((r) => isWeaponLeft(r.offense, r.title)).length
+    : offense
+      ? db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND offense IN (?, ?)", cadetId, offense, lc?.offense.key ?? offense)!.n
+      : 0;
   const notes = formalNotes(cadetId);
   const open = !!db().get('SELECT 1 FROM committees WHERE cadet_id = ? AND decision IS NULL', cadetId);
   const out: DisciplinePreview = { occurrence: prior + 1, notes, refers: c.status === 'active' && notes + 1 >= DISCIPLINE_NOTE_LIMIT && !open };
   // not keeping to procedures in the threshold week: recorded and counted, not punished
   if ((lc || offense.startsWith(`${PROCEDURE_SUBJECT} · `)) && inThresholdWeek(day ?? today())) Object.assign(out, { threshold: true, why: THRESHOLD_WHY });
   // a weapon left the first time: no discipline note - it is the second time's
-  const weaponLeft = lc ? isCaseOf('weapon_left', lc.offense) : isWeaponLeft(offense, '');
   if (weaponLeft && out.occurrence === 1) Object.assign(out, { noNote: true, why: out.why ?? WEAPON_LEFT_WHY });
   return lc ? { ...out, ...ladderStepOn(lc.offense, lc.letters, out.occurrence, day ?? today()) } : out;
 }

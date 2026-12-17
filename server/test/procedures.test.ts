@@ -307,6 +307,20 @@ describe('by the course’s enforcement ladder', () => {
     expect((await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_back' }), ladder: 'נשק · נשק מאחור' })).body).toMatchObject({ step: { text: 'הערה במקום', note: false }, why: null });
   });
 
+  it('a weapon left twice, in different weeks and recorded different ways: the weekly gives the second a discipline note', async () => {
+    await paste();
+    const cadet = await cadetOfTeam1();
+    // the first in the file by its words, a week ago; the second from the "+", its step written before the rule
+    await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: '', title: 'הפקרת נשק', body: 'השאיר את הנשק', occurredOn: '2026-09-21' });
+    const second = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק' })).body as ProcedureSaved;
+    // counted as the second, however the first was written
+    expect(second).toMatchObject({ occurrence: 2, step: { note: true } });
+    db().run("UPDATE cadet_records SET body = 'לפי מדרג האכיפה (פעם ראשונה): כתיבת תחקיר · שיחת מפקצ' WHERE id = ?", second.recordId);
+    const day = db().get<{ d: string }>('SELECT occurred_on AS d FROM cadet_records WHERE id = ?', second.recordId)!.d;
+    const rows = (await c.cmd.get('/api/punishments').query({ since: day, until: day })).body.rows as { recordId: number; note: boolean; punishment: string; occurrence: number }[];
+    expect(rows.find((r) => r.recordId === second.recordId)).toMatchObject({ occurrence: 2, note: true, punishment: expect.stringContaining('הערת משמעת') });
+  });
+
   it('a weapon left the first time: no discipline note however it is recorded - in the file, or turned into a note', async () => {
     await paste();
     const cadet = await cadetOfTeam1();
