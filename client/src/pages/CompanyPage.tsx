@@ -525,7 +525,7 @@ function CompanyRoles() {
       <section className="col gap-8">
         <h2 className="h-sec">התנסויות</h2>
         {!experiences.length ? (
-          <Empty icon="target" title="אין התנסויות ס׳ מ״פ או קב״ט" text="התנסות רוחב של ס׳ מ״פ או קב״ט שנוצרת במסך ההתנסויות מופיעה כאן, עם המשוב שלה." />
+          <Empty icon="target" title="אין התנסויות ס׳ מ״פ או קב״ט" text="התנסות רוחב של ס׳ מ״פ או קב״ט - ממסך ההתנסויות או משיבוץ סופי בתקפ״צ - מופיעה כאן, עם המשוב שלה." />
         ) : (
           // deleted as in the experiences screen: the card's trash (or a swipe) - one tied to a final placement of the
           // takpatz is taken out there
