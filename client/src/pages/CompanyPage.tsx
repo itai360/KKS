@@ -56,6 +56,7 @@ import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { ExperienceCard } from './ExperiencesPage';
+import { BulkScope } from '../components/Bulk';
 
 type Tab = 'observations' | 'roles';
 
@@ -526,11 +527,15 @@ function CompanyRoles() {
         {!experiences.length ? (
           <Empty icon="target" title="אין התנסויות ס׳ מ״פ או קב״ט" text="התנסות רוחב של ס׳ מ״פ או קב״ט שנוצרת במסך ההתנסויות מופיעה כאן, עם המשוב שלה." />
         ) : (
-          <div className="grid-2">
-            {experiences.map((x) => (
-              <ExperienceCard key={x.id} x={x} />
-            ))}
-          </div>
+          // deleted as in the experiences screen: the card's trash (or a swipe) - one tied to a final placement of the
+          // takpatz is taken out there
+          <BulkScope entity="experiences" noun="התנסויות" topics={['cadets', 'tasks']} ids={experiences.filter((x) => x.canEdit).map((x) => x.id)} actions={[{ key: 'delete', label: 'מחיקה', icon: 'trash', danger: true, confirm: 'למחוק {n} התנסויות?' }]}>
+            <div className="grid-2">
+              {experiences.map((x) => (
+                <ExperienceCard key={x.id} x={x} />
+              ))}
+            </div>
+          </BulkScope>
         )}
       </section>
       <section className="col gap-8">

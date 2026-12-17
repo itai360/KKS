@@ -343,7 +343,7 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
         )}
         {cadet && chosen && preview && !isCommander && said?.step?.note && (
           <div className="small proc-formal">
-            <b>המדרג קובע הערת משמעת</b> - היא ניתנת רק על ידי מפקד הקורס. הרישום יישמר, ומפקד הקורס יקבל המלצה להפוך אותו להערת משמעת.
+            <b>המדרג קובע הערת משמעת</b> - היא תירשם בתיק הצוער כהערת משמעת, ומפקד הקורס ומפקד הצוות יקבלו עדכון.
           </div>
         )}
         {cadet && chosen && preview && noNote && !threshold && (

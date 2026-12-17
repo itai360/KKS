@@ -696,7 +696,7 @@ function firstWeaponLeft(cadetId: number, offense: string, title: string, day: s
  * anyone else's record is kept as discipline, and the commander is asked - he turns it into a note (noteFromRecord)
  * `suggest`: the ladder says a note for this time
  */
-export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof recordSchema>, opts: { told?: string; suggest?: boolean } = {}): number {
+export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof recordSchema>, opts: { told?: string; suggest?: boolean; byLadder?: boolean } = {}): number {
   const c = cadetRow(cadetId);
   const r = recordSchema.parse(raw);
   const manage = canManageCadet(actor, c);
@@ -706,8 +706,9 @@ export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof r
   const discipline = r.kind === 'discipline';
   const offense = discipline ? r.offense : '';
   const firstWeapon = discipline && firstWeaponLeft(cadetId, offense, r.title, occurredOn);
-  const formal = discipline && r.formal && isCommander(actor) && !firstWeapon;
-  const askCommander = discipline && !isCommander(actor) && !firstWeapon && (r.formal || !!opts.suggest);
+  // a discipline note: the course commander's, or the ladder's word on a report of not keeping to procedures
+  const formal = discipline && !firstWeapon && ((r.formal && isCommander(actor)) || !!opts.byLadder);
+  const askCommander = discipline && !formal && !isCommander(actor) && !firstWeapon && (r.formal || !!opts.suggest);
   const talk = r.kind === 'talk' && r.answers ? talkForm(r.category, r.answers) : null;
   let id = 0;
   db().tx(() => {
@@ -803,9 +804,11 @@ export function reportProcedure(actor: UserRow, raw: unknown): ProcedureSaved {
   const step = p.step ?? null;
   // the threshold week, or a weapon left the first time: no discipline note, whoever reports
   if (p.threshold || p.noNote) r.formal = false;
+  // the ladder says a discipline note: into the file as one, whoever reports (the commander may choose otherwise)
+  const byLadder = !p.threshold && !p.noNote && !!step?.note && !isCommander(actor);
   const body = [procedureBody(r), p.threshold && !step ? 'שבוע סף: ללא עונש' : '', step ? `לפי מדרג האכיפה (${timeWord(p.occurrence)}): ${step.text.replace(/\n/g, ' · ')}` : ''].filter(Boolean).join('\n');
-  const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body, formal: r.formal }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})`, suggest: !!step?.note });
-  const formal = r.formal && isCommander(actor);
+  const recordId = addRecord(actor, r.cadetId, { kind: 'discipline', offense, title: procedureTitle(r), body, formal: r.formal }, { told: `רישום אי עמידה בנהלים (${procedureWhat(r)})`, suggest: !!step?.note, byLadder });
+  const formal = !!db().get<{ formal: number }>('SELECT formal FROM cadet_records WHERE id = ?', recordId)?.formal;
   return {
     recordId,
     occurrence: p.occurrence,
@@ -921,10 +924,9 @@ export function weekPunishments(actor: UserRow, since: string, until: string, on
     if (!punishment && r.formal) punishment = 'הערת משמעת';
     // a weapon left: a discipline note from the second time on, whatever was written when it was reported (a step
     // written before the rule, or counted apart from a weapon left recorded another way)
-    if (!none && occurrence !== null && occurrence >= 2 && !note && weaponLeft) {
-      note = true;
-      punishment = punishment ? `${punishment} · הערת משמעת` : 'הערת משמעת';
-    }
+    if (!none && occurrence !== null && occurrence >= 2 && !note && weaponLeft) note = true;
+    // a discipline note is said in the punishment, whatever was written with it
+    if (note && !/הערת משמעת/.test(punishment.replace(/ללא הערת משמעת/g, ''))) punishment = punishment ? `${punishment} · הערת משמעת` : 'הערת משמעת';
     rows.push({
       recordId: r.id,
       cadetId: c.id,

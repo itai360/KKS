@@ -299,10 +299,10 @@ describe('by the course’s enforcement ladder', () => {
     expect(saved).toMatchObject({ occurrence: 1, step: { note: false }, formal: false, notes: 0 });
     // the second time: a discipline note, in the document's wording for the second time
     expect((await ask()).body).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 } });
-    // a discipline note is the course commander's: the team commander's report is kept, and the commander asked
-    const second = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק', formal: true })).body as ProcedureSaved;
-    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: false, notes: 0 });
-    expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('ממליץ על הערת משמעת'))).toBe(true);
+    // the ladder says a discipline note: into the file as one, whoever reports - the commander hears
+    const second = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק' })).body as ProcedureSaved;
+    expect(second).toMatchObject({ occurrence: 2, step: { note: true, letter: 0 }, formal: true, notes: 1 });
+    expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('נתן הערת משמעת'))).toBe(true);
     // another case the first time: the table's, in any week
     expect((await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_back' }), ladder: 'נשק · נשק מאחור' })).body).toMatchObject({ step: { text: 'הערה במקום', note: false }, why: null });
   });
