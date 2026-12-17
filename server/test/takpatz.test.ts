@@ -781,6 +781,13 @@ describe('a final placement is an experience of the experiences screen', () => {
       if (seen) expect(seen.data.main !== undefined).toBe(canRead);
       expect((await c.s1.del(`/api/takpatz/placements/${p.id}`)).status).toBe(200);
       expect((await mine()).map((y) => y.id)).toEqual([x.id]);
+      // a broad one is a broad experience - over the half its weeks are in - and can be edited
+      const b = (await place(c.s1, { cadetId: ids['אביב'], category: 'broad_company', label: 'תפקידן רוחב X', weekFrom: 1, weekTo: 4, status: 'final' })).body;
+      const broad = (await mine()).find((y) => y.role === 'תפקידן רוחב X') as unknown as { id: number; kind: string; span: string };
+      expect(broad).toMatchObject({ kind: 'broad', span: 'first_half' });
+      expect((await c.s1.patch(`/api/experiences/${broad.id}`, { goals: 'להוביל' })).status).toBe(200);
+      await c.s1.patch(`/api/takpatz/placements/${b.id}`, { weekFrom: 1, weekTo: 6 });
+      expect((await mine()).find((y) => y.id === broad.id)).toMatchObject({ span: 'full' });
     } finally {
       for (const id of made) db().run('DELETE FROM weeks WHERE id = ?', id);
     }

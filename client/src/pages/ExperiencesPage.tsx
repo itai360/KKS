@@ -439,6 +439,8 @@ export function ExperienceForm({ cadetId, experience, onClose }: { cadetId?: num
             <Field label="סוג התנסות רוחב" required className="span-2">
               <Select className="select" value={broad} onChange={(e) => setBroad(e.target.value)} data-autofocus>
                 <option value="">בחירה...</option>
+                {/* a broad experience from the takpatz keeps its own name there */}
+                {experience?.kind === 'broad' && !BROAD_EXPERIENCES.includes(experience.role) && <option value={experience.role}>{experience.role}</option>}
                 {BROAD_EXPERIENCES.map((b) => (
                   <option key={b} value={b}>
                     {b}

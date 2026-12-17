@@ -1134,6 +1134,8 @@ interface ExperienceRow {
   team_commander_id: number | null;
   kind: ExperienceKind;
   span: ExperienceSpan | null;
+  /** the takpatz final placement it follows (takpatzWeeks.ts) */
+  placement_id?: number | null;
   role: string;
   week_id: number | null;
   week_name: string | null;
@@ -1423,7 +1425,8 @@ export function updateExperience(actor: UserRow, id: number, raw: Partial<z.inpu
     event: p.eventId !== undefined ? p.eventId : cur.event_id,
   };
   if (next.end < next.start) throw badRequest('תאריך הסיום לפני תאריך ההתחלה');
-  checkBroad(cur.kind, next.role, next.span);
+  // a broad experience from the takpatz keeps its own name there (not one of the list's)
+  checkBroad(cur.kind, next.role === cur.role && cur.placement_id ? BROAD_EXPERIENCES[0] : next.role, next.span);
   db().tx(() => {
     db().run(
       'UPDATE experiences SET role = ?, span = ?, start_date = ?, end_date = ?, goals = ?, mentor_id = ?, event_id = ?, week_id = ? WHERE id = ?',

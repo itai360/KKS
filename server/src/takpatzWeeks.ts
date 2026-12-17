@@ -3,7 +3,7 @@
 // the last takes the course's remaining weeks ("8-9 מסכמים"). A command experience ("ממ"ש שטח") is in the week
 // its name says - so when the weeks screen changes, the experience and those planned in it move along.
 
-import { TAKPATZ_WEEKS, weekOfSlot, weekTitleOf } from '../../shared/takpatz';
+import { HALF_WEEKS, TAKPATZ_WEEKS, weekOfSlot, weekTitleOf } from '../../shared/takpatz';
 import { weekWithinCourse } from '../../shared/sort';
 import type { Db } from './db';
 
@@ -93,8 +93,8 @@ export function syncPlacementExperiences(d: Db): boolean {
   const has = (table: string, col: string) => d.all<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === col);
   if (!has('experiences', 'placement_id') || !has('takpatz_placements', 'status')) return false;
   const weeks = new Map(planWeeksOf(d).map((w) => [w.n, w]));
-  const finals = d.all<{ id: number; cadet_id: number; label: string; week_from: number; week_to: number; by: number | null }>(
-    `SELECT p.id, p.cadet_id, p.label, p.week_from, p.week_to, coalesce(p.updated_by, p.created_by) AS by
+  const finals = d.all<{ id: number; cadet_id: number; category: string; label: string; week_from: number; week_to: number; by: number | null }>(
+    `SELECT p.id, p.cadet_id, p.category, p.label, p.week_from, p.week_to, coalesce(p.updated_by, p.created_by) AS by
      FROM takpatz_placements p JOIN cadets c ON c.id = p.cadet_id
      WHERE p.board = 'main' AND p.status = 'final' AND p.week_from IS NOT NULL AND c.status = 'active'`,
   );
@@ -107,11 +107,14 @@ export function syncPlacementExperiences(d: Db): boolean {
     const end = weeks.get(p.week_to)?.endDate;
     if (!start || !end || end < start) continue;
     const role = p.label.trim().slice(0, 80);
-    const sig = `${p.week_from}-${p.week_to}|${role}`;
+    // a broad one (רוחב פלוגתי / צוותי) is a broad experience - over the half its weeks are in, or the whole course
+    const kind = p.category.startsWith('broad') ? 'broad' : 'role';
+    const span = kind === 'role' ? null : p.week_to <= HALF_WEEKS[1][1] ? 'first_half' : p.week_from >= HALF_WEEKS[2][0] ? 'second_half' : 'full';
+    const sig = `${kind}:${span ?? ''}|${p.week_from}-${p.week_to}|${role}`;
     let x = d.get<{ id: number; placement_sig: string | null }>('SELECT id, placement_sig FROM experiences WHERE placement_id = ?', p.id);
     if (!x) {
       // one written by hand before, by its name: tied to it as it is
-      const same = d.get<{ id: number }>("SELECT id FROM experiences WHERE cadet_id = ? AND placement_id IS NULL AND kind = 'role' AND trim(role) = ? ORDER BY id LIMIT 1", p.cadet_id, role);
+      const same = d.get<{ id: number }>('SELECT id FROM experiences WHERE cadet_id = ? AND placement_id IS NULL AND kind = ? AND trim(role) = ? ORDER BY id LIMIT 1', p.cadet_id, kind, role);
       if (same) {
         d.run('UPDATE experiences SET placement_id = ?, placement_sig = ? WHERE id = ?', p.id, sig, same.id);
         x = { id: same.id, placement_sig: sig };
@@ -123,8 +126,10 @@ export function syncPlacementExperiences(d: Db): boolean {
       if (by === null) continue;
       const id = d.run(
         `INSERT INTO experiences(cadet_id, kind, span, role, week_id, start_date, end_date, goals, created_by, created_at, placement_id, placement_sig)
-         VALUES (?, 'role', NULL, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
         p.cadet_id,
+        kind,
+        span,
         role,
         weekId(start),
         start,
@@ -141,7 +146,7 @@ export function syncPlacementExperiences(d: Db): boolean {
     kept.add(x.id);
     // the plan's name or weeks changed: the experience follows (as written by hand meanwhile, otherwise)
     if (x.placement_sig !== sig) {
-      d.run('UPDATE experiences SET role = ?, start_date = ?, end_date = ?, week_id = ?, placement_sig = ? WHERE id = ?', role, start, end, weekId(start), sig, x.id);
+      d.run('UPDATE experiences SET kind = ?, span = ?, role = ?, start_date = ?, end_date = ?, week_id = ?, placement_sig = ? WHERE id = ?', kind, span, role, start, end, weekId(start), sig, x.id);
       changed = true;
     }
   }
