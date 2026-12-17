@@ -5,8 +5,11 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { STAFF_CHECK_ITEMS, type StaffCheckItem } from '@shared/staffChecks';
-import type { GradeSheetStatus, StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '@shared/types';
+import { FEEDBACK_DOC_TITLES } from '@shared/feedbackDocx';
+import type { EvaluationFile, GradeSheetStatus, StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '@shared/types';
+import { cadetFeedbackSpec } from '../components/CadetFeedbacks';
 import { ask } from '../components/Confirm';
+import { FeedbackFormDialog } from '../components/ExperienceFeedback';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Field, Loading, Modal, PageHead } from '../components/ui';
@@ -28,7 +31,7 @@ export function StaffChecksPage() {
   const [params, setParams] = useSearchParams();
   const toast = useToast();
   const [board, setBoard] = useState<StaffChecksBoard | null>(null);
-  const [grading, setGrading] = useState<{ team: StaffChecksTeam; cadet: StaffChecksTeam['cadets'][number]; item: StaffCheckItem } | null>(null);
+  const [open, setOpen] = useState<{ team: StaffChecksTeam; cadet: StaffChecksTeam['cadets'][number]; item: StaffCheckItem } | null>(null);
   const shown = board ?? data ?? null;
   useEffect(() => {
     setBoard(null);
@@ -69,36 +72,17 @@ export function StaffChecksPage() {
       };
     });
 
-  const save = async (cadetId: number, key: string, body: { done: boolean; grade?: number | null }) => {
+  const save = async (cadetId: number, key: string, body: { done: boolean; grade?: number | null; data?: Record<string, string> }) => {
     const r = await api.put<{ mark: StaffCheckMark | null }>(`/api/staff-checks/${cadetId}/${key}`, body);
     put(cadetId, key, r.mark);
     emitLocalChange('cadets');
     return r.mark;
   };
 
-  const tap = async (team: StaffChecksTeam, cadet: StaffChecksTeam['cadets'][number], item: StaffCheckItem) => {
-    if (!team.canMark) return;
-    const mark = cadet.marks[item.key];
-    if (!mark) {
-      if (item.grade) return setGrading({ team, cadet, item });
-      // shown marked at once; back as it was if the server says no
-      put(cadet.id, item.key, { at: new Date().toISOString(), byName: '', grade: null, sheet: '', sheetNote: '' });
-      try {
-        await save(cadet.id, item.key, { done: true });
-      } catch (e) {
-        put(cadet.id, item.key, null);
-        toast({ title: (e as Error).message, tone: 'red' });
-      }
-      return;
-    }
-    if (item.grade && !(await ask({ title: `לבטל את הסימון של ${cadet.name}?`, body: `הציון (${mark.grade}) נשאר בתיק ההערכה ובגליון.`, confirm: 'ביטול הסימון' }))) return;
-    put(cadet.id, item.key, null);
-    try {
-      await save(cadet.id, item.key, { done: false });
-    } catch (e) {
-      put(cadet.id, item.key, mark);
-      toast({ title: (e as Error).message, tone: 'red' });
-    }
+  // a square opens its form: what is written there is kept with the mark and shown in the evaluation file
+  const tap = (team: StaffChecksTeam, cadet: StaffChecksTeam['cadets'][number], item: StaffCheckItem) => {
+    if (!team.canMark && !cadet.marks[item.key]) return;
+    setOpen({ team, cadet, item });
   };
 
   const retry = async (cadetId: number, key: string) => {
@@ -127,17 +111,26 @@ export function StaffChecksPage() {
           )}
         </>
       )}
-      {grading && (
-        <GradeDialog
-          cadetName={grading.cadet.name}
-          item={grading.item}
-          onClose={() => setGrading(null)}
-          onSave={async (grade) => {
-            const mark = await save(grading.cadet.id, grading.item.key, { done: true, grade });
-            setGrading(null);
-            if (mark?.sheet === 'written') toast({ title: `הציון ${grade} נשמר ונכתב בגליון`, tone: 'green' });
+      {open && (
+        <CheckDialog
+          cadet={open.cadet}
+          item={open.item}
+          mark={open.cadet.marks[open.item.key] ?? null}
+          canMark={open.team.canMark}
+          onClose={() => setOpen(null)}
+          onFeedback={() => void reload()}
+          onClear={async () => {
+            await save(open.cadet.id, open.item.key, { done: false });
+            setOpen(null);
+            toast({ title: 'הסימון בוטל', tone: 'green' });
+          }}
+          onSave={async (body) => {
+            const mark = await save(open.cadet.id, open.item.key, { done: true, ...body });
+            setOpen(null);
+            if (body.grade == null) toast({ title: 'נשמר - ומופיע בתיק ההערכה', tone: 'green' });
+            else if (mark?.sheet === 'written') toast({ title: `הציון ${body.grade} נשמר ונכתב בגליון`, tone: 'green' });
             else if (mark?.sheet === 'error') toast({ title: `הציון נשמר - בגליון לא נכתב: ${mark.sheetNote}`, tone: 'red' });
-            else toast({ title: `הציון ${grade} נשמר בתיק ההערכה`, tone: 'green' });
+            else toast({ title: `הציון ${body.grade} נשמר בתיק ההערכה`, tone: 'green' });
           }}
         />
       )}
@@ -228,11 +221,12 @@ function TeamTable({ team, onTap, onRetry }: { team: StaffChecksTeam; onTap: (c:
                             className={`sc-box${m ? ' on' : ''}`}
                             aria-pressed={!!m}
                             aria-label={label}
-                            disabled={!team.canMark}
-                            title={m ? `${m.byName ? `${m.byName} · ` : ''}${fmtDateTime(m.at)}` : team.canMark ? (i.grade ? 'סימון - עם הציון' : 'סימון') : 'רק מפקד הצוות מסמן'}
+                            disabled={!team.canMark && !m}
+                            title={m ? `${m.byName ? `${m.byName} · ` : ''}${fmtDateTime(m.at)}${Object.keys(m.data).length ? ' · יש פירוט' : ''}` : team.canMark ? 'סימון - נפתח חלון לפירוט' : 'רק מפקד הצוות מסמן'}
                             onClick={() => onTap(c, i)}
                           >
                             {m && <Icon name="check" size={14} />}
+                            {m && Object.keys(m.data).length > 0 && <span className="sc-has-data" aria-hidden="true" />}
                           </button>
                           {m && m.grade !== null && (
                             <span className="sc-grade">
@@ -272,53 +266,159 @@ function TeamTable({ team, onTap, onRetry }: { team: StaffChecksTeam; onTap: (c:
   );
 }
 
-function GradeDialog({ cadetName, item, onClose, onSave }: { cadetName: string; item: StaffCheckItem; onClose: () => void; onSave: (grade: number) => Promise<void> }) {
-  const [value, setValue] = useState('');
+/** a square's form: its guide, its grade where it has one, and what is written - kept with the mark and shown in
+ * the evaluation file. The mid and end feedback write the feedback itself */
+function CheckDialog({
+  cadet,
+  item,
+  mark,
+  canMark,
+  onClose,
+  onSave,
+  onClear,
+  onFeedback,
+}: {
+  cadet: StaffChecksTeam['cadets'][number];
+  item: StaffCheckItem;
+  mark: StaffCheckMark | null;
+  canMark: boolean;
+  onClose: () => void;
+  onSave: (body: { grade?: number | null; data: Record<string, string> }) => Promise<void>;
+  onClear: () => Promise<void>;
+  onFeedback: () => void;
+}) {
+  const [data, setData] = useState<Record<string, string>>(() => ({ ...(mark?.data ?? {}) }));
+  const [grade, setGrade] = useState(mark?.grade != null ? String(mark.grade) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const n = Number(value);
-  const valid = value.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100;
-  const submit = async () => {
-    if (!valid) return;
+  const n = Number(grade);
+  const gradeOk = !item.grade || (grade.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100);
+  const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
-      await onSave(n);
+      await fn();
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
     }
   };
+  const submit = () => gradeOk && void run(() => onSave({ ...(item.grade ? { grade: n } : {}), data }));
+  const clear = async () => {
+    const written = Object.values(mark?.data ?? {}).some(Boolean);
+    if (!(await ask({ title: `לבטל את הסימון של ${cadet.name}?`, body: [written && 'מה שנכתב כאן יימחק.', mark?.grade != null && `הציון (${mark.grade}) נשאר בתיק ההערכה ובגליון.`].filter(Boolean).join(' ') || undefined, confirm: 'ביטול הסימון', danger: written }))) return;
+    void run(onClear);
+  };
   return (
     <Modal
-      narrow
-      title={`${item.label} - ${cadetName}`}
+      wide={item.fields.length > 3}
+      narrow={item.fields.length <= 1 && !item.feedback}
+      title={`${item.label} - ${cadet.name}`}
       onClose={onClose}
       footer={
-        <>
-          <button className="btn" onClick={onClose} disabled={busy}>
-            ביטול
+        canMark ? (
+          <>
+            {mark && (
+              <button className="btn btn-ghost" onClick={() => void clear()} disabled={busy}>
+                ביטול הסימון
+              </button>
+            )}
+            <span className="grow" />
+            <button className="btn" onClick={onClose} disabled={busy}>
+              סגירה
+            </button>
+            <button className="btn btn-primary" onClick={submit} disabled={busy || !gradeOk}>
+              {busy ? 'שומר...' : mark ? 'שמירה' : 'סימון ושמירה'}
+            </button>
+          </>
+        ) : (
+          <button className="btn" onClick={onClose}>
+            סגירה
           </button>
-          <button className="btn btn-primary" onClick={() => void submit()} disabled={busy || !valid}>
-            {busy ? 'שומר ורושם בגליון...' : 'סימון ושמירת הציון'}
-          </button>
-        </>
+        )
       }
     >
       <form
-        className="col gap-12"
+        className="col gap-12 sc-form"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
-        <p className="small muted">כדי לסמן צריך לרשום את הציון. הוא נשמר בתיק ההערכה של הצוער, ונכתב בגליון הציונים בעמודה "{item.grade?.column}".</p>
-        <Field label="הציון (0-100)" required>
-          <input className="input mono" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} data-autofocus aria-invalid={value !== '' && !valid} />
-        </Field>
+        {mark && (
+          <p className="tiny muted">
+            סומן {fmtDateTime(mark.at)}
+            {mark.byName ? ` · ${mark.byName}` : ''}
+          </p>
+        )}
+        {item.guide && (
+          <div className="info-box small col gap-6">
+            {item.guide.map((g) => (
+              <p key={g} style={{ margin: 0 }}>
+                {g}
+              </p>
+            ))}
+          </div>
+        )}
+        {item.feedback && <FeedbackPart cadetId={cadet.id} kind={item.feedback} canWrite={canMark} onSaved={onFeedback} />}
+        {item.grade && (
+          <Field label="הציון (0-100)" required={canMark} hint={canMark ? `נשמר בתיק ההערכה ונכתב בגליון הציונים בעמודה "${item.grade.column}"` : undefined}>
+            <input className="input mono" inputMode="decimal" value={grade} onChange={(e) => setGrade(e.target.value)} readOnly={!canMark} data-autofocus aria-invalid={grade !== '' && !gradeOk} />
+          </Field>
+        )}
+        {item.fields.map((f, i) => (
+          <div key={f.key} className="col gap-6">
+            {f.part && <h3 className="sc-part">{f.part}</h3>}
+            <Field label={f.label} hint={f.hint}>
+              <textarea
+                className="input"
+                rows={f.part && !f.part.startsWith('רישום') ? 3 : 2}
+                value={data[f.key] ?? ''}
+                onChange={(e) => setData((d) => ({ ...d, [f.key]: e.target.value }))}
+                readOnly={!canMark}
+                {...(i === 0 && !item.grade ? { 'data-autofocus': true } : {})}
+              />
+            </Field>
+          </div>
+        ))}
+        {canMark && item.fields.length > 0 && <p className="tiny muted">מה שנכתב כאן מופיע בתיק ההערכה של הצוער. אפשר לחזור ולהוסיף בכל עת.</p>}
         <ErrorBox error={error} />
       </form>
     </Modal>
+  );
+}
+
+/** the mid or end feedback from the square: written, or not yet - and its dialog, as in the evaluation file */
+function FeedbackPart({ cadetId, kind, canWrite, onSaved }: { cadetId: number; kind: 'mid' | 'end'; canWrite: boolean; onSaved: () => void }) {
+  const { data: file, setData, error } = useApi<EvaluationFile>(`/api/evaluations/${cadetId}`, ['cadets']);
+  const [writing, setWriting] = useState(false);
+  const f = file?.feedbacks?.[kind] ?? null;
+  const title = FEEDBACK_DOC_TITLES[kind];
+  return (
+    <div className="card card-pad col gap-6">
+      <ErrorBox error={error} />
+      <div className="row gap-6 wrap">
+        <b className="grow small">{title}</b>
+        {!file ? <span className="tiny muted">טוען...</span> : f ? <span className="badge t-green">נכתב · ציון {f.score}</span> : <span className="badge">עוד לא נכתב</span>}
+      </div>
+      {file && canWrite && (
+        <button type="button" className={`btn btn-sm${f ? '' : ' btn-primary'}`} onClick={() => setWriting(true)}>
+          <Icon name={f ? 'edit' : 'plus'} size={14} /> {f ? `עריכת ה${title}` : `כתיבת ה${title}`}
+        </button>
+      )}
+      <p className="tiny muted" style={{ margin: 0 }}>
+        המשוב נשמר בתיק ההערכה, ושמירתו מסמנת את הריבוע.
+      </p>
+      {writing && file && (
+        <FeedbackFormDialog
+          spec={cadetFeedbackSpec(file, kind, (feedbacks) => {
+            setData({ ...file, feedbacks });
+            onSaved();
+          })}
+          onClose={() => setWriting(false)}
+        />
+      )}
+    </div>
   );
 }
 

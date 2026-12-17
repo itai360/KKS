@@ -19,6 +19,28 @@ import { useSession } from '../lib/session';
 
 const KINDS: CadetFeedbackKind[] = ['mid', 'end'];
 
+/** the mid or end feedback of the cadet of a file, as its dialog writes it - here and from the staff's checklist */
+export function cadetFeedbackSpec(file: EvaluationFile, kind: CadetFeedbackKind, onChange: (f: EvaluationFile['feedbacks']) => void): FeedbackSpec {
+  const c = file.cadet;
+  const f = (file.feedbacks ?? { mid: null, end: null })[kind];
+  return {
+    title: `${FEEDBACK_DOC_TITLES[kind]} - ${c.fullName}`,
+    head: [
+      { label: 'שם הצוער', value: c.fullName },
+      { label: 'צוות', value: c.teamName ?? '-' },
+      { label: 'תאריך המשוב', value: fmtDateIL(f?.givenOn ?? todayKey()), mono: true },
+    ],
+    draftKey: `cadet-feedback:${c.id}:${kind}`,
+    initial: f ? { form: f.form, score: f.score } : null,
+    scoreLabel: 'ציון',
+    save: async (body) => {
+      onChange(await api.put<EvaluationFile['feedbacks']>(`/api/cadets/${c.id}/feedbacks/${kind}`, body));
+      emitLocalChange('cadets');
+    },
+    saved: `ה${FEEDBACK_DOC_TITLES[kind]} נשמר - אפשר להוריד אותו כקובץ Word ולתת לצוער`,
+  };
+}
+
 export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; onChange: (f: EvaluationFile['feedbacks']) => void }) {
   const { settings, readOnly } = useSession();
   const toast = useToast();
@@ -39,25 +61,7 @@ export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; o
       toast({ title: (e as Error).message, tone: 'red' });
     }
   };
-  const spec = (kind: CadetFeedbackKind): FeedbackSpec => {
-    const f = feedbacks[kind];
-    return {
-      title: `${FEEDBACK_DOC_TITLES[kind]} - ${c.fullName}`,
-      head: [
-        { label: 'שם הצוער', value: c.fullName },
-        { label: 'צוות', value: c.teamName ?? '-' },
-        { label: 'תאריך המשוב', value: fmtDateIL(f?.givenOn ?? todayKey()), mono: true },
-      ],
-      draftKey: `cadet-feedback:${c.id}:${kind}`,
-      initial: f ? { form: f.form, score: f.score } : null,
-      scoreLabel: 'ציון',
-      save: async (body) => {
-        onChange(await api.put<EvaluationFile['feedbacks']>(`/api/cadets/${c.id}/feedbacks/${kind}`, body));
-        emitLocalChange('cadets');
-      },
-      saved: `ה${FEEDBACK_DOC_TITLES[kind]} נשמר - אפשר להוריד אותו כקובץ Word ולתת לצוער`,
-    };
-  };
+  const spec = (kind: CadetFeedbackKind) => cadetFeedbackSpec(file, kind, onChange);
 
   return (
     <div className="card cadet-feedbacks">

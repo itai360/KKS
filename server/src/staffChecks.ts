@@ -4,7 +4,7 @@
 // course's grades) and into the course's grade sheet in Google (gradeSheet.ts).
 
 import { z } from 'zod';
-import { staffCheckItem, STAFF_CHECK_ITEMS } from '../../shared/staffChecks';
+import { staffCheckData, staffCheckItem, STAFF_CHECK_ITEMS } from '../../shared/staffChecks';
 import type { StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '../../shared/types';
 import type { UserRow } from './auth';
 import { badRequest, forbidden, notFound, nowIso } from './core';
@@ -22,9 +22,20 @@ interface MarkRow {
   grade: number | null;
   sheet_state: StaffCheckMark['sheet'];
   sheet_note: string;
+  data: string;
 }
 
-const toMark = (m: MarkRow): StaffCheckMark => ({ at: m.done_at, byName: m.by_name ?? '', grade: m.grade, sheet: m.sheet_state, sheetNote: m.sheet_note });
+function readData(raw: string): Record<string, string> {
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch {
+    return {};
+  }
+}
+
+const toMark = (m: MarkRow): StaffCheckMark => ({ at: m.done_at, byName: m.by_name ?? '', grade: m.grade, sheet: m.sheet_state, sheetNote: m.sheet_note, data: readData(m.data) });
 
 /** may mark a cadet's squares: the commander, the cadet's team commander, and whoever may handle every team's cadets */
 function canMark(actor: UserRow, commanderId: number | null): boolean {
@@ -35,7 +46,7 @@ const marksOf = (cadetIds: number[]) => {
   const out = new Map<number, Record<string, StaffCheckMark>>();
   if (!cadetIds.length) return out;
   for (const m of db().all<MarkRow>(
-    `SELECT s.cadet_id, s.item, s.done_at, u.display_name AS by_name, s.grade, s.sheet_state, s.sheet_note
+    `SELECT s.cadet_id, s.item, s.done_at, u.display_name AS by_name, s.grade, s.sheet_state, s.sheet_note, s.data
      FROM staff_checks s LEFT JOIN users u ON u.id = s.done_by WHERE s.cadet_id IN (${cadetIds.map(() => '?').join(',')})`,
     ...cadetIds,
   )) {
@@ -72,6 +83,8 @@ export function staffChecksBoard(actor: UserRow): StaffChecksBoard {
 export const markSchema = z.object({
   done: z.boolean(),
   grade: z.number().min(0, 'ציון בין 0 ל-100').max(100, 'ציון בין 0 ל-100').nullable().optional(),
+  /** what was written in its form - each field up to 4000 characters */
+  data: z.record(z.string(), z.string().max(4000, 'עד 4000 תווים בכל שדה')).optional(),
 });
 
 /** the grade as one of the course's grades in the cadet's evaluation file (kept in its history) */
@@ -103,16 +116,24 @@ export async function markStaffCheck(actor: UserRow, cadetId: number, key: strin
   }
   const grade = item.grade ? (p.grade ?? null) : null;
   if (item.grade && grade === null) throw badRequest(`כדי לסמן "${item.label}" צריך לרשום את הציון`);
+  const before = db().get<{ grade: number | null; data: string }>('SELECT grade, data FROM staff_checks WHERE cadet_id = ? AND item = ?', cadetId, key);
+  // what was written: sent - as sent; not sent (a square tapped) - as it was
+  const data = p.data !== undefined ? staffCheckData(item, p.data) : before ? readData(before.data) : {};
   db().run(
-    `INSERT INTO staff_checks(cadet_id, item, done_at, done_by, grade, sheet_state, sheet_note, sheet_at) VALUES (?, ?, ?, ?, ?, '', '', NULL)
-     ON CONFLICT(cadet_id, item) DO UPDATE SET done_at = excluded.done_at, done_by = excluded.done_by, grade = excluded.grade, sheet_state = '', sheet_note = '', sheet_at = NULL`,
+    `INSERT INTO staff_checks(cadet_id, item, done_at, done_by, grade, sheet_state, sheet_note, sheet_at, data) VALUES (?, ?, ?, ?, ?, '', '', NULL, ?)
+     ON CONFLICT(cadet_id, item) DO UPDATE SET done_by = excluded.done_by, grade = excluded.grade, data = excluded.data,
+       sheet_state = CASE WHEN staff_checks.grade IS excluded.grade THEN staff_checks.sheet_state ELSE '' END,
+       sheet_note = CASE WHEN staff_checks.grade IS excluded.grade THEN staff_checks.sheet_note ELSE '' END,
+       sheet_at = CASE WHEN staff_checks.grade IS excluded.grade THEN staff_checks.sheet_at ELSE NULL END`,
     cadetId,
     key,
     nowIso(),
     actor.id,
     grade,
+    JSON.stringify(data),
   );
-  if (item.grade && grade !== null) {
+  touched(actor, cadetId);
+  if (item.grade && grade !== null && grade !== before?.grade) {
     gradeIntoFile(actor, cadetId, item.grade.item, grade);
     logActivity({ userId: actor.id, action: 'staff_check', text: `${actor.display_name} רשם ציון ${grade} ב"${item.label}" ל${`${c.first_name} ${c.last_name}`.trim()}` });
     await toSheet(cadetId, key);
@@ -132,7 +153,7 @@ async function toSheet(cadetId: number, key: string): Promise<void> {
 
 function markOf(cadetId: number, key: string): StaffCheckMark | null {
   const m = db().get<MarkRow>(
-    'SELECT s.cadet_id, s.item, s.done_at, u.display_name AS by_name, s.grade, s.sheet_state, s.sheet_note FROM staff_checks s LEFT JOIN users u ON u.id = s.done_by WHERE s.cadet_id = ? AND s.item = ?',
+    'SELECT s.cadet_id, s.item, s.done_at, u.display_name AS by_name, s.grade, s.sheet_state, s.sheet_note, s.data FROM staff_checks s LEFT JOIN users u ON u.id = s.done_by WHERE s.cadet_id = ? AND s.item = ?',
     cadetId,
     key,
   );
@@ -165,4 +186,20 @@ export async function retryAllSheet(actor: UserRow): Promise<{ written: number; 
   }
   changed('cadets');
   return { written, failed: rows.length - written };
+}
+
+/** the squares marked for a cadet, in the table's order, with what was written in them - for the evaluation file */
+export function staffChecksOf(cadetId: number): NonNullable<import('../../shared/types').EvaluationFile['staffChecks']> {
+  const marks = marksOf([cadetId]).get(cadetId) ?? {};
+  return STAFF_CHECK_ITEMS.filter((i) => marks[i.key]).map((i) => {
+    const m = marks[i.key];
+    return { key: i.key, label: i.label, at: m.at, byName: m.byName, grade: m.grade, data: m.data };
+  });
+}
+
+/** the mid or end feedback written: its square marked (once - its date the first time) */
+export function markFeedbackWritten(actor: UserRow, cadetId: number, kind: 'mid' | 'end'): void {
+  const item = STAFF_CHECK_ITEMS.find((i) => i.feedback === kind);
+  if (!item) return;
+  db().run("INSERT OR IGNORE INTO staff_checks(cadet_id, item, done_at, done_by, data) VALUES (?, ?, ?, ?, '{}')", cadetId, item.key, nowIso(), actor.id);
 }

@@ -28,6 +28,7 @@ import { GradeEditorsLine } from '../components/GradeEditors';
 import { GradesImport } from '../components/GradesImport';
 import { Icon } from '../components/Icon';
 import { CadetFeedbacksCard } from '../components/CadetFeedbacks';
+import { STAFF_CHECK_ITEMS } from '@shared/staffChecks';
 import { CadetFilesExport } from '../components/CadetFilesExport';
 import { SectionRail } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
@@ -389,6 +390,7 @@ function ContextColumn({ file, readOnly = false, onFeedbacks, onFile }: { file: 
       {/* the mid and end feedback: written here, given to the cadet as a Word file */}
       {!readOnly && onFeedbacks && <CadetFeedbacksCard file={file} onChange={onFeedbacks} />}
       <div className="label-caps">מתיק הצוער</div>
+      <StaffChecksCard file={file} />
       <DisciplineCard file={file} />
       <AbsencesCard file={file} onFile={readOnly ? undefined : onFile} />
       <SideCard title="שיחות אישיות" empty="אין שיחות מתועדות." items={file.talks.map((r) => `${dateLabel(r.occurredOn)} · ${r.category || r.title || 'שיחה'}${r.authorName ? ` (${r.authorName})` : ''}`)} />
@@ -421,6 +423,58 @@ function ContextColumn({ file, readOnly = false, onFeedbacks, onFile }: { file: 
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** the staff's checklist (מעקב על צוערים): each square marked, with what was written in its form */
+function StaffChecksCard({ file }: { file: EvaluationFile }) {
+  const list = file.staffChecks ?? [];
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="card">
+      <div className="card-head">
+        <Icon name="checks" />
+        <h3 className="grow">מעקב על צוערים</h3>
+        <span className="mono tiny muted">
+          {list.length}/{STAFF_CHECK_ITEMS.length}
+        </span>
+      </div>
+      <div className="card-body col gap-6">
+        {list.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>
+            עוד לא סומן דבר. מסמנים בעמוד "מעקב על צוערים".
+          </p>
+        ) : (
+          list.map((x) => {
+            const item = STAFF_CHECK_ITEMS.find((i) => i.key === x.key);
+            const fields = (item?.fields ?? []).filter((f) => x.data[f.key]);
+            const isOpen = open === x.key;
+            return (
+              <div key={x.key} className="sc-file-item">
+                <button type="button" className="row gap-6 sc-file-head" aria-expanded={fields.length ? isOpen : undefined} disabled={!fields.length} onClick={() => setOpen(isOpen ? null : x.key)}>
+                  <Icon name="check" size={13} />
+                  <span className="grow small strong">{x.label}</span>
+                  {x.grade !== null && <span className="badge mono">{x.grade}</span>}
+                  <span className="tiny muted">{dateLabel(x.at.slice(0, 10))}</span>
+                  {fields.length > 0 && <Icon name="chevronDown" size={13} className={isOpen ? 'flip-v' : undefined} />}
+                </button>
+                {isOpen && (
+                  <div className="col gap-6 sc-file-body">
+                    {fields.map((f) => (
+                      <div key={f.key} className="small">
+                        {f.part && <div className="tiny strong muted mt-8">{f.part}</div>}
+                        <b>{f.label}:</b> <span style={{ whiteSpace: 'pre-wrap' }}>{x.data[f.key]}</span>
+                      </div>
+                    ))}
+                    {x.byName && <div className="tiny muted">{x.byName}</div>}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
     </div>
   );
 }

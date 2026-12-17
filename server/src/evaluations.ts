@@ -20,6 +20,7 @@ import type { Committee, CommitteeDetail, EvaluationChange, EvaluationExams, Eva
 import { commanderIds, getUserRow, type UserRow } from './auth';
 import { cadetAbsences } from './cadetAbsences';
 import { cadetFeedbacks } from './cadetFeedback';
+import { staffChecksOf } from './staffChecks';
 import { cadetRow, canManageCadet, disciplineOrder, listExperiences, RECORD_BASE, toCadet, toRecord, type CadetRow, type RecordRow } from './cadets';
 import { badRequest, clock, forbidden, getSettings, HttpError, notFound, nowIso, tz } from './core';
 import { db } from './db';
@@ -384,6 +385,7 @@ function buildFile(viewer: UserRow, cadetId: number): EvaluationFile {
     discipline: records.filter((r) => r.kind === 'discipline').map((r) => toRecord(viewer, r, order)),
     absences: cadetAbsences(viewer, cadetId),
     talks: records.filter((r) => r.kind === 'talk').map((r) => toRecord(viewer, r)),
+    staffChecks: staffChecksOf(cadetId),
     committees: db().all<CommitteeRow>(`${COMMITTEE_BASE} WHERE c.cadet_id = ? ORDER BY c.referred_at DESC`, cadetId).map(toCommittee),
     updatedAt: f?.updated_at ?? null,
     updatedByName: f?.updated_by_name ?? null,

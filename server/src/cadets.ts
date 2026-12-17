@@ -24,7 +24,7 @@ import { phoneKey, resolveColumns, tidyPhone, type CadetColumn } from '../../sha
 import { DRESS_ITEMS, isCaseOf, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, timeWord, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
-import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team, WeekPunishment, WeekPunishments } from '../../shared/types';
+import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team, CadetPunishments, WeekPunishment, WeekPunishments } from '../../shared/types';
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
@@ -829,13 +829,29 @@ const STEP_LINE = /^לפי מדרג האכיפה \([^)]*\): (.*)$/m;
  * user may see, with the step the enforcement ladder gives - written into a report from the "+", or worked out
  * from the ladder for a record written in the cadet's file. By team, then by name, then by day.
  */
-export function weekPunishments(actor: UserRow, since: string, until: string): WeekPunishments {
+/** a cadet's discipline so far (the weekly page's window): each record with its punishment, the notes and the committee */
+export function cadetPunishments(actor: UserRow, cadetId: number): CadetPunishments {
+  const c = db().get<CadetRow>(`${CADET_BASE} WHERE c.id = ?`, cadetId);
+  if (!c) throw notFound('הצוער לא נמצא');
+  const rows = weekPunishments(actor, '0000-01-01', '9999-12-31', cadetId).rows.sort((a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.recordId - b.recordId);
+  return {
+    cadetId,
+    cadetName: `${c.first_name} ${c.last_name}`.trim(),
+    teamName: c.team_name,
+    rows,
+    notes: formalNotes(cadetId),
+    limit: DISCIPLINE_NOTE_LIMIT,
+    committeeOpen: !!db().get('SELECT 1 FROM committees WHERE cadet_id = ? AND decision IS NULL', cadetId),
+  };
+}
+
+export function weekPunishments(actor: UserRow, since: string, until: string, onlyCadet?: number): WeekPunishments {
   const cadets = new Map(db().all<CadetRow>(CADET_BASE).map((c) => [c.id, c]));
   const all = db().all<RecordRow>(`${RECORD_BASE} WHERE r.kind = 'discipline' ORDER BY r.occurred_on, r.id`);
   const order = disciplineOrder(all);
   const rows: WeekPunishment[] = [];
   for (const r of all) {
-    if (r.occurred_on < since || r.occurred_on > until) continue;
+    if (r.occurred_on < since || r.occurred_on > until || (onlyCadet !== undefined && r.cadet_id !== onlyCadet)) continue;
     const c = cadets.get(r.cadet_id);
     if (!c || !canViewRecord(actor, r, c)) continue;
     const occurrence = order.get(r.id)?.occurrence ?? null;

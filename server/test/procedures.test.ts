@@ -276,6 +276,11 @@ describe('by the course’s enforcement ladder', () => {
     // outside the days asked: none
     expect((await c.cmd.get('/api/punishments').query({ since: '2026-09-01', until: '2026-09-20' })).body.rows).toEqual([]);
     expect((await c.cmd.get('/api/punishments').query({ since: 'x', until: '2026-09-20' })).status).toBe(400);
+    // a cadet's all so far, oldest first, and the bottom line
+    const all = (await c.cmd.get(`/api/punishments/cadets/${cadet}`)).body;
+    expect(all).toMatchObject({ cadetId: cadet, notes: 0, limit: 3, committeeOpen: false });
+    expect(all.rows.map((r: { what: string }) => r.what)).toEqual(['הפקרת נשק', 'טלפון', 'איחור לשיעור', 'איחור לשיעור']);
+    expect((await c.s2.get(`/api/punishments/cadets/${cadet}`)).body.rows).toEqual([]);
   });
 
   it('a weapon left: a discipline note the second time, not the first - whatever the table says', async () => {

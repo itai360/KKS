@@ -19149,3 +19149,13 @@ a.grade-cadet:hover {
   color: var(--red-ink);
   font-weight: 600;
 }
+
+/* the staff's checklist: a square with something written in it, its form's parts, and the list in the evaluation file */
+.sc-box { position: relative; }
+.sc-has-data { position: absolute; top: 2px; inset-inline-end: 2px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .7; }
+.sc-form .sc-part { font-size: 14px; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line, rgba(0,0,0,.1)); }
+.sc-file-head { width: 100%; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.sc-file-head:disabled { cursor: default; }
+.sc-file-body { padding: 4px 20px 8px 0; }
+.flip-v { transform: rotate(180deg); }
+.info-box.is-red { border-color: var(--red, #c0392b); color: var(--red, #c0392b); }

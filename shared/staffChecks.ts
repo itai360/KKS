@@ -2,26 +2,77 @@
 // cadets through the course - a square each, marked once it happened. The graded checks (the assignments) need their grade: it
 // goes into the cadet's evaluation file and into the course's grade sheet in Google (gradeSheet.ts).
 
+/** a field of a square's form: what is written when it is marked */
+export interface StaffCheckField {
+  key: string;
+  label: string;
+  /** the question or the guidance beside it */
+  hint?: string;
+  /** a heading above it, opening a part of the form */
+  part?: string;
+}
+
 export interface StaffCheckItem {
   key: string;
   label: string;
   /** marked with a grade: the grade's name in the evaluation file, and the column it goes in in the grade sheet */
   grade?: { item: string; column: string };
+  /** what is written when it is marked - kept with the mark and shown in the evaluation file */
+  fields: StaffCheckField[];
+  /** the guidance at the head of its form (a talk's opening words, how long it takes) */
+  guide?: string[];
+  /** the mid or end feedback: its form is the feedback itself, in the evaluation file - saved, it marks the square */
+  feedback?: 'mid' | 'end';
 }
 
-export const STAFF_CHECK_ITEMS: StaffCheckItem[] = [
-  { key: 'opening_talk', label: 'שיחת פתיחה' },
-  { key: 'experience_plan', label: 'א.ת התנסות' },
-  { key: 'experience_feedback', label: 'משוב לאחר התנסות' },
-  { key: 'command_concept', label: 'תפיסת פיקוד בוסרית' },
-  { key: 'why_israel', label: 'למה דווקא ישראל', grade: { item: 'ציון למה דווקא ישראל', column: 'ציון למה דווקא ישראל' } },
-  { key: 'sifra_assignment', label: 'בדיקת מטלה ספרא וסייפא', grade: { item: 'ציון ספרא סייפא', column: 'ציון ספרא סייפא' } },
-  { key: 'mid_socio', label: 'הורדת סוציומטרי אמצע' },
-  { key: 'mid_feedback_written', label: 'כתבתי משוב אמצע' },
-  { key: 'mid_feedback', label: 'הורדת משוב אמצע' },
-  { key: 'end_socio', label: 'הורדת סוציומטרי סוף' },
-  { key: 'end_feedback_written', label: 'כתבתי משוב סוף' },
-  { key: 'end_feedback', label: 'הורדת משוב סוף' },
+const notes = (label = 'הערות'): StaffCheckField[] => [{ key: 'notes', label }];
+
+/** שיחה אישית - מ"פ: the company commander's five minutes with each cadet, in the course's format */
+const COMPANY_TALK_FIELDS: StaffCheckField[] = [
+  { key: 'person', part: '1. האדם שמחוץ למדים', label: 'מגורים, משפחה, רקע ותחביבים', hint: '"ספר לי בקצרה על עצמך: מאיפה אתה, מי האנשים הקרובים אליך ומה אתה אוהב לעשות מחוץ לצבא?" - להקשיב לפרט שמייחד אותו.' },
+  { key: 'path', part: '2. הדרך לקצונה', label: 'התפקיד שממנו הגיע והמניע האישי', hint: '"מאיזה תפקיד הגעת, ומה הסיבה האישית שבגללה רצית לצאת לקצונה?" - מעבר ל"להשפיע".' },
+  { key: 'strength_challenge', part: '3. חוזקה ואתגר', label: 'חוזקה ואתגר', hint: '"מה החוזקה שאתה מביא איתך לצוות, ומה הכי מאתגר אותך כרגע בקורס?"' },
+  { key: 'to_know', part: '4. מה חשוב שאדע כמפקד', label: 'מה חשוב שאדע', hint: '"מה חשוב לך שאדע עליך כדי להבין אותך טוב יותר?" - בלי ללחוץ לשתף.' },
+  { key: 'summary', part: 'סיכום', label: 'סיכום השיחה', hint: '"יש משהו משמעותי שלא שאלתי עליו וחשוב לך לומר?" - ושיקוף אישי קצר.' },
+  { key: 'remember', part: 'רישום קצר מיד בסיום', label: 'פרט אישי לזכור' },
+  { key: 'motive', label: 'המניע לקצונה' },
+  { key: 'key_strength', label: 'חוזקה מרכזית' },
+  { key: 'follow', label: 'אתגר / נושא למעקב' },
+  { key: 'next', label: 'פעולת המשך, אם נדרשת' },
 ];
+
+export const STAFF_CHECK_ITEMS: StaffCheckItem[] = [
+  { key: 'opening_talk', label: 'שיחת פתיחה', fields: [{ key: 'summary', label: 'עיקרי השיחה' }, { key: 'follow', label: 'נושאים למעקב' }] },
+  {
+    key: 'company_talk',
+    label: 'שיחה אישית - מ"פ',
+    fields: COMPANY_TALK_FIELDS,
+    guide: [
+      'שיחת היכרות אישית - 5 דקות. פתיחה: "חשוב לי להכיר באופן אישי כל אחד מהצוערים בפלוגה. יש לנו חמש דקות, ואני רוצה לשמוע קצת עליך - לא רק על השירות שלך."',
+      'הצוער מדבר רוב הזמן. השאלות הן מסגרת, לא רשימת חובה - כשעולה משהו משמעותי, עדיף להעמיק בו. נושא מורכב מצריך שיחת המשך; עניין דחוף לא דוחים בגלל מגבלת הזמן.',
+    ],
+  },
+  { key: 'experience_plan', label: 'א.ת התנסות', fields: [{ key: 'experience', label: 'ההתנסות' }, { key: 'goals', label: 'המטרות שנקבעו' }] },
+  { key: 'experience_feedback', label: 'משוב לאחר התנסות', fields: [{ key: 'experience', label: 'ההתנסות' }, { key: 'main', label: 'עיקרי המשוב' }] },
+  { key: 'command_concept', label: 'תפיסת פיקוד בוסרית', fields: [{ key: 'main', label: 'עיקרי התפיסה' }, { key: 'impression', label: 'התרשמות' }] },
+  { key: 'why_israel', label: 'למה דווקא ישראל', grade: { item: 'ציון למה דווקא ישראל', column: 'ציון למה דווקא ישראל' }, fields: notes('התרשמות מהמטלה') },
+  { key: 'sifra_assignment', label: 'בדיקת מטלה ספרא וסייפא', grade: { item: 'ציון ספרא סייפא', column: 'ציון ספרא סייפא' }, fields: notes('התרשמות מהמטלה') },
+  { key: 'mid_socio', label: 'הורדת סוציומטרי אמצע', fields: [{ key: 'findings', label: 'ממצאים עיקריים' }, { key: 'follow', label: 'נושאים למעקב' }] },
+  { key: 'mid_feedback_written', label: 'כתבתי משוב אמצע', fields: [], feedback: 'mid' },
+  { key: 'mid_feedback', label: 'הורדת משוב אמצע', fields: notes('איך הצוער קיבל את המשוב') },
+  { key: 'end_socio', label: 'הורדת סוציומטרי סוף', fields: [{ key: 'findings', label: 'ממצאים עיקריים' }, { key: 'follow', label: 'נושאים למעקב' }] },
+  { key: 'end_feedback_written', label: 'כתבתי משוב סוף', fields: [], feedback: 'end' },
+  { key: 'end_feedback', label: 'הורדת משוב סוף', fields: notes('איך הצוער קיבל את המשוב') },
+];
+
+/** what was written in a square's form, its fields only, each trimmed - those left empty dropped */
+export function staffCheckData(item: StaffCheckItem, raw: Record<string, unknown> | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of item.fields) {
+    const v = raw?.[f.key];
+    if (typeof v === 'string' && v.trim()) out[f.key] = v.trim();
+  }
+  return out;
+}
 
 export const staffCheckItem = (key: string) => STAFF_CHECK_ITEMS.find((i) => i.key === key) ?? null;

@@ -5,6 +5,7 @@
 // Word file in the course's format (shared/feedbackDocx.ts).
 
 import type { CadetFeedback, CadetFeedbackKind } from '../../shared/types';
+import { markFeedbackWritten } from './staffChecks';
 import { readFeedbackForm } from '../../shared/experienceFeedback';
 import type { UserRow } from './auth';
 import { cadetRow, canManageCadet, catalogForm, feedbackSchema } from './cadets';
@@ -65,6 +66,7 @@ export function saveCadetFeedback(actor: UserRow, cadetId: number, kind: CadetFe
     now,
     now,
   );
+  markFeedbackWritten(actor, cadetId, kind);
   const c = cadetRow(cadetId);
   logActivity({ userId: actor.id, action: 'cadet_feedback', text: `${actor.display_name}: ${NAMES[kind]} ל${c.first_name} ${c.last_name}` });
   touched(actor, cadetId);

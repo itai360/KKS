@@ -262,6 +262,25 @@ describe("the staff's checklist", () => {
     expect(sheet.network).not.toHaveBeenCalled();
   });
 
+  it('a square keeps what was written in its form, shown in the evaluation file; the company talk after the opening one', async () => {
+    expect(STAFF_CHECK_ITEMS.map((i) => i.key).slice(0, 2)).toEqual(['opening_talk', 'company_talk']);
+    const data = { person: 'מרעננה, אוהב ריצה', motive: 'פיקוד ביחידה טכנולוגית', bogus: 'לא נשמר', next: '  ' };
+    const r = await c.cmd.put(`/api/staff-checks/${cadet}/company_talk`, { done: true, data });
+    expect(r.status).toBe(200);
+    expect(r.body.mark.data).toEqual({ person: 'מרעננה, אוהב ריצה', motive: 'פיקוד ביחידה טכנולוגית' });
+    // tapped again without a form: what was written stays
+    expect((await c.cmd.put(`/api/staff-checks/${cadet}/company_talk`, { done: true })).body.mark.data.motive).toBe('פיקוד ביחידה טכנולוגית');
+    const file = (await c.cmd.get(`/api/evaluations/${cadet}`)).body;
+    expect(file.staffChecks).toEqual([expect.objectContaining({ key: 'company_talk', label: 'שיחה אישית - מ"פ', data: { person: 'מרעננה, אוהב ריצה', motive: 'פיקוד ביחידה טכנולוגית' } })]);
+    // the mid feedback written marks its square
+    const point = (title: string, axis = 'המקצוע הצבאי - להוביל') => ({ title, axis, text: '' });
+    const fb = { general: 'טוב', keep: [point('תשדורת סמכותית'), point('מיקום המפקד')], improve: [point('ניהול זמנים', 'המקצוע הצבאי - לבצע'), point('מיקוד במסרים')], score: 80 };
+    expect((await c.cmd.put(`/api/cadets/${cadet}/feedbacks/mid`, fb)).status).toBe(200);
+    const board = (await c.cmd.get('/api/staff-checks')).body as StaffChecksBoard;
+    expect(board.teams.flatMap((t) => t.cadets).find((x) => x.id === cadet)!.marks.mid_feedback_written).toBeTruthy();
+    // too long a field
+    expect((await c.cmd.put(`/api/staff-checks/${cadet}/opening_talk`, { done: true, data: { summary: 'א'.repeat(4001) } })).status).toBe(400);
+  });
 });
 
 describe("the team commanders' weekly ממ\"ש tasks", () => {

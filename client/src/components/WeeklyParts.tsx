@@ -2,16 +2,19 @@
 // - the week's schedule by its main blocks and goals - as the week's plan has them (server/src/plans.ts), and
 // - enforcing the procedures: the cadets reported for not keeping one since the weekly before, and which.
 
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { shortDate, weekdayName } from '@shared/dates';
 import { byHe } from '@shared/sort';
 import { PROCEDURE_KINDS, PROCEDURE_LABELS, byCadet, kindCounts, type ProcedureCadet, type ProcedureOverview } from '@shared/procedures';
-import type { PlanEvent, WeekPunishment, WeekPunishments } from '@shared/types';
+import type { CadetPunishments, PlanEvent, WeekPunishment, WeekPunishments } from '@shared/types';
 import type { WeeklyBrief } from '@shared/weekly';
 import { CheckMark } from './CheckMark';
 import { Icon } from './Icon';
 import { KIND_LABELS } from './PlanParts';
 import { todayKey } from '../lib/format';
+import { useApi } from '../lib/useApi';
+import { ErrorBox, Modal } from './ui';
 
 const when = (e: PlanEvent) =>
   e.endDate !== e.date ? `${weekdayName(e.date)}-${weekdayName(e.endDate)} ${shortDate(e.date)}-${shortDate(e.endDate)}` : `${weekdayName(e.date)} ${shortDate(e.date)}`;
@@ -157,33 +160,93 @@ export function ProceduresPart({ data, error, since, until, afterWeekly }: { dat
 }
 
 /** how heavy a row is: a committee, a discipline note, a punishment, nothing */
-const severity = (r: WeekPunishment) => (r.committee ? 3 : r.note ? 2 : r.punishment && !r.none ? 1 : 0);
+/** a note on the spot (הערה במקום) is said and done there - not a punishment to give */
+const onTheSpot = (r: WeekPunishment) => /הערה\s*במקום/.test(r.punishment) && !r.note && !r.committee;
+const severity = (r: WeekPunishment) => (r.committee ? 3 : r.note ? 2 : r.punishment && !r.none && !onTheSpot(r) ? 1 : 0);
 
-/** who gets a punishment in the time given: the cadet, what they did, the punishment - nothing more */
+/** who gets a punishment in the time given: the cadet, what they did, the punishment - nothing more. A cadet's
+ * name opens all they got so far */
 export function PunishmentsTable({ data, error }: { data: WeekPunishments | null; error: string | null }) {
+  const [cadet, setCadet] = useState<number | null>(null);
   if (!data) return error ? <p className="small muted">לא הצלחנו לקרוא: {error}</p> : <div className="skeleton" style={{ height: 60 }} aria-busy="true" />;
   const rows = data.rows.filter((r) => severity(r) > 0).sort((a, b) => byHe(a.cadetName, b.cadetName) || a.cadetId - b.cadetId || severity(b) - severity(a));
   if (!rows.length) return <p className="small muted">אין עונשים השבוע.</p>;
   return (
-    <table className="wpun-table">
-      <thead>
-        <tr>
-          <th scope="col">צוער</th>
-          <th scope="col">מה עשה</th>
-          <th scope="col">עונש</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.recordId}>
-            <td>
-              <Link to={`/cadets/${r.cadetId}`}>{r.cadetName}</Link>
-            </td>
-            <td>{r.what}</td>
-            <td className={severity(r) >= 2 ? 'is-red' : undefined}>{r.punishment}</td>
+    <>
+      <table className="wpun-table">
+        <thead>
+          <tr>
+            <th scope="col">צוער</th>
+            <th scope="col">מה עשה</th>
+            <th scope="col">עונש</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.recordId}>
+              <td>
+                <button type="button" className="link-btn" onClick={() => setCadet(r.cadetId)} title="כל ההערות שקיבל עד עכשיו">
+                  {r.cadetName}
+                </button>
+              </td>
+              <td>{r.what}</td>
+              <td className={severity(r) >= 2 ? 'is-red' : undefined}>{r.punishment}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {cadet !== null && <CadetPunishmentsDialog cadetId={cadet} onClose={() => setCadet(null)} />}
+    </>
+  );
+}
+
+/** all a cadet got so far: each time, what for and its punishment - and the bottom line */
+function CadetPunishmentsDialog({ cadetId, onClose }: { cadetId: number; onClose: () => void }) {
+  const { data, error } = useApi<CadetPunishments>(`/api/punishments/cadets/${cadetId}`, ['cadets']);
+  const given = data ? data.rows.filter((r) => severity(r) > 0) : [];
+  const last = given.at(-1);
+  return (
+    <Modal title={data ? `${data.cadetName}${data.teamName ? ` · ${data.teamName}` : ''}` : 'טוען...'} onClose={onClose}>
+      <ErrorBox error={error} />
+      {!data ? (
+        !error && <div className="skeleton" style={{ height: 80 }} aria-busy="true" />
+      ) : (
+        <div className="col gap-12">
+          {!data.rows.length ? (
+            <p className="small muted">לא נרשמו לו הערות.</p>
+          ) : (
+            <table className="wpun-table">
+              <thead>
+                <tr>
+                  <th scope="col">תאריך</th>
+                  <th scope="col">מה עשה</th>
+                  <th scope="col">עונש</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.rows.map((r) => (
+                  <tr key={r.recordId}>
+                    <td className="mono">{shortDate(r.occurredOn)}</td>
+                    <td>
+                      {r.what}
+                      {r.occurrence ? <span className="tiny muted"> (פעם {r.occurrence})</span> : null}
+                    </td>
+                    <td className={severity(r) >= 2 ? 'is-red' : undefined}>{r.punishment || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div className={`info-box small col gap-6${data.committeeOpen || data.notes >= data.limit ? ' is-red' : ''}`}>
+            <b>השורה התחתונה</b>
+            <span>
+              {data.rows.length} הערות · {data.notes} מתוך {data.limit} הערות משמעת
+              {data.committeeOpen ? ' · הועבר לוועדת הערכה (ממתין להחלטה)' : ''}
+            </span>
+            <span>{last ? `העונש האחרון: ${last.punishment} (${shortDate(last.occurredOn)})` : 'לא נדרש עונש עד עכשיו.'}</span>
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }

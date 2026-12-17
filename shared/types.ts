@@ -887,6 +887,8 @@ export interface StaffCheckMark {
   /** the grade in the course's grade sheet: written there, failed (sheetNote says why), or no sheet connected */
   sheet: 'written' | 'error' | 'off' | '';
   sheetNote: string;
+  /** what was written in its form (shared/staffChecks.ts), by its fields */
+  data: Record<string, string>;
 }
 
 /** a team's table in the staff's checklist */
@@ -1568,6 +1570,9 @@ export interface EvaluationFile {
   absences?: CadetAbsence[];
   discipline: CadetRecord[];
   talks: CadetRecord[];
+  /** the staff's checklist (מעקב על צוערים): each square marked, in the table's order, with what was written in it -
+   * a committee's older copy may have none */
+  staffChecks?: { key: string; label: string; at: string; byName: string; grade: number | null; data: Record<string, string> }[];
   committees: Committee[];
   updatedAt: string | null;
   updatedByName: string | null;
@@ -2327,4 +2332,18 @@ export interface WeekPunishments {
   /** what the user sees, as with all discipline */
   scope: 'all' | 'teams' | 'mine';
   rows: WeekPunishment[];
+}
+
+/** a cadet's discipline so far, from the weekly page: each record and its punishment, and the bottom line */
+export interface CadetPunishments {
+  cadetId: number;
+  cadetName: string;
+  teamName: string | null;
+  /** oldest first - those the user may see */
+  rows: WeekPunishment[];
+  /** discipline notes so far, of the limit that sends the cadet to a committee */
+  notes: number;
+  limit: number;
+  /** an evaluation committee the cadet was referred to, still undecided */
+  committeeOpen: boolean;
 }
