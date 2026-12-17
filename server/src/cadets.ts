@@ -660,6 +660,23 @@ export const recordSchema = z
 const formalNotes = (cadetId: number) =>
   db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND formal = 1", cadetId)!.n;
 
+/** a weapon left (הפקרת נשק): reported from the "+", recorded as the ladder's case, or written in the file by its name */
+export function isWeaponLeft(offense: string, title: string): boolean {
+  if (offense === procedureOffense({ kind: 'weapon_left' })) return true;
+  const lc = enforcedCase(offense);
+  if (lc && isCaseOf('weapon_left', lc.offense)) return true;
+  return /הפקרת\s*נשק/.test(`${offense} ${title}`);
+}
+
+/** the cadet's first weapon left - no discipline note for it, whoever records it and however (the commander's
+ * word): no other weapon left of theirs before it (on its day, one written before it) */
+function firstWeaponLeft(cadetId: number, offense: string, title: string, day: string, id?: number): boolean {
+  if (!isWeaponLeft(offense, title)) return false;
+  return !db()
+    .all<{ id: number; offense: string; title: string; occurred_on: string }>("SELECT id, offense, title, occurred_on FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline'", cadetId)
+    .some((r) => r.id !== id && isWeaponLeft(r.offense, r.title) && (r.occurred_on < day || (r.occurred_on === day && (id === undefined || r.id < id))));
+}
+
 /** told: how the team commander hears of it, when not as the kind's own word ("רישום משמעת") */
 /**
  * A discipline note (הערת משמעת - the three that send a cadet to a committee) is the course commander's alone:
@@ -675,8 +692,9 @@ export function addRecord(actor: UserRow, cadetId: number, raw: z.input<typeof r
   const name = `${c.first_name} ${c.last_name}`.trim();
   const discipline = r.kind === 'discipline';
   const offense = discipline ? r.offense : '';
-  const formal = discipline && r.formal && isCommander(actor);
-  const askCommander = discipline && !isCommander(actor) && (r.formal || !!opts.suggest);
+  const firstWeapon = discipline && firstWeaponLeft(cadetId, offense, r.title, occurredOn);
+  const formal = discipline && r.formal && isCommander(actor) && !firstWeapon;
+  const askCommander = discipline && !isCommander(actor) && !firstWeapon && (r.formal || !!opts.suggest);
   const talk = r.kind === 'talk' && r.answers ? talkForm(r.category, r.answers) : null;
   let id = 0;
   db().tx(() => {
@@ -867,7 +885,7 @@ export function weekPunishments(actor: UserRow, since: string, until: string, on
       punishment = 'ללא עונש - שבוע סף';
     } else if (written) {
       punishment = written;
-      note = note || /הערת משמעת/.test(written);
+      note = note || /הערת משמעת/.test(written.replace(/ללא הערת משמעת/g, ''));
     } else if (!proc && r.offense && occurrence) {
       const lc = enforcedCase(r.offense);
       const step = lc ? ladderStepOn(lc.offense, lc.letters, occurrence, r.occurred_on).step : null;
@@ -945,10 +963,11 @@ export function updateTalk(actor: UserRow, id: number, raw: unknown): number {
 /** the course commander turns a discipline record (his or another's) into a discipline note */
 export function noteFromRecord(actor: UserRow, id: number): number {
   if (!isCommander(actor)) throw forbidden('הערת משמעת ניתנת רק על ידי מפקד הקורס');
-  const r = db().get<{ cadet_id: number; kind: string; formal: number }>('SELECT cadet_id, kind, formal FROM cadet_records WHERE id = ?', id);
+  const r = db().get<{ cadet_id: number; kind: string; formal: number; offense: string; title: string; occurred_on: string }>('SELECT cadet_id, kind, formal, offense, title, occurred_on FROM cadet_records WHERE id = ?', id);
   if (!r) throw notFound();
   if (r.kind !== 'discipline') throw badRequest('רק רישום משמעת אפשר להפוך להערת משמעת');
   if (r.formal) return r.cadet_id;
+  if (firstWeaponLeft(r.cadet_id, r.offense, r.title, r.occurred_on, id)) throw badRequest(`${WEAPON_LEFT_WHY} - זו הפעם הראשונה של הצוער`);
   const c = cadetRow(r.cadet_id);
   db().tx(() => {
     db().run('UPDATE cadet_records SET formal = 1 WHERE id = ?', id);
@@ -991,7 +1010,7 @@ export function disciplinePreview(cadetId: number, offense: string, ladder?: str
   // not keeping to procedures in the threshold week: recorded and counted, not punished
   if ((lc || offense.startsWith(`${PROCEDURE_SUBJECT} · `)) && inThresholdWeek(day ?? today())) Object.assign(out, { threshold: true, why: THRESHOLD_WHY });
   // a weapon left the first time: no discipline note - it is the second time's
-  const weaponLeft = lc ? isCaseOf('weapon_left', lc.offense) : offense === procedureOffense({ kind: 'weapon_left' });
+  const weaponLeft = lc ? isCaseOf('weapon_left', lc.offense) : isWeaponLeft(offense, '');
   if (weaponLeft && out.occurrence === 1) Object.assign(out, { noNote: true, why: out.why ?? WEAPON_LEFT_WHY });
   return lc ? { ...out, ...ladderStepOn(lc.offense, lc.letters, out.occurrence, day ?? today()) } : out;
 }

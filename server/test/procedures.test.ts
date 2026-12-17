@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { byCadet, caseWords, kindOfCase, kindsLine, ladderCaseOf, ladderStep, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import type { DisciplineGuide } from '../../shared/types';
-import { Db, migrate } from '../src/db';
+import { Db, db, migrate } from '../src/db';
 import { notificationsOf, setup, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -305,6 +305,40 @@ describe('by the course’s enforcement ladder', () => {
     expect(notificationsOf(c.ids.cmd).some((n) => n.title.includes('ממליץ על הערת משמעת'))).toBe(true);
     // another case the first time: the table's, in any week
     expect((await c.s1.get(`/api/cadets/${cadet}/discipline-preview`).query({ offense: procedureOffense({ kind: 'weapon_back' }), ladder: 'נשק · נשק מאחור' })).body).toMatchObject({ step: { text: 'הערה במקום', note: false }, why: null });
+  });
+
+  it('a weapon left the first time: no discipline note however it is recorded - in the file, or turned into a note', async () => {
+    await paste();
+    const cadet = await cadetOfTeam1();
+    const notes = () => db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND formal = 1", cadet)!.n;
+    // written in the cadet's file by its name, the commander asking for a note: none
+    await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: '', title: 'הפקרת נשק בחדר האוכל', body: 'השאירה את הנשק', formal: true });
+    expect(notes()).toBe(0);
+    const first = db().get<{ id: number }>("SELECT id FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline'", cadet)!.id;
+    // turned into a note later: refused
+    expect((await c.cmd.post(`/api/records/${first}/note`)).status).toBe(400);
+    expect(notes()).toBe(0);
+    // the second time: a note
+    await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: 'נשק · הפקרת נשק', body: 'שוב', formal: true });
+    expect(notes()).toBe(1);
+    // the weekly reads "ללא הערת משמעת" as no note
+    db().run("UPDATE cadet_records SET body = 'לפי מדרג האכיפה (פעם 1): כתיבת תחקיר (הפקרת נשק ראשונה - ללא הערת משמעת)' WHERE id = ?", first);
+    const rows = (await c.cmd.get('/api/punishments').query({ since: '2026-01-01', until: '2026-12-31' })).body.rows as { recordId: number; note: boolean }[];
+    expect(rows.find((r) => r.recordId === first)!.note).toBe(false);
+  });
+
+  it('a course from before: the first weapon left loses its note, however it was recorded', () => {
+    const old = new Db(':memory:');
+    migrate(old, 108);
+    old.run("INSERT INTO cadets(id, first_name, last_name, status, created_at, updated_at) VALUES (1, 'נועה', 'לוי', 'active', '2026-10-01', '2026-10-01')");
+    const user = old.run("INSERT INTO users(username, display_name, password_hash, role, created_at) VALUES ('u', 'u', 'x', 'commander', '2026-10-01')").id;
+    const add = (title: string, day: string) =>
+      old.run("INSERT INTO cadet_records(cadet_id, kind, title, body, author_id, occurred_on, created_at, offense, formal) VALUES (1, 'discipline', ?, '', ?, ?, '2026-10-01', '', 1)", title, user, day).id;
+    const a = add('הפקרת נשק', '2026-10-02');
+    const b = add('הפקרת נשק', '2026-10-05');
+    migrate(old);
+    expect(old.get('SELECT formal FROM cadet_records WHERE id = ?', a)).toEqual({ formal: 0 });
+    expect(old.get('SELECT formal FROM cadet_records WHERE id = ?', b)).toEqual({ formal: 1 });
   });
 
   it('a weapon left: a table that gives a note the first time and none the second is read the commander’s way', async () => {

@@ -443,8 +443,8 @@ export function setEnforced(actor: UserRow, raw: unknown): DisciplineGuide {
 // The table says what is done each time. One rule of the course's is not in it, for it is by the week (the
 // commander's word): in the threshold week (שבוע סף) not keeping to procedures is not punished - the event is
 // recorded and counted (the next one is the second time), without the ladder's step and without a discipline
-// note. A weapon left (הפקרת נשק) is a discipline note the second time, not the first: the first time is the
-// table's step without a note, the second the table's step with one (in the document's wording for the second
+// note. A weapon left (הפקרת נשק) is a discipline note from the second time on, not the first: the first time is the
+// table's step without a note, the second and on the table's step with one (in the document's wording for the second
 // time), whatever the table says.
 
 /** the threshold week (שבוע סף): the week the day falls in says so in its name or topic */
@@ -462,12 +462,12 @@ export const THRESHOLD_WHY = 'שבוע סף: אי עמידה בנהלים ללא
 export function ladderStepOn(o: DisciplineOffense, letters: DisciplineLetter[], n: number, day: string): { step: DisciplineStep | null; beyond: boolean; why: string | null } {
   const { step, beyond } = ladderStep(o, n);
   if (inThresholdWeek(day)) return { step: THRESHOLD_STEP, beyond: false, why: THRESHOLD_WHY };
-  if (!step || !isCaseOf('weapon_left', o) || (n !== 1 && n !== 2)) return { step, beyond, why: null };
+  if (!step || !isCaseOf('weapon_left', o) || n < 1) return { step, beyond, why: null };
   if (n === 1 && step.note) {
     const text = step.text.split('\n').filter((l) => !/הערת משמעת/.test(l)).join('\n').trim() || 'ללא הערת משמעת';
     return { step: { ...step, text, note: false, letter: null }, beyond, why: WEAPON_LEFT_WHY };
   }
-  if (n === 2 && !step.note) return { step: { ...step, text: `${step.text}\nהערת משמעת`, note: true, letter: matchLetter(letters, o, 2) }, beyond, why: WEAPON_LEFT_WHY };
+  if (n >= 2 && !step.note) return { step: { ...step, text: `${step.text}\nהערת משמעת`, note: true, letter: matchLetter(letters, o, 2) }, beyond, why: WEAPON_LEFT_WHY };
   return { step, beyond, why: null };
 }
 
