@@ -19,10 +19,37 @@ export const SPAN_SHORT: Record<ExperienceSpan, string> = { first_half: 'חצי 
 /** the experience in words: its role, or "רוחב - <type> (<part of the course>)" */
 export const experienceName = (kind: ExperienceKind, role: string, span: ExperienceSpan | null) => (kind === 'broad' ? `רוחב - ${role}${span ? ` (${SPAN_SHORT[span]})` : ''}` : role);
 
-/** the days a broad experience covers, from the course's first and last day */
-export function spanDates(span: ExperienceSpan, courseStart: string, courseEnd: string): { startDate: string; endDate: string } {
+/** a week's name or topic says this word: "שבוע 41 - פרט" (not "פרטי") */
+const says = (w: { name: string; topic?: string }, word: string) =>
+  `${w.name} ${w.topic ?? ''}`.replace(/["'״׳.]/g, '').split(/[^\p{L}\p{N}]+/u).includes(word);
+
+/** where the course's second half starts: the first half ends with the week of פרט, the second starts with the
+ * week of מנהיגות - by the weeks screen; without them, the course's middle day */
+export function halfBoundary(
+  courseStart: string,
+  courseEnd: string,
+  weeks: readonly { name: string; topic?: string; startDate: string; endDate: string }[] = [],
+): { firstEnd: string; secondStart: string } {
+  const inCourse = [...weeks].filter((w) => w.endDate >= courseStart && w.startDate <= courseEnd).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const prat = inCourse.findIndex((w) => says(w, 'פרט'));
+  if (prat >= 0) {
+    const firstEnd = inCourse[prat].endDate;
+    return { firstEnd, secondStart: inCourse[prat + 1]?.startDate ?? addDays(firstEnd, 1) };
+  }
+  const lead = inCourse.find((w) => says(w, 'מנהיגות'));
+  if (lead) return { firstEnd: addDays(lead.startDate, -1), secondStart: lead.startDate };
   const half = Math.floor(diffDays(courseEnd, courseStart) / 2);
-  if (span === 'first_half') return { startDate: courseStart, endDate: addDays(courseStart, half) };
-  if (span === 'second_half') return { startDate: addDays(courseStart, half + 1), endDate: courseEnd };
-  return { startDate: courseStart, endDate: courseEnd };
+  return { firstEnd: addDays(courseStart, half), secondStart: addDays(courseStart, half + 1) };
+}
+
+/** the days a broad experience covers, from the course's first and last day and its weeks */
+export function spanDates(
+  span: ExperienceSpan,
+  courseStart: string,
+  courseEnd: string,
+  weeks: readonly { name: string; topic?: string; startDate: string; endDate: string }[] = [],
+): { startDate: string; endDate: string } {
+  if (span === 'full') return { startDate: courseStart, endDate: courseEnd };
+  const b = halfBoundary(courseStart, courseEnd, weeks);
+  return span === 'first_half' ? { startDate: courseStart, endDate: b.firstEnd } : { startDate: b.secondStart, endDate: courseEnd };
 }

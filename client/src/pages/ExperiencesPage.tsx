@@ -375,7 +375,7 @@ export function ExperienceForm({ cadetId, experience, onClose }: { cadetId?: num
   const pickSpan = (s: ExperienceSpan) => {
     setSpan(s);
     if (courseStart && courseEnd && courseEnd >= courseStart) {
-      const d = spanDates(s, courseStart, courseEnd);
+      const d = spanDates(s, courseStart, courseEnd, weeks);
       setStart(d.startDate);
       setEnd(d.endDate);
     }

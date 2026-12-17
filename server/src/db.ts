@@ -3,7 +3,8 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ADDED_DOMAINS, ADDED_TRACKS, COURSE_TRACKS, PT_KEYWORDS, DISCIPLINE_NOTE_LIMIT } from '../../shared/constants';
-import { courseIsoWeekNumber } from '../../shared/dates';
+import { courseIsoWeekNumber, diffDays } from '../../shared/dates';
+import { spanDates } from '../../shared/experiences';
 import { byHe } from '../../shared/sort';
 import { DEFAULT_TAKPATZ_CATALOG, EARLIER_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
 import { syncSlotWeeks } from './takpatzWeeks';
@@ -2473,7 +2474,40 @@ function V106_TAKPATZ_PRAT_AND_NAVIGATION_HALVES(db: Db): void {
   }
 }
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON, V95_TAKPATZ_WEEKS_AND_HALVES, V96_TAKPATZ_WEEKS_FROM_COURSE, V97_THRESHOLD_WEEK_UNPUNISHED, V98_TAKPATZ_WEEK_SPANS, SCHEMA_V99, V100_STAFF_FEEDBACK, SCHEMA_V101, V102_WEAPON_LEFT_FIRST_NO_NOTE, V103_PLAN_VISIT_NOTE, V104_HQ_ROLE, V105_FEEDBACK_RECORD, V106_TAKPATZ_PRAT_AND_NAVIGATION_HALVES];
+// a broad experience of half the course: the first half ends with the week of פרט, the second starts with
+// מנהיגות (shared/experiences.ts). Those set by the course's middle day - their dates not changed by hand - move to
+// the halves, with their open feedback task's deadline
+function V107_BROAD_HALVES_BY_WEEKS(db: Db): void {
+  const setting = (key: string) => {
+    try {
+      const v = JSON.parse(db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', key)?.value ?? 'null');
+      return typeof v === 'string' ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  const weeks = db.all<{ name: string; topic: string; startDate: string; endDate: string }>('SELECT name, topic, start_date AS startDate, end_date AS endDate FROM weeks');
+  const start = setting('startDate') ?? db.get<{ d: string | null }>('SELECT min(start_date) AS d FROM weeks')?.d;
+  const end = setting('endDate') ?? db.get<{ d: string | null }>('SELECT max(end_date) AS d FROM weeks')?.d;
+  if (!start || !end || end < start) return;
+  const xs = db.all<{ id: number; span: 'first_half' | 'second_half'; start_date: string; end_date: string }>(
+    "SELECT id, span, start_date, end_date FROM experiences WHERE kind = 'broad' AND span IN ('first_half', 'second_half')",
+  );
+  for (const x of xs) {
+    const was = spanDates(x.span, start, end);
+    if (x.start_date !== was.startDate || x.end_date !== was.endDate) continue;
+    const now = spanDates(x.span, start, end, weeks);
+    if (now.startDate === was.startDate && now.endDate === was.endDate) continue;
+    db.run('UPDATE experiences SET start_date = ?, end_date = ? WHERE id = ?', now.startDate, now.endDate, x.id);
+    const moved = diffDays(now.endDate, x.end_date);
+    for (const t of db.all<{ id: number; deadline: string }>("SELECT id, deadline FROM tasks WHERE experience_id = ? AND status NOT IN ('done', 'cancelled')", x.id)) {
+      const at = new Date(Date.parse(t.deadline) + moved * 86400000).toISOString();
+      db.run('UPDATE tasks SET deadline = ? WHERE id = ?', at, t.id);
+    }
+  }
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON, V95_TAKPATZ_WEEKS_AND_HALVES, V96_TAKPATZ_WEEKS_FROM_COURSE, V97_THRESHOLD_WEEK_UNPUNISHED, V98_TAKPATZ_WEEK_SPANS, SCHEMA_V99, V100_STAFF_FEEDBACK, SCHEMA_V101, V102_WEAPON_LEFT_FIRST_NO_NOTE, V103_PLAN_VISIT_NOTE, V104_HQ_ROLE, V105_FEEDBACK_RECORD, V106_TAKPATZ_PRAT_AND_NAVIGATION_HALVES, V107_BROAD_HALVES_BY_WEEKS];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {
