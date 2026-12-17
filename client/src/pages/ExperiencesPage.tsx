@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { diffDays, fmtDateIL, shortDate } from '@shared/dates';
 import { feedbackText } from '@shared/experienceFeedback';
-import { BROAD_EXPERIENCES, EXPERIENCE_KIND_LABELS, EXPERIENCE_SPANS, SPAN_LABELS, SPAN_SHORT, spanDates, type ExperienceKind, type ExperienceSpan } from '@shared/experiences';
+import { BROAD_EXPERIENCES, EXPERIENCE_KIND_LABELS, EXPERIENCE_SPANS, halfBoundary, SPAN_LABELS, SPAN_SHORT, spanDates, type ExperienceKind, type ExperienceSpan } from '@shared/experiences';
 import { byHe } from '@shared/sort';
 import { isCompanyRole } from '@shared/observation';
 import type { Cadet, Experience, Team } from '@shared/types';
@@ -567,7 +567,20 @@ function TrackingTable({ experiences }: { experiences: Experience[] }) {
   );
 }
 
+const HALF_LABEL = { first: 'חציון א׳', second: 'חציון ב׳', full: 'כל הקורס' } as const;
+
+/** the half of the course an experience is in: a broad one by its span, the others by the day they start */
+function halfOf(x: Experience, bound: { firstEnd: string } | null): keyof typeof HALF_LABEL {
+  if (x.kind === 'broad' && x.span) return x.span === 'full' ? 'full' : x.span === 'first_half' ? 'first' : 'second';
+  if (!bound) return 'first';
+  return x.startDate <= bound.firstEnd ? 'first' : 'second';
+}
+
 function TrackingTeam({ team, rows, onOpen, onAdd }: { team: Team | null; rows: { cadet: Cadet; xs: Experience[] }[]; onOpen: (id: number) => void; onAdd: (cadetId: number) => void }) {
+  const { settings, weeks } = useSession();
+  const courseStart = settings.startDate ?? weeks.reduce<string | null>((m, w) => (!m || w.startDate < m ? w.startDate : m), null);
+  const courseEnd = settings.endDate ?? weeks.reduce<string | null>((m, w) => (!m || w.endDate > m ? w.endDate : m), null);
+  const bound = courseStart && courseEnd && courseEnd >= courseStart ? halfBoundary(courseStart, courseEnd, weeks) : null;
   const all = rows.flatMap((r) => r.xs);
   const waiting = all.filter((x) => x.phase === 'awaiting_feedback').length;
   const done = all.filter((x) => x.status === 'done').length;
@@ -600,15 +613,28 @@ function TrackingTeam({ team, rows, onOpen, onAdd }: { team: Team | null; rows: 
                   {late > 0 && <span className="text-orange"> · {late} ממתינות</span>}
                 </span>
               </div>
-              <div className="track-chips">
-                {xs.map((x) => (
-                  <TrackChip key={x.id} x={x} onOpen={() => onOpen(x.id)} />
-                ))}
-                {c.canEdit && (
-                  <button type="button" className="track-add" onClick={() => onAdd(c.id)} aria-label={`שיבוץ התנסות ל${c.fullName}`} title="שיבוץ התנסות">
-                    <Icon name="plus" size={14} />
-                  </button>
-                )}
+              <div className="track-halves">
+                {/* by the takpatz's halves: the first ends with the week of פרט; a broad one of the whole course apart */}
+                {(['first', 'second', 'full'] as const).map((h) => {
+                  const list = xs.filter((x) => halfOf(x, bound) === h);
+                  if (h === 'full' && !list.length) return null;
+                  return (
+                    <div key={h} className="track-half">
+                      <span className="track-half-label tiny muted">{HALF_LABEL[h]}</span>
+                      <div className="track-chips">
+                        {list.map((x) => (
+                          <TrackChip key={x.id} x={x} onOpen={() => onOpen(x.id)} />
+                        ))}
+                        {!list.length && <span className="tiny muted">-</span>}
+                        {c.canEdit && h !== 'full' && (
+                          <button type="button" className="track-add" onClick={() => onAdd(c.id)} aria-label={`שיבוץ התנסות ל${c.fullName}`} title="שיבוץ התנסות">
+                            <Icon name="plus" size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

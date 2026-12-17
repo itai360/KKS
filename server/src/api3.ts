@@ -43,6 +43,7 @@ import {
   cadetRow,
 } from './cadets';
 import { badRequest, clock, config, notFound, tz } from './core';
+import { writeGradesToSheet } from './gradeSheet';
 import { createEntry, deleteEntry, listEntries, markEntrySent, updateEntry } from './entries';
 import { db } from './db';
 import {
@@ -390,12 +391,17 @@ export function v3Router(): Router {
   // one test's grades for every cadet the user may open, typed in together
   r.get('/grades', (req, res) => res.json(gradesBoard(me(req))));
   r.get('/evaluations/sheet/:test', (req, res) => res.json(examSheet(me(req), req.params.test)));
-  r.post('/evaluations/sheet', (req, res) => res.json(saveExamSheet(me(req), req.body)));
+  r.post('/evaluations/sheet', async (req, res) => {
+    const { cadets, toSheet } = saveExamSheet(me(req), req.body);
+    res.json({ cadets, sheet: await writeGradesToSheet(toSheet) });
+  });
   r.get('/evaluations/:cadetId', (req, res) => res.json(evaluationFile(me(req), id(req.params.cadetId))));
   r.get('/evaluations/:cadetId/history', (req, res) => res.json(evaluationHistory(me(req), id(req.params.cadetId))));
-  r.patch('/evaluations/:cadetId', (req, res) => {
+  r.patch('/evaluations/:cadetId', async (req, res) => {
     const cadetId = id(req.params.cadetId);
-    updateEvaluationFields(me(req), cadetId, req.body);
+    const toSheet = updateEvaluationFields(me(req), cadetId, req.body);
+    // the grades typed: into the course's grade sheet as well
+    if (toSheet.length) await writeGradesToSheet(toSheet);
     // a grade editor (the קה"ד) wrote grades into a file not open to them: saved, without the file
     res.json(canManageCadet(me(req), cadetRow(cadetId)) ? evaluationFile(me(req), cadetId) : { saved: true });
   });

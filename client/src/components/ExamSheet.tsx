@@ -109,9 +109,11 @@ export function ExamSheet({ team, onClose }: { team: string; onClose: () => void
     setBusy(true);
     setError(null);
     try {
-      const { cadets } = await api.post<{ cadets: number }>('/api/evaluations/sheet', { test, rows: [...byCadet.values()] });
+      const { cadets, sheet } = await api.post<{ cadets: number; sheet?: { written: number; skipped: number; error: string } }>('/api/evaluations/sheet', { test, rows: [...byCadet.values()] });
       emitLocalChange('cadets');
-      toast({ title: cadets === 1 ? 'הציונים נשמרו בתיק של צוער אחד' : `הציונים נשמרו בתיקים של ${cadets} צוערים`, tone: 'green' });
+      const saved = cadets === 1 ? 'הציונים נשמרו בתיק של צוער אחד' : `הציונים נשמרו בתיקים של ${cadets} צוערים`;
+      if (sheet?.error) toast({ title: `${saved} - בגליון הציונים לא נכתבו: ${sheet.error}`, tone: 'red' });
+      else toast({ title: sheet?.written ? `${saved} ונכתבו בגליון הציונים (${sheet.written})` : saved, tone: 'green' });
       onClose();
     } catch (e) {
       setError((e as Error).message);

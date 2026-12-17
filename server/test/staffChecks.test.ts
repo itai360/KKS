@@ -113,6 +113,14 @@ describe("the staff's checklist", () => {
       if (url.origin === 'https://sheets.googleapis.com' && url.pathname === `/v4/spreadsheets/${fileId}` && method === 'GET') {
         return Response.json({ sheets: [{ properties: { title: 'הערות' } }, { properties: { title } }] });
       }
+      if (url.origin === 'https://sheets.googleapis.com' && url.pathname === `/v4/spreadsheets/${fileId}/values:batchUpdate` && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as { data: { range: string; values: number[][] }[] };
+        for (const d of body.data) {
+          const m = /!([A-Z]+)(\d+)$/.exec(d.range)!;
+          rows[Number(m[2]) - 1][m[1].charCodeAt(0) - 65] = d.values[0][0];
+        }
+        return Response.json({ totalUpdatedCells: body.data.length });
+      }
       const prefix = `/v4/spreadsheets/${fileId}/values/`;
       if (url.origin === 'https://sheets.googleapis.com' && url.pathname.startsWith(prefix)) {
         const range = decodeURIComponent(url.pathname.slice(prefix.length));
@@ -260,6 +268,17 @@ describe("the staff's checklist", () => {
     expect(result.body.mark).toMatchObject({ grade: 89, sheet: 'error', sheetNote: 'לחשבון native-editor@example.test אין הרשאת עריכה לגליון' });
     expect(sheet.calls.some(call => call.url.origin === 'https://sheets.googleapis.com')).toBe(false);
     expect(sheet.network).not.toHaveBeenCalled();
+  });
+
+  it('a grade typed in the evaluation file goes into the grade sheet as well, under its column; one it has no column for is left out', async () => {
+    const sheet = await nativeSheet();
+    const item = (name: string) => db().run("INSERT INTO grade_items(name, created_at) VALUES (?, '2026-01-01')", name).id;
+    const sifra = item('ציון ספרא סייפא');
+    const missing = item('ציון שאין בגליון');
+    const changes = { [`grade:${sifra}`]: 91, [`grade:${missing}`]: 70 };
+    expect((await c.cmd.patch(`/api/evaluations/${cadet}`, { changes })).status).toBe(200);
+    expect(sheet.rows[3][5]).toBe(91);
+    expect(sheet.rows[2][5]).toBeNull();
   });
 
   it('a square keeps what was written in its form, shown in the evaluation file; the company talk after the opening one', async () => {

@@ -15361,6 +15361,25 @@ tr.is-finished.is-folding {
   min-width: 0;
   padding-top: 4px;
 }
+.track-halves {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.track-half {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.track-half + .track-half {
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+.track-half-label {
+  font-weight: 600;
+}
 .track-chips {
   display: flex;
   flex-wrap: wrap;

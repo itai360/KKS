@@ -10,7 +10,9 @@
 // Every change is kept in the file's history (when, who, what was there before); a change based on
 // what someone else has meanwhile changed is refused, never written over it.
 
+
 import { z } from 'zod';
+import type { SheetGrade } from './gradeSheet';
 import { COMMITTEE_DECISIONS, COMMITTEE_DECISION_LABELS, COMMITTEE_KINDS, committeeTo, DISCIPLINE_COMMITTEE_KIND, STANDING_LABELS, STANDINGS } from '../../shared/constants';
 import { isDateKey, localDateKey } from '../../shared/dates';
 import { byTeamAndName } from '../../shared/sort';
@@ -586,7 +588,7 @@ export function fillEmptyDetails(actor: UserRow, cadetId: number, d: { city?: st
 }
 
 /** sets fields of the file - all of them, or none when one of them changed meanwhile */
-export function updateEvaluationFields(actor: UserRow, cadetId: number, raw: unknown): void {
+export function updateEvaluationFields(actor: UserRow, cadetId: number, raw: unknown): SheetGrade[] {
   const c = cadetRow(cadetId);
   const { changes, base } = fieldsSchema.parse(raw);
   const fields = Object.keys(changes).filter((k): k is EvaluationField => Object.hasOwn(FIELD_RULES, k));
@@ -641,6 +643,11 @@ export function updateEvaluationFields(actor: UserRow, cadetId: number, raw: unk
     touched(actor, cadetId);
   });
   changed('cadets');
+  // the grades typed, into the course's grade sheet (by their names, where it has such a column)
+  const toSheet: SheetGrade[] = [];
+  for (const [field, v] of next) if (EVALUATION_FIELDS[field].section === 'exams' && typeof v === 'number' && !same(currentValue(c, f, field), v)) toSheet.push({ cadetId, column: EVALUATION_FIELDS[field].label, value: v });
+  for (const g of nextGrades.values()) if (g.value !== null && !same(g.before, g.value)) toSheet.push({ cadetId, column: g.name, value: g.value });
+  return toSheet;
 }
 
 // ---------------- every grade on one screen ----------------
@@ -719,18 +726,19 @@ const sheetSchema = z.object({
 });
 
 /** writes the grades typed for every cadet - all of them, or none when one is wrong */
-export function saveExamSheet(actor: UserRow, raw: unknown): { cadets: number } {
+export function saveExamSheet(actor: UserRow, raw: unknown): { cadets: number; toSheet: SheetGrade[] } {
   const { test, rows } = sheetSchema.parse(raw);
   const fields = EXAM_TESTS[test].fields as readonly string[];
   const wrote = rows.filter((r) => Object.keys(r.changes).length);
   for (const r of wrote) if (Object.keys(r.changes).some((k) => !fields.includes(k))) throw badRequest('שדה שלא שייך למבחן שנבחר');
-  if (!wrote.length) return { cadets: 0 };
+  if (!wrote.length) return { cadets: 0, toSheet: [] };
+  const toSheet: SheetGrade[] = [];
   db().tx(() => {
     // a test the course has not added yet comes with its grades
     if (!EXAM_TESTS[test].always) db().run('INSERT INTO evaluation_tests(test, added_by, added_at) VALUES (?, ?, ?) ON CONFLICT(test) DO NOTHING', test, actor.id, nowIso());
     for (const r of wrote) {
       try {
-        updateEvaluationFields(actor, r.cadetId, { changes: r.changes, base: r.base });
+        toSheet.push(...updateEvaluationFields(actor, r.cadetId, { changes: r.changes, base: r.base }));
       } catch (e) {
         if (e instanceof HttpError) {
           const c = db().get<{ first_name: string; last_name: string }>('SELECT first_name, last_name FROM cadets WHERE id = ?', r.cadetId);
@@ -742,7 +750,7 @@ export function saveExamSheet(actor: UserRow, raw: unknown): { cadets: number } 
   });
   logActivity({ userId: actor.id, action: 'evaluation_sheet', text: `${actor.display_name} הזין ציוני "${EXAM_TESTS[test].label}" ל-${wrote.length} צוערים בתיקי ההערכה` });
   changed('cadets');
-  return { cadets: wrote.length };
+  return { cadets: wrote.length, toSheet };
 }
 
 // ---------------- the exams the course has reached ----------------

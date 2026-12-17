@@ -114,7 +114,7 @@ describe('grades for every cadet at once', () => {
         { cadetId: b, changes: { midFitScore: 71 } },
       ],
     });
-    expect(r.body).toEqual({ cadets: 2 });
+    expect(r.body).toMatchObject({ cadets: 2 });
     const fa = await file(a);
     expect(fa.exams).toMatchObject({ midRunResult: '10:45', midRunScore: 88, midPushups: 40, midPushupsScore: 92.5, midFitScore: 90 });
     // the test is in the files of the course from now on
@@ -144,7 +144,7 @@ describe('grades for every cadet at once', () => {
     expect(((await c.s2.get('/api/evaluations/sheet/readings')).body as ExamSheet).rows).toEqual([]);
     expect((await c.s2.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 90 } }] })).status).toBe(403);
     // the cadet's own team commander does
-    expect((await c.s1.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 90 } }] })).body).toEqual({ cadets: 1 });
+    expect((await c.s1.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 90 } }] })).body).toMatchObject({ cadets: 1 });
   });
 
   it('lets the grade editors (the קה"ד) type in exam and fitness grades for every cadet - and nothing else in the file', async () => {
@@ -153,7 +153,7 @@ describe('grades for every cadet at once', () => {
     expect((await c.cmd.patch('/api/settings', { gradeEditors: [c.ids.s2] })).status).toBe(200);
     const s = (await c.s2.get('/api/evaluations/sheet/fitBase')).body as ExamSheet;
     expect(s.rows.map((r) => r.fullName).sort()).toEqual(['נועה כהן', 'עידו לוי'].sort());
-    expect((await c.s2.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 85 } }] })).body).toEqual({ cadets: 1 });
+    expect((await c.s2.post('/api/evaluations/sheet', { test: 'readings', rows: [{ cadetId: a, changes: { readingsA: 85 } }] })).body).toMatchObject({ cadets: 1 });
     expect((await c.s2.patch(`/api/evaluations/${a}`, { changes: { readingsB: 70 } })).status).toBe(200);
     expect((await file(a)).exams).toMatchObject({ readingsA: 85, readingsB: 70 });
     // the rest of the file stays closed to them

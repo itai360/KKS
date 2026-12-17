@@ -263,6 +263,89 @@ async function write(r: SheetRow, who: Who, column: string, value: number): Prom
   return `${done.sheet} ${done.cell}`;
 }
 
+/** a grade typed in the evaluation file or the grades screen, to go into the sheet */
+export interface SheetGrade {
+  cadetId: number;
+  /** the grade's name - the sheet's column of that header */
+  column: string;
+  value: number;
+}
+
+/**
+ * Grades typed in the app into the course's grade sheet, when one is connected - all of them at once (the sheet
+ * read once, written once). A grade whose column the sheet does not have is left out (not every grade of the
+ * course is kept there), as is a cadet not found in it; what stops the writing is kept as the sheet's error.
+ */
+export async function writeGradesToSheet(list: SheetGrade[]): Promise<{ written: number; skipped: number; error: string }> {
+  const out = { written: 0, skipped: 0, error: '' };
+  if (!list.length || currentSlot()) return out;
+  const r = row();
+  if (!r?.refresh_token || !r.file_id) return out;
+  const cadets = new Map(
+    db()
+      .all<{ id: number; personal_number: string; first_name: string; last_name: string }>(`SELECT id, personal_number, first_name, last_name FROM cadets WHERE id IN (${list.map(() => '?').join(',')})`, ...list.map((g) => g.cadetId))
+      .map((c) => [c.id, { pn: c.personal_number, first: c.first_name, last: c.last_name } as Who]),
+  );
+  try {
+    const m = await meta(r);
+    if (m.capabilities?.canEdit === false) throw new SheetError(`לחשבון ${r.email || 'המחובר'} אין הרשאת עריכה לגליון`);
+    if (m.mimeType === GSHEET) {
+      const sheets = (await (await google(r, `https://sheets.googleapis.com/v4/spreadsheets/${m.id}?fields=sheets.properties.title`)).json()) as { sheets?: { properties: { title: string } }[] };
+      const grids: { title: string; grid: GridRow[] }[] = [];
+      for (const sh of sheets.sheets ?? []) {
+        const title = sh.properties.title;
+        const values = (await (await google(r, `https://sheets.googleapis.com/v4/spreadsheets/${m.id}/values/${encodeURIComponent(`${quoted(title)}!A1:AZ3000`)}`)).json()) as { values?: string[][] };
+        grids.push({ title, grid: (values.values ?? []).map((cells, i) => ({ row: i + 1, cells: cells.map((c) => String(c ?? '')) })) });
+      }
+      const data: { range: string; values: number[][] }[] = [];
+      for (const g of list) {
+        const who = cadets.get(g.cadetId);
+        const at = who ? grids.map((x) => ({ title: x.title, at: locate(x.grid, who, g.column) })).find((x) => !('error' in x.at)) : undefined;
+        if (!at || 'error' in at.at) {
+          out.skipped++;
+          continue;
+        }
+        data.push({ range: `${quoted(at.title)}!${colName(at.at.col)}${at.at.row}`, values: [[g.value]] });
+      }
+      if (data.length) {
+        await google(r, `https://sheets.googleapis.com/v4/spreadsheets/${m.id}/values:batchUpdate`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data }),
+        });
+      }
+      out.written = data.length;
+    } else {
+      if (m.mimeType !== XLSX) throw new SheetError('הקובץ בקישור אינו גליון (Excel או Google Sheets)');
+      let file: Buffer = Buffer.from(await (await google(r, `https://www.googleapis.com/drive/v3/files/${m.id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
+      for (const g of list) {
+        const who = cadets.get(g.cadetId);
+        const done = who ? writeGradeXlsx(file, who, g.column, g.value) : { error: 'no cadet' };
+        if ('error' in done) {
+          out.skipped++;
+          continue;
+        }
+        file = done.file;
+        out.written++;
+      }
+      if (out.written) {
+        await google(r, `https://www.googleapis.com/upload/drive/v3/files/${m.id}?uploadType=media&supportsAllDrives=true`, {
+          method: 'PATCH',
+          headers: { 'content-type': XLSX },
+          body: new Uint8Array(file),
+        });
+      }
+    }
+    if (out.written && r.last_error) db().run("UPDATE grade_sheet SET last_error = '' WHERE id = 1");
+  } catch (e) {
+    out.error = e instanceof SheetError ? e.message : 'לא הצלחנו להגיע ל-Google - אפשר לנסות שוב';
+    if (!(e instanceof SheetError)) console.error('[grade sheet] write failed', e);
+    out.written = 0;
+    db().run('UPDATE grade_sheet SET last_error = ? WHERE id = 1', out.error);
+  }
+  return out;
+}
+
 /**
  * Another file read with the account connected for the grade sheet (a takpatz kept in Google, takpatzSync.ts):
  * an Excel file as it is, a Google Sheets file as Excel. Null when no account is connected; what goes wrong
