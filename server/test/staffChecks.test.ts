@@ -281,6 +281,67 @@ describe("the staff's checklist", () => {
     // too long a field
     expect((await c.cmd.put(`/api/staff-checks/${cadet}/opening_talk`, { done: true, data: { summary: 'א'.repeat(4001) } })).status).toBe(400);
   });
+
+  it('the whole talk pasted is split by its topics; the details it tells go into the file, only where still empty', async () => {
+    const talk = `# **שיחת היכרות אישית – צוער רועי אלון**
+
+פתיחה
+
+| פרטי זיהוי | נתונים |
+| שם הצוער | רועי אלון |
+
+# **1. האדם שמחוץ למדים**
+
+  - **מגורים ומשפחה:** רועי 21, מרעננה. הבכור במשפחה.
+  - **תחביבים ותחומי עניין:** אוהב ספורט – בעיקר ריצה.
+
+# **2. הדרך לקצונה**
+
+  - **תפקיד נוכחי/קודם:** מפתח ב-7160 במערך ברק, צבר ניסיון משמעותי.
+  - **מניע אישי לקצונה:** שאיפה לשירות משמעותי.
+
+# **3. חוזקה ואתגר**
+
+  - **חוזקה:** לקיחת אחריות.
+  - **אתגר:** ניהול משימות לאורך זמן.
+
+# **4. מה חשוב שאדע כמפקד**
+
+  - הגיע כדי להשתתף באופן מלא.
+
+# **סיכום**
+
+  - רועי מתאר רצון מתמשך לשירות משמעותי.
+
+# **רישום קצר מיד בסיום**
+
+  - **פרט אישי לזכור:** ריצה (חמש אצבעות) וקריאת ביוגרפיות.
+  - **המניע לקצונה:** הרחבת התרומה.
+  - **חוזקה מרכזית:** לקיחת אחריות ונכונות לקבל משימות.
+  - **אתגר / נושא למעקב:** תכנון ארוך טווח.
+  - **פעולת המשך, אם נדרשת:** א.מ.ל.
+`;
+    const r = await c.cmd.post(`/api/staff-checks/${cadet}/company_talk/split`, { text: talk });
+    expect(r.status).toBe(200);
+    expect(r.body.data.person).toContain('מרעננה');
+    expect(r.body.data.path).toContain('מערך ברק');
+    expect(r.body.data.remember).toContain('ריצה');
+    expect(r.body.data.next).toContain('א.מ.ל');
+    expect(r.body.details).toMatchObject({ city: 'רעננה', unit: 'ברק' });
+    expect((await c.cmd.post(`/api/staff-checks/${cadet}/company_talk/split`, { text: 'סתם מלל בלי נושאים' })).status).toBe(400);
+    // saved with the details: into the file where empty
+    const saved = await c.cmd.put(`/api/staff-checks/${cadet}/company_talk`, { done: true, data: r.body.data, details: { city: 'רעננה', unit: 'ברק' } });
+    expect(saved.status).toBe(200);
+    expect(saved.body.filled).toEqual(['עיר מגורים', 'מערך']);
+    let file = (await c.cmd.get(`/api/evaluations/${cadet}`)).body;
+    expect(file.details).toMatchObject({ city: 'רעננה', unit: 'ברק' });
+    // what is already written is not overwritten
+    const again = await c.cmd.put(`/api/staff-checks/${cadet}/company_talk`, { done: true, details: { city: 'חיפה', militaryPath: 'מפתח' } });
+    expect(again.body.filled).toEqual(['מסלול צבאי']);
+    file = (await c.cmd.get(`/api/evaluations/${cadet}`)).body;
+    expect(file.details.city).toBe('רעננה');
+    expect(file.militaryPath).toBe('מפתח');
+  });
 });
 
 describe("the team commanders' weekly ממ\"ש tasks", () => {

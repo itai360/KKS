@@ -4,7 +4,7 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { STAFF_CHECK_ITEMS, type StaffCheckItem } from '@shared/staffChecks';
+import { STAFF_CHECK_ITEMS, TALK_DETAILS, type StaffCheckItem, type TalkDetails } from '@shared/staffChecks';
 import { FEEDBACK_DOC_TITLES } from '@shared/feedbackDocx';
 import type { EvaluationFile, GradeSheetStatus, StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '@shared/types';
 import { cadetFeedbackSpec } from '../components/CadetFeedbacks';
@@ -72,12 +72,14 @@ export function StaffChecksPage() {
       };
     });
 
-  const save = async (cadetId: number, key: string, body: { done: boolean; grade?: number | null; data?: Record<string, string> }) => {
-    const r = await api.put<{ mark: StaffCheckMark | null }>(`/api/staff-checks/${cadetId}/${key}`, body);
+  const save = async (cadetId: number, key: string, body: { done: boolean; grade?: number | null; data?: Record<string, string>; details?: TalkDetails }) => {
+    const r = await api.put<{ mark: StaffCheckMark | null; filled: string[] }>(`/api/staff-checks/${cadetId}/${key}`, body);
     put(cadetId, key, r.mark);
     emitLocalChange('cadets');
+    filledNow.current = r.filled ?? [];
     return r.mark;
   };
+  const filledNow = useRef<string[]>([]);
 
   // a square opens its form: what is written there is kept with the mark and shown in the evaluation file
   const tap = (team: StaffChecksTeam, cadet: StaffChecksTeam['cadets'][number], item: StaffCheckItem) => {
@@ -127,7 +129,8 @@ export function StaffChecksPage() {
           onSave={async (body) => {
             const mark = await save(open.cadet.id, open.item.key, { done: true, ...body });
             setOpen(null);
-            if (body.grade == null) toast({ title: 'נשמר - ומופיע בתיק ההערכה', tone: 'green' });
+            const filled = filledNow.current.length ? ` · הוזן בתיק ההערכה: ${filledNow.current.join(', ')}` : '';
+            if (body.grade == null) toast({ title: `נשמר - ומופיע בתיק ההערכה${filled}`, tone: 'green' });
             else if (mark?.sheet === 'written') toast({ title: `הציון ${body.grade} נשמר ונכתב בגליון`, tone: 'green' });
             else if (mark?.sheet === 'error') toast({ title: `הציון נשמר - בגליון לא נכתב: ${mark.sheetNote}`, tone: 'red' });
             else toast({ title: `הציון ${body.grade} נשמר בתיק ההערכה`, tone: 'green' });
@@ -283,11 +286,29 @@ function CheckDialog({
   mark: StaffCheckMark | null;
   canMark: boolean;
   onClose: () => void;
-  onSave: (body: { grade?: number | null; data: Record<string, string> }) => Promise<void>;
+  onSave: (body: { grade?: number | null; data: Record<string, string>; details?: TalkDetails }) => Promise<void>;
   onClear: () => Promise<void>;
   onFeedback: () => void;
 }) {
   const [data, setData] = useState<Record<string, string>>(() => ({ ...(mark?.data ?? {}) }));
+  // the whole talk pasted in: sorted into the fields, and what it tells of the cadet's file
+  const [whole, setWhole] = useState('');
+  const [pasting, setPasting] = useState(false);
+  const [details, setDetails] = useState<TalkDetails>({});
+  const [splitting, setSplitting] = useState(false);
+  const split = async () => {
+    setSplitting(true);
+    setError(null);
+    try {
+      const r = await api.post<{ data: Record<string, string>; details: TalkDetails }>(`/api/staff-checks/${cadet.id}/${item.key}/split`, { text: whole });
+      setData((d) => ({ ...d, ...r.data }));
+      setDetails(r.details ?? {});
+      setPasting(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setSplitting(false);
+  };
   const [grade, setGrade] = useState(mark?.grade != null ? String(mark.grade) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -303,7 +324,7 @@ function CheckDialog({
       setBusy(false);
     }
   };
-  const submit = () => gradeOk && void run(() => onSave({ ...(item.grade ? { grade: n } : {}), data }));
+  const submit = () => gradeOk && void run(() => onSave({ ...(item.grade ? { grade: n } : {}), data, ...(Object.keys(details).length ? { details } : {}) }));
   const clear = async () => {
     const written = Object.values(mark?.data ?? {}).some(Boolean);
     if (!(await ask({ title: `לבטל את הסימון של ${cadet.name}?`, body: [written && 'מה שנכתב כאן יימחק.', mark?.grade != null && `הציון (${mark.grade}) נשאר בתיק ההערכה ובגליון.`].filter(Boolean).join(' ') || undefined, confirm: 'ביטול הסימון', danger: written }))) return;
@@ -358,6 +379,44 @@ function CheckDialog({
                 {g}
               </p>
             ))}
+          </div>
+        )}
+        {canMark && item.fields.length > 1 && (
+          <div className="card card-pad col gap-6 sc-paste">
+            {!pasting ? (
+              <button type="button" className="btn btn-sm" onClick={() => setPasting(true)}>
+                <Icon name="file" size={14} /> הדבקת השיחה כולה - חלוקה לפי הנושאים
+              </button>
+            ) : (
+              <>
+                <Field label="כל המלל של השיחה" hint="מדביקים את הסיכום או התמליל כמו שהוא - והוא מתחלק לסעיפים למטה. אחרי זה בודקים ומתקנים לפני השמירה.">
+                  <textarea className="input" rows={8} value={whole} onChange={(e) => setWhole(e.target.value)} data-autofocus />
+                </Field>
+                <div className="row gap-6">
+                  <button type="button" className="btn btn-primary btn-sm" disabled={splitting || !whole.trim()} onClick={() => void split()}>
+                    {splitting ? 'מחלק...' : 'חלוקה לפי הנושאים'}
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={splitting} onClick={() => setPasting(false)}>
+                    ביטול
+                  </button>
+                </div>
+              </>
+            )}
+            {Object.keys(details).length > 0 && (
+              <div className="small col gap-6">
+                <b>ייכנס לתיק ההערכה (רק במקום שעוד ריק):</b>
+                {(Object.keys(TALK_DETAILS) as (keyof typeof TALK_DETAILS)[])
+                  .filter((k) => details[k])
+                  .map((k) => (
+                    <label key={k} className="row gap-6">
+                      <span className="muted" style={{ minWidth: 80 }}>
+                        {TALK_DETAILS[k]}
+                      </span>
+                      <input className="input grow" value={details[k] ?? ''} onChange={(e) => setDetails((d) => ({ ...d, [k]: e.target.value }))} />
+                    </label>
+                  ))}
+              </div>
+            )}
           </div>
         )}
         {item.feedback && <FeedbackPart cadetId={cadet.id} kind={item.feedback} canWrite={canMark} onSaved={onFeedback} />}

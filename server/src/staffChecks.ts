@@ -4,12 +4,13 @@
 // course's grades) and into the course's grade sheet in Google (gradeSheet.ts).
 
 import { z } from 'zod';
-import { staffCheckData, staffCheckItem, STAFF_CHECK_ITEMS } from '../../shared/staffChecks';
+import { splitByHeadings, talkDetailsLocal, staffCheckData, staffCheckItem, STAFF_CHECK_ITEMS } from '../../shared/staffChecks';
+import { splitIntoFields, talkAiStatus } from './talkAi';
 import type { StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '../../shared/types';
 import type { UserRow } from './auth';
 import { badRequest, forbidden, notFound, nowIso } from './core';
 import { db } from './db';
-import { gradeValue, setGrade, touched } from './evaluations';
+import { fillEmptyDetails, gradeValue, setGrade, touched } from './evaluations';
 import { gradeSheetStatus, writeGradeToSheet } from './gradeSheet';
 import { changed, logActivity } from './journal';
 import { may } from './abilities';
@@ -85,6 +86,8 @@ export const markSchema = z.object({
   grade: z.number().min(0, 'ציון בין 0 ל-100').max(100, 'ציון בין 0 ל-100').nullable().optional(),
   /** what was written in its form - each field up to 4000 characters */
   data: z.record(z.string(), z.string().max(4000, 'עד 4000 תווים בכל שדה')).optional(),
+  /** what the talk told of the cadet's file: filled there where still empty */
+  details: z.object({ city: z.string().max(120), unit: z.string().max(120), militaryPath: z.string().max(4000) }).partial().optional(),
 });
 
 /** the grade as one of the course's grades in the cadet's evaluation file (kept in its history) */
@@ -103,7 +106,7 @@ function cadetOf(cadetId: number) {
 }
 
 /** a square marked (with its grade, where one is asked for) or cleared; the grade written into the sheet */
-export async function markStaffCheck(actor: UserRow, cadetId: number, key: string, raw: unknown): Promise<StaffCheckMark | null> {
+export async function markStaffCheck(actor: UserRow, cadetId: number, key: string, raw: unknown): Promise<{ mark: StaffCheckMark | null; filled: string[] }> {
   const item = staffCheckItem(key);
   if (!item) throw notFound('המשימה לא נמצאה');
   const c = cadetOf(cadetId);
@@ -112,7 +115,7 @@ export async function markStaffCheck(actor: UserRow, cadetId: number, key: strin
   if (!p.done) {
     db().run('DELETE FROM staff_checks WHERE cadet_id = ? AND item = ?', cadetId, key);
     changed('cadets');
-    return null;
+    return { mark: null, filled: [] };
   }
   const grade = item.grade ? (p.grade ?? null) : null;
   if (item.grade && grade === null) throw badRequest(`כדי לסמן "${item.label}" צריך לרשום את הציון`);
@@ -132,6 +135,7 @@ export async function markStaffCheck(actor: UserRow, cadetId: number, key: strin
     grade,
     JSON.stringify(data),
   );
+  const filled = p.details ? fillEmptyDetails(actor, cadetId, p.details) : [];
   touched(actor, cadetId);
   if (item.grade && grade !== null && grade !== before?.grade) {
     gradeIntoFile(actor, cadetId, item.grade.item, grade);
@@ -139,7 +143,29 @@ export async function markStaffCheck(actor: UserRow, cadetId: number, key: strin
     await toSheet(cadetId, key);
   }
   changed('cadets');
-  return markOf(cadetId, key);
+  return { mark: markOf(cadetId, key), filled };
+}
+
+/** a whole text (a talk as written, or its transcript) sorted into a square's fields - by Claude where the server
+ * has its key, else by the form's headings in the text - and what it tells of the cadet's file */
+export async function splitStaffCheck(actor: UserRow, cadetId: number, key: string, raw: unknown): Promise<{ data: Record<string, string>; details: Record<string, string> }> {
+  const item = staffCheckItem(key);
+  if (!item || !item.fields.length) throw notFound('לטופס הזה אין שדות');
+  const c = cadetOf(cadetId);
+  if (!canMark(actor, c.commander_id)) throw forbidden('רק מפקד הצוות או מפקד הקורס מסמנים לצוער הזה');
+  const { text } = z.object({ text: z.string().trim().min(1, 'אין טקסט לחלק').max(200_000, 'הטקסט ארוך מדי') }).parse(raw);
+  const local = splitByHeadings(item, text);
+  if (talkAiStatus().summarize) {
+    try {
+      const r = await splitIntoFields(item.label, item.fields, text, c.first_name);
+      const data = staffCheckData(item, r.data);
+      if (Object.keys(data).length) return { data, details: Object.fromEntries(Object.entries(r.details).filter(([, v]) => v)) };
+    } catch (e) {
+      if (!Object.keys(local).length) throw e;
+    }
+  }
+  if (!Object.keys(local).length) throw badRequest('לא מצאתי בטקסט את כותרות הטופס. כתבו לפי הסעיפים (למשל "1. האדם שמחוץ למדים") או מלאו ידנית');
+  return { data: local, details: key === 'company_talk' ? (talkDetailsLocal(local) as Record<string, string>) : {} };
 }
 
 /** the grade of a marked square into the sheet (again) */

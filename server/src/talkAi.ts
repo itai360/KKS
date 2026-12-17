@@ -182,3 +182,52 @@ export async function summarizeTalk(type: TalkType, transcript: string, cadetFir
   }
   return cleanAnswers(type, message.parsed_output);
 }
+
+const SPLIT_SYSTEM = `You sort the text of a talk or a note of an officers' course - written by a commander, or a transcript - into the fields of a form. The commander reads the result, corrects it and saves it.
+
+- Write in Hebrew. Keep the commander's own words where they fit; put each thing said under the field it answers. Do not add anything that is not in the text. A field the text does not touch stays an empty string.
+- Keep details as written (names, places, units, numbers): the form is the course's own record.
+- Short items may go on separate lines.
+- Besides the fields, take out three details of the cadet only when the text says them plainly: the city they live in, the unit or array (מערך) they came from, and their military path (the roles they held before the course, in a sentence or two). Otherwise leave them empty.`;
+
+/** A whole text sorted into a form's fields - and the details of the evaluation file it tells. */
+export async function splitIntoFields(
+  title: string,
+  fields: { key: string; label: string; part?: string; hint?: string }[],
+  text: string,
+  cadetFirstName: string,
+): Promise<{ data: Record<string, string>; details: { city: string; unit: string; militaryPath: string } }> {
+  if (!env('ANTHROPIC_API_KEY')) throw new HttpError(503, 'חלוקה אוטומטית עוד לא הופעלה באתר');
+  const clean = text.trim();
+  if (!clean) throw badRequest('אין טקסט לחלק');
+  if (clean.length > MAX_TRANSCRIPT_CHARS) throw badRequest('הטקסט ארוך מדי');
+  const schema = z.object({
+    fields: z.object(Object.fromEntries(fields.map((f) => [f.key, z.string().describe(`${f.part ? `${f.part} - ` : ''}${f.label}${f.hint ? `: ${f.hint}` : ''}`)]))),
+    city: z.string().describe('עיר המגורים של הצוער, אם נאמרה'),
+    unit: z.string().describe('המערך / היחידה שממנה הגיע, אם נאמרו'),
+    militaryPath: z.string().describe('המסלול הצבאי - התפקידים שמילא לפני הקורס, אם נאמרו'),
+  });
+  const outline = fields.map((f) => `${f.part ? `[${f.part}] ` : ''}${f.key}: ${f.label}${f.hint ? ` (${f.hint})` : ''}`).join('\n');
+  const model = await summaryModel().catch((e: unknown) => {
+    throw summaryFailure(e);
+  });
+  const message = await claude()
+    .messages.stream({
+      model,
+      max_tokens: 16000,
+      system: SPLIT_SYSTEM,
+      output_config: { effort: 'medium', format: zodOutputFormat(schema) },
+      messages: [{ role: 'user', content: `הטופס: ${title}\nשם הצוער/ת: ${cadetFirstName}\n\nשדות הטופס:\n${outline}\n\nהטקסט:\n<text>\n${clean}\n</text>` }],
+    })
+    .finalMessage()
+    .catch((e: unknown) => {
+      throw summaryFailure(e);
+    });
+  const out = message.parsed_output;
+  if (message.stop_reason === 'refusal' || !out) throw new HttpError(502, 'החלוקה לא חזרה בצורה תקינה. נסו שוב');
+  const t = (x: unknown) => (typeof x === 'string' ? x.trim() : '');
+  return {
+    data: Object.fromEntries(fields.map((f) => [f.key, t((out.fields as Record<string, unknown>)[f.key])]).filter(([, v]) => v)),
+    details: { city: t(out.city).slice(0, 120), unit: t(out.unit).slice(0, 120), militaryPath: t(out.militaryPath).slice(0, 4000) },
+  };
+}

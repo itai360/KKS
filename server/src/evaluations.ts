@@ -567,6 +567,24 @@ export function setGrade(actor: UserRow, cadetId: number, itemId: number, before
 
 const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null) || (typeof a === 'string' && typeof b === 'string' && a.trim() === b.trim());
 
+/** details a talk told (its city, its unit, its military path) into the cadet's file where still empty - kept in
+ * the file's history; the names of the fields filled */
+export function fillEmptyDetails(actor: UserRow, cadetId: number, d: { city?: string; unit?: string; militaryPath?: string }): string[] {
+  const f = fileRow(cadetId);
+  const filled: string[] = [];
+  const cols = { city: 'city', unit: 'unit', militaryPath: 'military_path' } as const;
+  for (const field of ['city', 'unit', 'militaryPath'] as const) {
+    const v = (d[field] ?? '').trim().slice(0, field === 'militaryPath' ? 20_000 : 120);
+    const before = ((f?.[cols[field]] as string | undefined) ?? '').trim();
+    if (!v || before) continue;
+    ensureFile(cadetId);
+    db().run(`UPDATE evaluation_files SET ${cols[field]} = ? WHERE cadet_id = ?`, v, cadetId);
+    remember(actor, cadetId, EVALUATION_FIELDS[field].section, 'set', field, '', v);
+    filled.push(EVALUATION_FIELDS[field].label);
+  }
+  return filled;
+}
+
 /** sets fields of the file - all of them, or none when one of them changed meanwhile */
 export function updateEvaluationFields(actor: UserRow, cadetId: number, raw: unknown): void {
   const c = cadetRow(cadetId);

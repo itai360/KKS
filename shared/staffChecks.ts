@@ -76,3 +76,60 @@ export function staffCheckData(item: StaffCheckItem, raw: Record<string, unknown
 }
 
 export const staffCheckItem = (key: string) => STAFF_CHECK_ITEMS.find((i) => i.key === key) ?? null;
+
+/** the details of the evaluation file a talk can tell: filled there when still empty */
+export const TALK_DETAILS = { city: 'עיר מגורים', unit: 'מערך', militaryPath: 'מסלול צבאי' } as const;
+export type TalkDetails = Partial<Record<keyof typeof TALK_DETAILS, string>>;
+
+const plain = (line: string) =>
+  line
+    .replace(/[*_#>|`]/g, '')
+    .replace(/^[\s\-–•·]+/, '')
+    .replace(/^\d+\s*[.)]\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+const headWords = (x: string) => plain(x).replace(/[:|]/g, '').replace(/\s*\|.*$/, '').trim();
+
+/**
+ * A whole text written in the form's own headings (as the course's document of a talk is): each part's text under
+ * its field - a part's heading ("1. האדם שמחוץ למדים") or a field's name ("פרט אישי לזכור:"), its words on the
+ * same line or the lines after it, up to the next heading. What comes before any heading is not kept.
+ */
+export function splitByHeadings(item: StaffCheckItem, text: string): Record<string, string> {
+  const marks: { key: string; name: string }[] = [];
+  for (const f of item.fields) {
+    if (f.part) marks.push({ key: f.key, name: headWords(f.part) });
+    marks.push({ key: f.key, name: headWords(f.label) });
+  }
+  marks.sort((a, b) => b.name.length - a.name.length);
+  const out: Record<string, string[]> = {};
+  let at: string | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = plain(raw);
+    if (!line) continue;
+    const hit = marks.find((m) => line === m.name || line.startsWith(`${m.name}:`) || line.startsWith(`${m.name} :`) || line.startsWith(`${m.name} |`) || line.startsWith(`${m.name} -`));
+    if (hit) {
+      at = hit.key;
+      const rest = line.slice(hit.name.length).replace(/^\s*[:|\-]\s*/, '').trim();
+      if (rest) (out[at] ??= []).push(rest);
+      continue;
+    }
+    if (at) (out[at] ??= []).push(line);
+  }
+  return staffCheckData(item, Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.join('\n')])));
+}
+
+/** the file's details a talk sorted into the form tells plainly, without Claude: the unit ("במערך ברק"), the city
+ * ("בן 21, מרעננה", "גר בחיפה") and the roles before the course (its line in the path to officership) */
+export function talkDetailsLocal(data: Record<string, string>): TalkDetails {
+  const all = Object.values(data).join('\n');
+  const out: TalkDetails = {};
+  const unit = /(?:במערך|מערך|ביחידת)\s*[:\-]?\s*([א-ת"'\-]+(?: [א-ת"'\-]+)?)(?=[\s,.;()]|$)/.exec(all);
+  if (unit) out.unit = unit[1].trim();
+  const person = data.person ?? '';
+  const city = /(?:גר|גרה|מתגורר|מתגוררת)\s+ב([א-ת\-]+(?: [א-ת\-]+)?)(?=[,.;\n]|$)/.exec(person) ?? /(?:^|[,:]\s*)מ([א-ת][א-ת\-]{2,}(?: [א-ת\-]+)?)(?=[.,;\n])/.exec(person);
+  if (city) out.city = city[1].trim();
+  const role = (data.path ?? '').split('\n').find((l) => /תפקיד/.test(l));
+  if (role) out.militaryPath = role.replace(/^[^:]*תפקיד[^:]*:\s*/, '').trim();
+  return out;
+}
