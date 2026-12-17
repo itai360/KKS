@@ -17,6 +17,8 @@ import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useApi } from '../lib/useApi';
+import { matchesSearch } from '@shared/search';
+import { SearchInput } from '../components/SearchInput';
 
 const SHEET_RESULT: Record<string, { title: string; tone: 'green' | 'red' }> = {
   ok: { title: 'גליון הציונים חובר', tone: 'green' },
@@ -31,6 +33,7 @@ export function StaffChecksPage() {
   const [params, setParams] = useSearchParams();
   const toast = useToast();
   const [board, setBoard] = useState<StaffChecksBoard | null>(null);
+  const [q, setQ] = useState('');
   const [open, setOpen] = useState<{ team: StaffChecksTeam; cadet: StaffChecksTeam['cadets'][number]; item: StaffCheckItem } | null>(null);
   const shown = board ?? data ?? null;
   useEffect(() => {
@@ -106,10 +109,25 @@ export function StaffChecksPage() {
       ) : !shown ? null : (
         <>
           <GradeSheetCard sheet={shown.sheet} onChanged={() => void reload()} />
+          {shown.teams.length > 0 && (
+            <SearchInput className="input" value={q} placeholder="חיפוש צוער או צוות..." aria-label="חיפוש צוער" style={{ maxWidth: 320 }} onValue={setQ} />
+          )}
           {!shown.teams.length ? (
             <Empty icon="users" title="אין עדיין צוערים" text="אחרי שמוסיפים צוערים לצוותים, הטבלה של כל צוות מופיעה כאן." />
           ) : (
-            shown.teams.map((t) => <TeamTable key={t.id ?? 'none'} team={t} onTap={(c, i) => void tap(t, c, i)} onRetry={(c, k) => void retry(c, k)} />)
+            (() => {
+              // the search: a cadet by name, or a whole team by its name or its commander's
+              const teams = q.trim()
+                ? shown.teams
+                    .map((t) => (matchesSearch(q, t.name, t.commanderName) ? t : { ...t, cadets: t.cadets.filter((c) => matchesSearch(q, c.name)) }))
+                    .filter((t) => t.cadets.length)
+                : shown.teams;
+              return !teams.length ? (
+                <Empty icon="search" title="לא נמצאו צוערים" text={`אין צוער או צוות שמתאים ל"${q.trim()}".`} />
+              ) : (
+                teams.map((t) => <TeamTable key={t.id ?? 'none'} team={t} onTap={(c, i) => void tap(t, c, i)} onRetry={(c, k) => void retry(c, k)} />)
+              );
+            })()
           )}
         </>
       )}
