@@ -19178,3 +19178,14 @@ a.grade-cadet:hover {
 .sc-file-body { padding: 4px 20px 8px 0; }
 .flip-v { transform: rotate(180deg); }
 .info-box.is-red { border-color: var(--red, #c0392b); color: var(--red, #c0392b); }
+
+/* the page scrolls (wheel, finger, keyboard) with no scrollbar beside it - on a computer with classic scrollbars
+   it stood as a grey bar with arrows at the window's edge */
+html,
+body {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none;
+}
