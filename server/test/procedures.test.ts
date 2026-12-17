@@ -62,8 +62,8 @@ describe('a report of not keeping to procedures', () => {
     expect(notificationsOf(c.ids.s1).map((n) => n.title)).toContain('מפק"צ 2 הוסיף רישום אי עמידה בנהלים (טלפון) על עומר שלו');
     expect(await records(c.s1, cadet)).toHaveLength(1);
     expect(await records(c.cmd, cadet)).toHaveLength(1);
-    // another staff member does not
-    expect(await records(c.s3, cadet)).toHaveLength(0);
+    // discipline is seen by the whole staff
+    expect(await records(c.s3, cadet)).toHaveLength(1);
   });
 
   it('counts each kind on its own, and the dress by its items', async () => {
@@ -184,18 +184,18 @@ describe('every report, by cadet', () => {
     expect(phone[1]).toMatchObject({ cadetName: 'עומר שלו', teamName: 'צוות 1', body: 'הסיטואציה: בשיעור', authorName: 'מפק"צ 3', canDelete: true });
 
     // the first staff member commands team 1: its reports, and the one they wrote on a cadet of team 2
+    // discipline is seen by the whole staff: every report
     const lead = await view(c.s1);
-    expect(lead.scope).toBe('teams');
-    expect(lead.entries.map((e) => `${e.cadetName}: ${procedureWhat(e)}`).sort()).toEqual(['נגה אלון: דיגום - כומתה', 'עומר שלו: טלפון', 'עומר שלו: טלפון', 'רון דגן: הפקרת נשק'].sort());
+    expect(lead.scope).toBe('all');
+    const everyId = lead.entries.map((e) => e.id).sort();
     // only what they wrote may they delete
     expect(lead.entries.filter((e) => e.canDelete).map((e) => e.kind).sort()).toEqual(['dress', 'weapon_left']);
 
     // the third commands no team: their own reports only
     const other = await view(c.s3);
-    expect(other.scope).toBe('mine');
-    expect(other.entries.map((e) => e.cadetId)).toEqual([a, a]);
-    // the second commands team 2: its two reports - the one on its cadet by the first included - and none of team 1
-    expect((await view(c.s2)).entries.map((e) => e.cadetId)).toEqual([x, x]);
+    expect(other.entries.map((e) => e.id).sort()).toEqual(everyId);
+    expect(other.entries.filter((e) => e.canDelete).every((e) => e.cadetId === a)).toBe(true);
+    expect((await view(c.s2)).entries.map((e) => e.id).sort()).toEqual(everyId);
   });
 });
 
@@ -270,9 +270,9 @@ describe('by the course’s enforcement ladder', () => {
       ['איחור לשיעור', 2, 'הערה + שיחה'],
     ]);
     expect(rows.every((r) => r.teamName === 'צוות 1' && !r.note)).toBe(true);
-    // the team's commander sees them; another staff member, not
+    // the whole staff sees them
     expect((await get(c.s1)).body.rows).toHaveLength(4);
-    expect((await get(c.s2)).body).toMatchObject({ scope: 'mine', rows: [] });
+    expect((await get(c.s2)).body.rows).toHaveLength(4);
     // outside the days asked: none
     expect((await c.cmd.get('/api/punishments').query({ since: '2026-09-01', until: '2026-09-20' })).body.rows).toEqual([]);
     expect((await c.cmd.get('/api/punishments').query({ since: 'x', until: '2026-09-20' })).status).toBe(400);
@@ -280,7 +280,7 @@ describe('by the course’s enforcement ladder', () => {
     const all = (await c.cmd.get(`/api/punishments/cadets/${cadet}`)).body;
     expect(all).toMatchObject({ cadetId: cadet, notes: 0, limit: 3, committeeOpen: false });
     expect(all.rows.map((r: { what: string }) => r.what)).toEqual(['הפקרת נשק', 'טלפון', 'איחור לשיעור', 'איחור לשיעור']);
-    expect((await c.s2.get(`/api/punishments/cadets/${cadet}`)).body.rows).toEqual([]);
+    expect((await c.s2.get(`/api/punishments/cadets/${cadet}`)).body.rows).toHaveLength(4);
   });
 
   it('a weapon left: a discipline note the second time, not the first - whatever the table says', async () => {

@@ -183,10 +183,12 @@ export function talkCadet(actor: UserRow, cadetId: number | undefined): CadetRow
   return c;
 }
 
-/** Talks and discipline are always restricted; any record can be marked private. */
+/** Talks are always restricted; any record can be marked private. Discipline (the notes and every record of it) is
+ * seen by the whole staff, every cadet's - unless marked private. */
 export function canViewRecord(actor: UserRow, r: Pick<RecordRow, 'author_id' | 'private' | 'kind'>, c: Pick<CadetRow, 'team_commander_id'>): boolean {
   if (canManageCadet(actor, c) || r.author_id === actor.id) return true;
-  return !r.private && !RESTRICTED_RECORD_KINDS.includes(r.kind);
+  if (r.private) return false;
+  return r.kind === 'discipline' || !RESTRICTED_RECORD_KINDS.includes(r.kind);
 }
 
 export function cadetRow(id: number): CadetRow {
@@ -838,7 +840,9 @@ export function procedureOverview(actor: UserRow): ProcedureOverview {
       canDelete: isCommander(actor) || r.author_id === actor.id,
     });
   }
-  const scope = may(actor, 'cadetFiles') ? 'all' : [...cadets.values()].some((c) => c.team_commander_id === actor.id) ? 'teams' : 'mine';
+  // discipline is seen by the whole staff
+  const scope = 'all' as const;
+  void cadets;
   return { scope, entries };
 }
 
@@ -916,7 +920,8 @@ export function weekPunishments(actor: UserRow, since: string, until: string, on
     });
   }
   rows.sort((a, b) => byHe(a.teamName ?? '', b.teamName ?? '') || byHe(a.cadetName, b.cadetName) || a.occurredOn.localeCompare(b.occurredOn) || a.recordId - b.recordId);
-  const scope = may(actor, 'cadetFiles') ? 'all' : [...cadets.values()].some((c) => c.team_commander_id === actor.id) ? 'teams' : 'mine';
+  // discipline is seen by the whole staff
+  const scope = 'all' as const;
   return { scope, rows };
 }
 

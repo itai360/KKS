@@ -37,10 +37,10 @@ async function plantSecrets() {
   await ok(c.s1.post(`/api/tasks/${task}/requests`, { type: 'deadline', newDeadline: at('2026-10-09'), reason: `${SECRET}8 סיבה` }));
   // a restricted document
   await ok(c.cmd.post('/api/documents', { kind: 'link', title: `${SECRET}2 מסמך מוגבל`, category: 'נהלים', url: 'https://example.com/doc', restricted: true }));
-  // a talk and a discipline record (by the team's commander) and another staff member's private note
+  // a talk and a private discipline record (by the team's commander; discipline not marked private is the whole staff's) and another staff member's private note
   await ok(c.s1.post(`/api/cadets/${cadet}/records`, { kind: 'talk', title: 'שיחה', body: `${SECRET}3 שיחה אישית` }));
   await ok(c.s2.post(`/api/cadets/${cadet}/records`, { kind: 'note', title: 'הערה', body: `${SECRET}4 הערה פרטית`, private: true }));
-  await ok(c.s1.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', title: 'משמעת', body: `${SECRET}9 משמעת` }));
+  await ok(c.s1.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', title: 'משמעת', body: `${SECRET}9 משמעת`, private: true }));
   // an exemption's reason (the subject and details are for everyone)
   await ok(c.cmd.post(`/api/cadets/${cadet}/exemptions`, { subject: 'גילוח', details: 'עד הודעה חדשה', reason: `${SECRET}5 סיבה רפואית` }));
   // the evaluation file: the company commander's summary and the team commander's remark and critical point

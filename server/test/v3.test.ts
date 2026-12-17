@@ -98,12 +98,12 @@ describe('cadets and teams (section 31)', () => {
     expect((await c.s2.post(`/api/cadets/${a}/records`, { kind: 'evaluation', body: 'בלי ציון' })).status).toBe(400);
 
     const asOther = (await c.s2.get(`/api/cadets/${a}`)).body;
-    expect(asOther.records.map((r: { kind: string }) => r.kind)).toEqual(['evaluation']);
-    expect(asOther.cadet).toMatchObject({ talkCount: 0, disciplineCount: 0, avgScore: 4 });
+    expect(asOther.records.map((r: { kind: string }) => r.kind)).toEqual(['evaluation', 'discipline']);
+    expect(asOther.cadet).toMatchObject({ talkCount: 0, disciplineCount: 1, avgScore: 4 });
     const asLead = (await c.s1.get(`/api/cadets/${a}`)).body;
     expect(asLead.records).toHaveLength(4);
     expect(asLead.scores).toEqual([expect.objectContaining({ criterion: 'פיקוד והובלה', score: 4 })]);
-    expect((await c.s3.get(`/api/cadets/${a}`)).body.records).toHaveLength(1);
+    expect((await c.s3.get(`/api/cadets/${a}`)).body.records).toHaveLength(2);
     expect(notificationsOf(c.ids.s1).some((n) => n.type === 'cadet_record')).toBe(true);
   });
 
@@ -116,7 +116,7 @@ describe('cadets and teams (section 31)', () => {
     expect(await kinds(c.s2)).toEqual(['discipline']);
     expect(await kinds(c.s1)).toEqual(['discipline']);
     expect(await kinds(c.cmd)).toEqual(['discipline']);
-    expect(await kinds(c.s3)).toEqual([]);
+    expect(await kinds(c.s3)).toEqual(['discipline']);
     expect(notificationsOf(c.ids.s1).map((n) => n.title)).toContain('מפק"צ 2 הוסיף רישום משמעת על דניאל כהן');
 
     // a discipline note is the course commander's alone: anyone else's is kept as a record, the commander asked
@@ -140,7 +140,8 @@ describe('cadets and teams (section 31)', () => {
     await c.cmd.post(`/api/cadets/${a}/records`, { kind: 'discipline', offense, body: 'פעם ראשונה', formal: true });
     await c.cmd.post(`/api/cadets/${a}/records`, { kind: 'discipline', offense, body: 'פעם שנייה', formal: true });
     expect(await preview()).toEqual({ occurrence: 3, notes: 2, refers: true });
-    expect((await c.s2.get(`/api/cadets/${a}`)).body.records).toEqual([]);
+    // discipline is seen by the whole staff
+    expect((await c.s2.get(`/api/cadets/${a}`)).body.records).toHaveLength(2);
   });
 
   it('a talk can open a private follow-up task linked to the cadet', async () => {

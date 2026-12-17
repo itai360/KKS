@@ -182,10 +182,10 @@ describe('discipline notes', () => {
     const [row] = (await c.cmd.get('/api/evaluations')).body as EvaluationListItem[];
     expect(row).toMatchObject({ disciplineNotes: 3, committee: { kind: 'ועדת הערכה', decision: null } });
 
-    // the count is as private as discipline itself
+    // the whole staff sees the notes; the committee is the file's
     const list = async (agent: Ctx['cmd']) => ((await agent.get('/api/cadets')).body as Cadet[])[0];
     expect(await list(c.cmd)).toMatchObject({ disciplineNotes: 3, status: 'active' });
-    expect(await list(c.s2)).toMatchObject({ disciplineNotes: 0, notesCommittee: null });
+    expect(await list(c.s2)).toMatchObject({ disciplineNotes: 3, notesCommittee: null });
 
     // a note given by mistake is deleted before the committee decides: the referral is cancelled
     await c.cmd.del(`/api/records/${third.records[0].id}`);
