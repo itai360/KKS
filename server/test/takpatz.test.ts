@@ -252,7 +252,7 @@ describe('the spreadsheet', () => {
     // under the three cadets (row 4), as the document: the catalog by halves from E, a title and the experiences of each kind
     expect([cell(s1, files, 'E6')!.v, cell(s1, files, 'K6')!.v]).toEqual(["חציון א'", "חציון ב'"]);
     expect([cell(s1, files, 'E7')!.v, cell(s1, files, 'E8')!.v, cell(s1, files, 'F8')!.v]).toEqual(['רוחב פלוגתי', 'תפקידן רוחב X', 'תפקידן רוחב Y']);
-    expect([cell(s1, files, 'E11')!.v, cell(s1, files, 'E12')!.v, cell(s1, files, 'K12')!.v]).toEqual(['פיקודי - צוות', 'ממ"ש היסוד', 'ממ"ש פרט']);
+    expect([cell(s1, files, 'E11')!.v, cell(s1, files, 'E12')!.v, cell(s1, files, 'K12')!.v]).toEqual(['פיקודי - צוות', 'ממ"ש היסוד', 'ממ"ש מנהיגות']);
     expect(cell(s1, files, 'K13')!.v).toBe('הדרכתי - צוותי');
     // the second plan: its own experiences, the same details
     const s2 = files.get('xl/worksheets/sheet2.xml')!;
@@ -633,12 +633,12 @@ describe('the halves and the weeks', () => {
   const slot = async (name: string, half = 1) => (await catalog()).find((x) => x.name === name && x.half === half)!;
   const placementsOf = async () => (await c.s1.get(`/api/takpatz/teams/${team1}`)).body.placements as { id: number; cadetId: number; label: string; weekFrom: number | null; weekTo: number | null; catalogId: number | null }[];
 
-  it('a role of a half lasts the half; ממ"ש פרט is the second half\'s, and מ"כ שטח is there', async () => {
+  it('a role of a half lasts the half; ממ"ש פרט is the first half\'s, and מ"כ שטח is there', async () => {
     const r = (await c.s1.post('/api/takpatz/slots/assign', { cadetId: ids['אביב'], catalogId: (await slot('סמפ ב', 2)).id })).body.placement;
     expect(r).toMatchObject({ weekFrom: 5, weekTo: 8 });
     const officer = (await c.s1.post('/api/takpatz/slots/assign', { cadetId: ids['גלעד'], catalogId: (await slot('ק ניווטים')).id })).body.placement;
     expect(officer).toMatchObject({ weekFrom: 1, weekTo: 4 });
-    expect(await slot('ממ"ש פרט', 2)).toMatchObject({ week: 4 });
+    expect(await slot('ממ"ש פרט')).toMatchObject({ week: 4 });
     expect(await slot('מ"כ שטח')).toMatchObject({ kind: 'command_team', week: 3 });
     expect(await slot('ק סק"מ', 2)).toMatchObject({ kind: 'role' });
   });
@@ -666,7 +666,7 @@ describe('the halves and the weeks', () => {
       const v = (await c.s1.get(`/api/takpatz/teams/${team1}`)).body;
       expect(v.weeks.map((w: { title: string }) => w.title)).toEqual(['סף', 'לבנת היסוד', 'המקצוע הצבאי', 'פרט', 'שטח', 'מנהיגות', 'זהות', 'סד"ח', 'מסכמים']);
       expect(await slot('ממ"ש שטח')).toMatchObject({ week: 4 });
-      expect(await slot('ממ"ש פרט', 2)).toMatchObject({ week: 3 });
+      expect(await slot('ממ"ש פרט')).toMatchObject({ week: 3 });
       expect((await placementsOf()).find((x) => x.id === planned.id)).toMatchObject({ weekFrom: 4, weekTo: 4 });
       const p = (await c.s1.post('/api/takpatz/slots/assign', { cadetId: ids['גלעד'], catalogId: (await slot('מ"כ שטח')).id })).body.placement;
       expect(p).toMatchObject({ weekFrom: 4, weekTo: 4 });
@@ -676,23 +676,40 @@ describe('the halves and the weeks', () => {
   });
 
   it('מ"כ ניווטים is a team\'s command experience, and an experience of the catalog may last a few weeks', async () => {
-    const nav = await slot('מ"כ ניווטים');
+    const nav = await slot('מ"כ ניווטים', 2);
     expect(nav).toMatchObject({ kind: 'command_team', week: null, weekTo: null });
     const p = (await c.s1.post('/api/takpatz/slots/assign', { cadetId: ids['אביב'], catalogId: nav.id })).body.placement;
     // its weeks set by the commander: those placed in it move along, over all of them
     expect((await c.s1.patch(`/api/takpatz/catalog/${nav.id}`, { week: 2, weekTo: 4 })).status).toBe(403);
     await c.cmd.patch(`/api/takpatz/catalog/${nav.id}`, { week: 2, weekTo: 4 });
-    expect(await slot('מ"כ ניווטים')).toMatchObject({ week: 2, weekTo: 4 });
+    expect(await slot('מ"כ ניווטים', 2)).toMatchObject({ week: 2, weekTo: 4 });
     expect((await placementsOf()).find((x) => x.id === p.id)).toMatchObject({ weekFrom: 2, weekTo: 4 });
     // a cadet placed now: all of its weeks
     expect((await c.s1.post('/api/takpatz/slots/assign', { cadetId: ids['גלעד'], catalogId: nav.id })).body.placement).toMatchObject({ weekFrom: 2, weekTo: 4 });
     // moved a week on: the same length
     await c.cmd.patch(`/api/takpatz/catalog/${nav.id}`, { week: 3 });
-    expect(await slot('מ"כ ניווטים')).toMatchObject({ week: 3, weekTo: 5 });
+    expect(await slot('מ"כ ניווטים', 2)).toMatchObject({ week: 3, weekTo: 5 });
     // back to one week
     await c.cmd.patch(`/api/takpatz/catalog/${nav.id}`, { weekTo: null });
-    expect(await slot('מ"כ ניווטים')).toMatchObject({ week: 3, weekTo: null });
+    expect(await slot('מ"כ ניווטים', 2)).toMatchObject({ week: 3, weekTo: null });
     expect((await placementsOf()).find((x) => x.id === p.id)).toMatchObject({ weekFrom: 3, weekTo: 3 });
+  });
+
+  it('ממ"ש פרט moves to the first half and מ"כ ניווטים to the second, with the cadets placed in them', () => {
+    const old = new Db(':memory:');
+    migrate(old, 105);
+    old.run("UPDATE takpatz_catalog SET half = 2 WHERE name = 'ממ\"ש פרט'");
+    old.run("UPDATE takpatz_catalog SET half = 1, week = 2, week_set = 1 WHERE name = 'מ\"כ ניווטים'");
+    old.run("INSERT INTO cadets(id, first_name, last_name, status, created_at, updated_at) VALUES (1, 'נועם', 'לוי', 'active', '2026-10-01', '2026-10-01')");
+    const prat = old.get<{ id: number }>("SELECT id FROM takpatz_catalog WHERE name = 'ממ\"ש פרט'")!.id;
+    const p = old.run(
+      "INSERT INTO takpatz_placements(cadet_id, board, category, catalog_id, label, week_from, week_to, span, notes, status, slot_sort, created_at, updated_at) VALUES (1, 'main', 'command_team', ?, 'ממ\"ש פרט', 4, 4, 1, '', 'planned', 0, '2026-10-01', '2026-10-01')",
+      prat,
+    ).id;
+    migrate(old);
+    expect(old.all("SELECT id, half, week FROM takpatz_catalog WHERE name = 'ממ\"ש פרט'")).toEqual([{ id: prat, half: 1, week: 4 }]);
+    expect(old.get('SELECT catalog_id, week_from FROM takpatz_placements WHERE id = ?', p)).toEqual({ catalog_id: prat, week_from: 4 });
+    expect(old.all("SELECT half, week FROM takpatz_catalog WHERE name = 'מ\"כ ניווטים'")).toEqual([{ half: 2, week: null }]);
   });
 
   it('a course from before: its experiences to their weeks, with the cadets in them, and its roles across their half', () => {
@@ -715,9 +732,9 @@ describe('the halves and the weeks', () => {
     const weeks = (pid: number) => old.get('SELECT week_from, week_to FROM takpatz_placements WHERE id = ?', pid);
     expect(weeks(field)).toEqual({ week_from: 3, week_to: 3 });
     expect(weeks(role)).toEqual({ week_from: 1, week_to: 4 });
-    expect(old.get("SELECT half, week FROM takpatz_catalog WHERE name = 'ממ\"ש פרט'")).toEqual({ half: 2, week: 4 });
+    expect(old.get("SELECT half, week FROM takpatz_catalog WHERE name = 'ממ\"ש פרט'")).toEqual({ half: 1, week: 4 });
     expect(old.all("SELECT half FROM takpatz_catalog WHERE name = 'מ\"כ שטח'")).toEqual([{ half: 1 }]);
-    expect(old.all("SELECT half, kind, week, week_to FROM takpatz_catalog WHERE name = 'מ\"כ ניווטים'")).toEqual([{ half: 1, kind: 'command_team', week: null, week_to: null }]);
+    expect(old.all("SELECT half, kind, week, week_to FROM takpatz_catalog WHERE name = 'מ\"כ ניווטים'")).toEqual([{ half: 2, kind: 'command_team', week: null, week_to: null }]);
     expect(old.all("SELECT half FROM takpatz_catalog WHERE name = 'ק סק\"מ' ORDER BY half")).toEqual([{ half: 1 }, { half: 2 }]);
   });
 });
