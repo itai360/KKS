@@ -23,6 +23,8 @@ export interface StaffCheckItem {
   guide?: string[];
   /** the mid or end feedback: its form is the feedback itself, in the evaluation file - saved, it marks the square */
   feedback?: 'mid' | 'end';
+  /** follows the experiences screen: marked there (goals set, feedback given), these fields written from it */
+  experience?: { fields: string[] };
 }
 
 const notes = (label = 'הערות'): StaffCheckField[] => [{ key: 'notes', label }];
@@ -52,8 +54,18 @@ export const STAFF_CHECK_ITEMS: StaffCheckItem[] = [
       'הצוער מדבר רוב הזמן. השאלות הן מסגרת, לא רשימת חובה - כשעולה משהו משמעותי, עדיף להעמיק בו. נושא מורכב מצריך שיחת המשך; עניין דחוף לא דוחים בגלל מגבלת הזמן.',
     ],
   },
-  { key: 'experience_plan', label: 'א.ת התנסות', fields: [{ key: 'experience', label: 'ההתנסות' }, { key: 'goals', label: 'המטרות שנקבעו' }] },
-  { key: 'experience_feedback', label: 'משוב לאחר התנסות', fields: [{ key: 'experience', label: 'ההתנסות' }, { key: 'main', label: 'עיקרי המשוב' }] },
+  {
+    key: 'experience_plan',
+    label: 'א.ת התנסות',
+    fields: [{ key: 'experience', label: 'ההתנסות' }, { key: 'goals', label: 'המטרות שנקבעו' }, { key: 'notes', label: 'הערות נוספות' }],
+    experience: { fields: ['experience', 'goals'] },
+  },
+  {
+    key: 'experience_feedback',
+    label: 'משוב לאחר התנסות',
+    fields: [{ key: 'experience', label: 'ההתנסות' }, { key: 'main', label: 'עיקרי המשוב' }, { key: 'notes', label: 'הערות נוספות' }],
+    experience: { fields: ['experience', 'main'] },
+  },
   { key: 'command_concept', label: 'תפיסת פיקוד בוסרית', fields: [{ key: 'main', label: 'עיקרי התפיסה' }, { key: 'impression', label: 'התרשמות' }] },
   { key: 'why_israel', label: 'למה דווקא ישראל', grade: { item: 'ציון למה דווקא ישראל', column: 'ציון למה דווקא ישראל' }, fields: notes('התרשמות מהמטלה') },
   { key: 'sifra_assignment', label: 'בדיקת מטלה ספרא וסייפא', grade: { item: 'ציון ספרא סייפא', column: 'ציון ספרא סייפא' }, fields: notes('התרשמות מהמטלה') },

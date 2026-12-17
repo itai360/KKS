@@ -738,3 +738,51 @@ describe('the halves and the weeks', () => {
     expect(old.all("SELECT half FROM takpatz_catalog WHERE name = 'ק סק\"מ' ORDER BY half")).toEqual([{ half: 1 }, { half: 2 }]);
   });
 });
+
+describe('a final placement is an experience of the experiences screen', () => {
+  it('made when final, following its weeks, gone when final no more - kept once its feedback was given', async () => {
+    const names = ['סף', 'לבנת היסוד', 'המקצוע הצבאי', 'פרט', 'שטח', 'מנהיגות', 'זהות', 'סד"ח', 'מסכמים'];
+    const made: number[] = [];
+    for (const [i, name] of names.entries()) {
+      const start = `2027-0${1 + Math.floor(i / 4)}-${String(1 + (i % 4) * 7).padStart(2, '0')}`;
+      made.push((await c.cmd.post('/api/weeks', { name: `שבוע ${40 + i} - ${name}`, startDate: start, endDate: start })).body.id);
+    }
+    try {
+      const mine = async () => ((await c.s1.get('/api/experiences')).body as { id: number; cadetId: number; role: string; startDate: string; endDate: string }[]).filter((x) => x.cadetId === ids['אביב']);
+      const p = (await place(c.s1, { cadetId: ids['אביב'], label: 'מ"מ בתרגיל', weekFrom: 2, weekTo: 2 })).body;
+      expect(await mine()).toEqual([]);
+      expect((await c.s1.put(`/api/takpatz/placements/${p.id}/status`, { status: 'final' })).status).toBe(200);
+      let list = await mine();
+      expect(list).toEqual([expect.objectContaining({ role: 'מ"מ בתרגיל', startDate: '2027-01-15', endDate: '2027-01-15' })]);
+      // its weeks change: the experience follows
+      expect((await c.s1.patch(`/api/takpatz/placements/${p.id}`, { weekFrom: 3, weekTo: 4 })).status).toBe(200);
+      list = await mine();
+      expect(list).toEqual([expect.objectContaining({ startDate: '2027-01-22', endDate: '2027-02-01' })]);
+      // removed from the experiences screen: refused, it is the takpatz's
+      expect((await c.s1.del(`/api/experiences/${list[0].id}`)).status).toBe(409);
+      // final no more: gone
+      await c.s1.put(`/api/takpatz/placements/${p.id}/status`, { status: 'planned' });
+      expect(await mine()).toEqual([]);
+      // final again, its feedback given; then out of the takpatz - it stays
+      await c.s1.put(`/api/takpatz/placements/${p.id}/status`, { status: 'final' });
+      const x = (await mine())[0];
+      const point = (title: string) => ({ title, axis: 'המקצוע הצבאי - להוביל', text: '' });
+      const fb = { general: 'הוביל בביטחון', keep: [point('תשדורת סמכותית'), point('מיקום המפקד')], improve: [{ ...point('ניהול זמנים'), axis: 'המקצוע הצבאי - לבצע' }, point('מיקוד במסרים')], score: 80 };
+      expect((await c.s1.post(`/api/experiences/${x.id}/feedback`, fb)).status).toBe(200);
+      // the feedback marks the square of the staff's checklist, its content in it
+      const board = (await c.s1.get('/api/staff-checks')).body as { teams: { cadets: { id: number; marks: Record<string, { data: Record<string, string>; synced?: boolean }> }[] }[] };
+      const sq = board.teams.flatMap((t) => t.cadets).find((k) => k.id === ids['אביב'])!.marks.experience_feedback;
+      expect(sq).toMatchObject({ synced: true, data: { experience: 'מ"מ בתרגיל' } });
+      expect(sq.data.main).toContain('הוביל בביטחון');
+      const theirs = (await c.s2.get('/api/staff-checks')).body as typeof board;
+      const seen = theirs.teams.flatMap((t) => t.cadets).find((k) => k.id === ids['אביב'])?.marks.experience_feedback;
+      // whoever may not read the cadet's feedback in the experiences screen sees the square, not its content
+      const canRead = ((await c.s2.get('/api/experiences')).body as { id: number; canSeeFeedback: boolean }[]).find((y) => y.id === x.id)?.canSeeFeedback ?? false;
+      if (seen) expect(seen.data.main !== undefined).toBe(canRead);
+      expect((await c.s1.del(`/api/takpatz/placements/${p.id}`)).status).toBe(200);
+      expect((await mine()).map((y) => y.id)).toEqual([x.id]);
+    } finally {
+      for (const id of made) db().run('DELETE FROM weeks WHERE id = ?', id);
+    }
+  });
+});

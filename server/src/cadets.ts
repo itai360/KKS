@@ -26,7 +26,7 @@ import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
 import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team, CadetPunishments, WeekPunishment, WeekPunishments } from '../../shared/types';
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
-import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
+import { badRequest, clock, HttpError, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
 import { db } from './db';
 import { enforcedCase, inThresholdWeek, ladderStepOn, THRESHOLD_WHY, WEAPON_LEFT_WHY } from './discipline';
 import { referForDiscipline } from './evaluations';
@@ -1571,6 +1571,8 @@ export function giveFeedback(actor: UserRow, id: number, raw: z.input<typeof fee
 export function deleteExperience(actor: UserRow, id: number): void {
   const x = experienceRow(id);
   if (!isCommander(actor) && x.created_by !== actor.id) throw forbidden();
+  const placed = db().get("SELECT 1 AS x FROM experiences e JOIN takpatz_placements p ON p.id = e.placement_id WHERE e.id = ? AND p.status = 'final'", id);
+  if (placed) throw new HttpError(409, 'ההתנסות משובצת סופית בתקפ"צ - כדי להסיר אותה מוציאים אותה מהשיבוץ הסופי בתקפ"צ');
   db().tx(() => {
     db().run("UPDATE tasks SET status = 'cancelled', cancel_reason = 'ההתנסות בוטלה' WHERE experience_id = ? AND status NOT IN ('done', 'cancelled')", id);
     db().run('DELETE FROM experiences WHERE id = ?', id);

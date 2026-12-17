@@ -81,3 +81,79 @@ export function syncSlotWeeks(d: Db): void {
     d.run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = ? WHERE catalog_id = ? AND week_from = ? AND week_to = ?', to, end, end - to + 1, r.id, r.week, oldTo);
   }
 }
+
+/**
+ * A final placement of the main plan is an experience of the cadet in the experiences screen (its list and its
+ * tracking table): made when it becomes final, following its name and weeks when they change, and gone when it is
+ * final no more - unless its feedback was given (or it was marked), then it stays, no longer tied to the plan. An
+ * experience already there by the same name is tied to it instead of another made. Its feedback task is opened by
+ * the experiences' own automation, a week before it ends. Returns whether anything changed.
+ */
+export function syncPlacementExperiences(d: Db): boolean {
+  const has = (table: string, col: string) => d.all<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === col);
+  if (!has('experiences', 'placement_id') || !has('takpatz_placements', 'status')) return false;
+  const weeks = new Map(planWeeksOf(d).map((w) => [w.n, w]));
+  const finals = d.all<{ id: number; cadet_id: number; label: string; week_from: number; week_to: number; by: number | null }>(
+    `SELECT p.id, p.cadet_id, p.label, p.week_from, p.week_to, coalesce(p.updated_by, p.created_by) AS by
+     FROM takpatz_placements p JOIN cadets c ON c.id = p.cadet_id
+     WHERE p.board = 'main' AND p.status = 'final' AND p.week_from IS NOT NULL AND c.status = 'active'`,
+  );
+  const fallbackBy = d.get<{ id: number }>("SELECT id FROM users WHERE role = 'commander' AND active = 1 ORDER BY id LIMIT 1")?.id ?? null;
+  const weekId = (date: string) => d.get<{ id: number }>('SELECT id FROM weeks WHERE start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1', date, date)?.id ?? null;
+  const kept = new Set<number>();
+  let changed = false;
+  for (const p of finals) {
+    const start = weeks.get(p.week_from)?.startDate;
+    const end = weeks.get(p.week_to)?.endDate;
+    if (!start || !end || end < start) continue;
+    const role = p.label.trim().slice(0, 80);
+    const sig = `${p.week_from}-${p.week_to}|${role}`;
+    let x = d.get<{ id: number; placement_sig: string | null }>('SELECT id, placement_sig FROM experiences WHERE placement_id = ?', p.id);
+    if (!x) {
+      // one written by hand before, by its name: tied to it as it is
+      const same = d.get<{ id: number }>("SELECT id FROM experiences WHERE cadet_id = ? AND placement_id IS NULL AND kind = 'role' AND trim(role) = ? ORDER BY id LIMIT 1", p.cadet_id, role);
+      if (same) {
+        d.run('UPDATE experiences SET placement_id = ?, placement_sig = ? WHERE id = ?', p.id, sig, same.id);
+        x = { id: same.id, placement_sig: sig };
+        changed = true;
+      }
+    }
+    if (!x) {
+      const by = d.get<{ id: number }>('SELECT id FROM users WHERE id = ?', p.by ?? -1)?.id ?? fallbackBy;
+      if (by === null) continue;
+      const id = d.run(
+        `INSERT INTO experiences(cadet_id, kind, span, role, week_id, start_date, end_date, goals, created_by, created_at, placement_id, placement_sig)
+         VALUES (?, 'role', NULL, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
+        p.cadet_id,
+        role,
+        weekId(start),
+        start,
+        end,
+        by,
+        new Date().toISOString(),
+        p.id,
+        sig,
+      ).id;
+      kept.add(id);
+      changed = true;
+      continue;
+    }
+    kept.add(x.id);
+    // the plan's name or weeks changed: the experience follows (as written by hand meanwhile, otherwise)
+    if (x.placement_sig !== sig) {
+      d.run('UPDATE experiences SET role = ?, start_date = ?, end_date = ?, week_id = ?, placement_sig = ? WHERE id = ?', role, start, end, weekId(start), sig, x.id);
+      changed = true;
+    }
+  }
+  for (const x of d.all<{ id: number; status: string; evaluated_at: string | null; marked_at: string | null }>('SELECT id, status, evaluated_at, marked_at FROM experiences WHERE placement_id IS NOT NULL')) {
+    if (kept.has(x.id)) continue;
+    if (x.status === 'done' || x.evaluated_at || x.marked_at) {
+      d.run('UPDATE experiences SET placement_id = NULL, placement_sig = NULL WHERE id = ?', x.id);
+    } else {
+      d.run("UPDATE tasks SET status = 'cancelled', cancel_reason = 'ההתנסות הוצאה מהתקפ\"צ' WHERE experience_id = ? AND status NOT IN ('done', 'cancelled')", x.id);
+      d.run('DELETE FROM experiences WHERE id = ?', x.id);
+    }
+    changed = true;
+  }
+  return changed;
+}

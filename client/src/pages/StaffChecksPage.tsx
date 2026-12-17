@@ -3,7 +3,7 @@
 // grade, which goes into the cadet's evaluation file and the course's grade sheet in Google.
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { STAFF_CHECK_ITEMS, TALK_DETAILS, type StaffCheckItem, type TalkDetails } from '@shared/staffChecks';
 import { FEEDBACK_DOC_TITLES } from '@shared/feedbackDocx';
 import type { EvaluationFile, GradeSheetStatus, StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '@shared/types';
@@ -324,7 +324,11 @@ function CheckDialog({
       setBusy(false);
     }
   };
-  const submit = () => gradeOk && void run(() => onSave({ ...(item.grade ? { grade: n } : {}), data, ...(Object.keys(details).length ? { details } : {}) }));
+  // the fields the experiences screen writes are its own: not kept here as well
+  const synced = !!mark?.synced && !!item.experience;
+  const isSynced = (key: string) => synced && !!item.experience?.fields.includes(key);
+  const own = synced ? Object.fromEntries(Object.entries(data).filter(([k]) => !isSynced(k))) : data;
+  const submit = () => gradeOk && void run(() => onSave({ ...(item.grade ? { grade: n } : {}), data: own, ...(Object.keys(details).length ? { details } : {}) }));
   const clear = async () => {
     const written = Object.values(mark?.data ?? {}).some(Boolean);
     if (!(await ask({ title: `לבטל את הסימון של ${cadet.name}?`, body: [written && 'מה שנכתב כאן יימחק.', mark?.grade != null && `הציון (${mark.grade}) נשאר בתיק ההערכה ובגליון.`].filter(Boolean).join(' ') || undefined, confirm: 'ביטול הסימון', danger: written }))) return;
@@ -339,7 +343,7 @@ function CheckDialog({
       footer={
         canMark ? (
           <>
-            {mark && (
+            {mark && !synced && (
               <button className="btn btn-ghost" onClick={() => void clear()} disabled={busy}>
                 ביטול הסימון
               </button>
@@ -371,6 +375,22 @@ function CheckDialog({
             סומן {fmtDateTime(mark.at)}
             {mark.byName ? ` · ${mark.byName}` : ''}
           </p>
+        )}
+        {item.experience && (
+          <div className="info-box small row gap-6 wrap">
+            <span className="grow">
+              {synced
+                ? item.key === 'experience_feedback'
+                  ? 'מסומן ומתעדכן אוטומטית מהמשובים שנכתבו במסך ההתנסויות - כל משוב שנכתב או נערך שם מופיע כאן.'
+                  : 'מסומן ומתעדכן אוטומטית מההתנסויות ששובצו עם מטרות במסך ההתנסויות.'
+                : item.key === 'experience_feedback'
+                  ? 'כשכותבים משוב על התנסות של הצוער במסך ההתנסויות - הוא מסומן כאן אוטומטית, עם תוכן המשוב.'
+                  : 'כשמשבצים לצוער התנסות עם מטרות במסך ההתנסויות - הוא מסומן כאן אוטומטית.'}
+            </span>
+            <Link className="btn btn-sm" to="/experiences" onClick={onClose}>
+              למסך ההתנסויות
+            </Link>
+          </div>
         )}
         {item.guide && (
           <div className="info-box small col gap-6">
@@ -431,11 +451,11 @@ function CheckDialog({
             <Field label={f.label} hint={f.hint}>
               <textarea
                 className="input"
-                rows={f.part && !f.part.startsWith('רישום') ? 3 : 2}
+                rows={isSynced(f.key) && f.key !== 'experience' ? 6 : f.part && !f.part.startsWith('רישום') ? 3 : 2}
                 value={data[f.key] ?? ''}
                 onChange={(e) => setData((d) => ({ ...d, [f.key]: e.target.value }))}
-                readOnly={!canMark}
-                {...(i === 0 && !item.grade ? { 'data-autofocus': true } : {})}
+                readOnly={!canMark || isSynced(f.key)}
+                {...(i === 0 && !item.grade && !isSynced(f.key) ? { 'data-autofocus': true } : {})}
               />
             </Field>
           </div>

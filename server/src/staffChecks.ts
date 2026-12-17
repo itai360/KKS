@@ -8,12 +8,14 @@ import { splitByHeadings, talkDetailsLocal, staffCheckData, staffCheckItem, STAF
 import { splitIntoFields, talkAiStatus } from './talkAi';
 import type { StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '../../shared/types';
 import type { UserRow } from './auth';
-import { badRequest, forbidden, notFound, nowIso } from './core';
+import { badRequest, forbidden, getSettings, notFound, nowIso } from './core';
 import { db } from './db';
 import { fillEmptyDetails, gradeValue, setGrade, touched } from './evaluations';
 import { gradeSheetStatus, writeGradeToSheet } from './gradeSheet';
 import { changed, logActivity } from './journal';
 import { may } from './abilities';
+import { asFeedbackForm, feedbackText } from '../../shared/experienceFeedback';
+import { experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
 
 interface MarkRow {
   cadet_id: number;
@@ -43,7 +45,69 @@ function canMark(actor: UserRow, commanderId: number | null): boolean {
   return actor.role === 'commander' || may(actor, 'cadets') || (commanderId !== null && commanderId === actor.id);
 }
 
-const marksOf = (cadetIds: number[]) => {
+interface ExperienceMarkRow {
+  cadet_id: number;
+  kind: ExperienceKind;
+  role: string;
+  span: ExperienceSpan | null;
+  goals: string;
+  start_date: string;
+  created_at: string;
+  created_name: string | null;
+  evaluated_at: string | null;
+  evaluated_name: string | null;
+  feedback_form: string | null;
+  strengths: string;
+  improvements: string;
+  feedback: string;
+  score: number | null;
+}
+
+/** an experience's feedback as text: its form, or what an older one wrote */
+function experienceFeedbackText(x: ExperienceMarkRow): string {
+  let form = null;
+  try {
+    form = x.feedback_form ? asFeedbackForm(JSON.parse(x.feedback_form)) : null;
+  } catch {
+    form = null;
+  }
+  if (form) return feedbackText(form, x.score);
+  return [x.feedback.trim() && `התייחסות כללית: ${x.feedback.trim()}`, x.strengths.trim() && `לשימור: ${x.strengths.trim()}`, x.improvements.trim() && `לשיפור: ${x.improvements.trim()}`, x.score !== null && `ציון: ${x.score}`]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** The experience's squares come from the experiences screen: the plan (its goals set) and the feedback after it
+ * (given there) - marked by them, what was written in them shown in the square. Who may not read the cadet's
+ * feedback sees which experiences only. */
+function experienceMarks(cadetIds: number[], out: Map<number, Record<string, StaffCheckMark>>, seeText: (cadetId: number) => boolean): void {
+  const rows = db().all<ExperienceMarkRow>(
+    `SELECT x.cadet_id, x.kind, x.role, x.span, x.goals, x.start_date, x.created_at, cu.display_name AS created_name, x.evaluated_at, eu.display_name AS evaluated_name,
+            x.feedback_form, x.strengths, x.improvements, x.feedback, x.score
+     FROM experiences x LEFT JOIN users cu ON cu.id = x.created_by LEFT JOIN users eu ON eu.id = x.evaluated_by
+     WHERE x.cadet_id IN (${cadetIds.map(() => '?').join(',')}) ORDER BY x.start_date, x.id`,
+    ...cadetIds,
+  );
+  const name = (x: ExperienceMarkRow) => experienceName(x.kind, x.role, x.span);
+  const derive = (cadetId: number, key: string, list: ExperienceMarkRow[], at: (x: ExperienceMarkRow) => string, by: (x: ExperienceMarkRow) => string | null, text: (x: ExperienceMarkRow) => string, field: string) => {
+    if (!list.length) return;
+    const marks = out.get(cadetId) ?? {};
+    const own = marks[key];
+    const first = [...list].sort((a, b) => at(a).localeCompare(at(b)))[0];
+    const data: Record<string, string> = { ...(own?.data ?? {}), experience: list.map(name).join('\n') };
+    if (seeText(cadetId)) data[field] = list.length === 1 ? text(list[0]) : list.map((x) => `${name(x)}:\n${text(x)}`).join('\n\n');
+    else delete data[field];
+    marks[key] = { at: own?.at ?? at(first), byName: own?.byName || by(first) || '', grade: own?.grade ?? null, sheet: own?.sheet ?? '', sheetNote: own?.sheetNote ?? '', data, synced: true };
+    out.set(cadetId, marks);
+  };
+  for (const cadetId of cadetIds) {
+    const mine = rows.filter((x) => x.cadet_id === cadetId);
+    derive(cadetId, 'experience_plan', mine.filter((x) => x.goals.trim()), (x) => x.created_at, (x) => x.created_name, (x) => x.goals.trim(), 'goals');
+    derive(cadetId, 'experience_feedback', mine.filter((x) => x.evaluated_at), (x) => x.evaluated_at!, (x) => x.evaluated_name, experienceFeedbackText, 'main');
+  }
+}
+
+const marksOf = (cadetIds: number[], seeText: (cadetId: number) => boolean = () => true) => {
   const out = new Map<number, Record<string, StaffCheckMark>>();
   if (!cadetIds.length) return out;
   for (const m of db().all<MarkRow>(
@@ -55,6 +119,7 @@ const marksOf = (cadetIds: number[]) => {
     list[m.item] = toMark(m);
     out.set(m.cadet_id, list);
   }
+  experienceMarks(cadetIds, out, seeText);
   return out;
 };
 
@@ -66,7 +131,15 @@ export function staffChecksBoard(actor: UserRow): StaffChecksBoard {
   const cadets = db().all<{ id: number; first_name: string; last_name: string; team_id: number | null }>(
     "SELECT id, first_name, last_name, team_id FROM cadets WHERE status = 'active' ORDER BY first_name, last_name",
   );
-  const marks = marksOf(cadets.map((c) => c.id));
+  const commanderOf = new Map(teams.map((t) => [t.id, t.commander_id]));
+  const files = may(actor, 'cadetFiles');
+  const tracker = getSettings().experienceTrackers.includes(actor.id);
+  const teamOf = new Map(cadets.map((c) => [c.id, c.team_id]));
+  const marks = marksOf(
+    cadets.map((c) => c.id),
+    // the experience's feedback: as the experiences screen shows it - the cadets' files, the team's commander, the trackers
+    (id) => files || tracker || actor.role === 'commander' || (commanderOf.get(teamOf.get(id) ?? -1) ?? null) === actor.id,
+  );
   const row = (c: (typeof cadets)[number]) => ({ id: c.id, name: `${c.first_name} ${c.last_name}`.trim(), marks: marks.get(c.id) ?? {} });
   const out: StaffChecksTeam[] = teams.map((t) => ({
     id: t.id,
@@ -178,12 +251,7 @@ async function toSheet(cadetId: number, key: string): Promise<void> {
 }
 
 function markOf(cadetId: number, key: string): StaffCheckMark | null {
-  const m = db().get<MarkRow>(
-    'SELECT s.cadet_id, s.item, s.done_at, u.display_name AS by_name, s.grade, s.sheet_state, s.sheet_note, s.data FROM staff_checks s LEFT JOIN users u ON u.id = s.done_by WHERE s.cadet_id = ? AND s.item = ?',
-    cadetId,
-    key,
-  );
-  return m ? toMark(m) : null;
+  return marksOf([cadetId]).get(cadetId)?.[key] ?? null;
 }
 
 /** a grade that did not reach the sheet, tried again */

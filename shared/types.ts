@@ -889,6 +889,8 @@ export interface StaffCheckMark {
   sheetNote: string;
   /** what was written in its form (shared/staffChecks.ts), by its fields */
   data: Record<string, string>;
+  /** marked by what was done elsewhere (the experiences screen): it follows it */
+  synced?: boolean;
 }
 
 /** a team's table in the staff's checklist */

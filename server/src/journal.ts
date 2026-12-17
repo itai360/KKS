@@ -8,7 +8,7 @@ import { sendPush } from './push';
 import { pushContent } from './pushText';
 import { broadcast, pushNotification, pushNotificationState, type Topic } from './realtime';
 import { forgetStaffGroups } from './staffGroups';
-import { syncSlotWeeks } from './takpatzWeeks';
+import { syncPlacementExperiences, syncSlotWeeks } from './takpatzWeeks';
 
 /** something automation does once (a reminder, a daily brief): true the first time for a key */
 export function firstTime(key: string): boolean {
@@ -27,7 +27,17 @@ export function changed(...topics: Topic[]): void {
     syncSlotWeeks(db());
     if (!topics.includes('takpatz')) topics = [...topics, 'takpatz'];
   }
-  db().onCommit(() => broadcast(...topics));
+  db().onCommit(() => {
+    // a final placement of the takpatz is an experience of the experiences screen (takpatzWeeks.ts)
+    if (topics.includes('takpatz')) {
+      try {
+        if (syncPlacementExperiences(db())) topics = [...new Set([...topics, 'cadets', 'tasks'] as Topic[])];
+      } catch (e) {
+        console.error('takpatz experiences sync failed', e);
+      }
+    }
+    broadcast(...topics);
+  });
 }
 
 export interface ActivityInput {
