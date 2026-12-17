@@ -21,7 +21,7 @@ import { byHe, byTeamAndName } from '../../shared/sort';
 import { axisTraits, FEEDBACK_POINTS, FEEDBACK_POINTS_MAX, feedbackMissing, feedbackText, pointProblem, pointName, pointsText, readFeedbackForm, SCORE_MAX, scoreText, tidyFeedback, type ExperienceFeedbackForm, type FeedbackPoint } from '../../shared/experienceFeedback';
 import { traitPlace } from '../../shared/evaluationTraits';
 import { phoneKey, resolveColumns, tidyPhone, type CadetColumn } from '../../shared/cadetColumns';
-import { DRESS_ITEMS, isCaseOf, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, timeWord, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
+import { DRESS_ITEMS, isCaseOf, WEAPON_LEFT_WORDS, PROCEDURE_KINDS, PROCEDURE_LIMITS, PROCEDURE_SUBJECT, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, timeWord, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import { placeAxis } from '../../shared/traitSuggest';
 import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
 import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team, CadetPunishments, WeekPunishment, WeekPunishments } from '../../shared/types';
@@ -678,7 +678,7 @@ export function isWeaponLeft(offense: string, title: string): boolean {
   if (offense === procedureOffense({ kind: 'weapon_left' })) return true;
   const lc = enforcedCase(offense);
   if (lc && isCaseOf('weapon_left', lc.offense)) return true;
-  return /הפקרת\s*נשק/.test(`${offense} ${title}`);
+  return WEAPON_LEFT_WORDS.test(`${offense} ${title}`);
 }
 
 /** the cadet's first weapon left - no discipline note for it, whoever records it and however (the commander's
@@ -856,6 +856,8 @@ export function procedureOverview(actor: UserRow): ProcedureOverview {
 
 /** the step a report wrote into its body: "לפי מדרג האכיפה (פעם שנייה): ריתוק · הערת משמעת" */
 const STEP_LINE = /^לפי מדרג האכיפה \([^)]*\): (.*)$/m;
+/** what V102/V109 wrote into a cadet's first weapon left */
+const FIRST_WEAPON_MARK = /\s*\(הפקרת נשק ראשונה - ללא הערת משמעת\)/;
 
 /**
  * Who gets a punishment for what happened between two days (the weekly's window): every discipline record the
@@ -894,7 +896,12 @@ export function weekPunishments(actor: UserRow, since: string, until: string, on
     let note = !!r.formal;
     let committee = false;
     let none = false;
-    const written = r.body.match(STEP_LINE)?.[1]?.trim();
+    const weaponLeft = isWeaponLeft(r.offense, r.title);
+    let written = r.body.match(STEP_LINE)?.[1]?.trim();
+    // a weapon left taken for the first when it was not (an earlier one recorded in other words): its "first time"
+    // words are not its punishment
+    if (written && weaponLeft && occurrence !== null && occurrence >= 2 && FIRST_WEAPON_MARK.test(written))
+      written = written.replace(FIRST_WEAPON_MARK, '').replace(/^(?:ללא עונש נוסף|ללא הערת משמעת)$/, '').trim() || undefined;
     if (/^שבוע סף: ללא עונש$/m.test(r.body) || written?.includes('ללא עונש')) {
       none = true;
       punishment = 'ללא עונש - שבוע סף';
@@ -914,7 +921,7 @@ export function weekPunishments(actor: UserRow, since: string, until: string, on
     if (!punishment && r.formal) punishment = 'הערת משמעת';
     // a weapon left: a discipline note from the second time on, whatever was written when it was reported (a step
     // written before the rule, or counted apart from a weapon left recorded another way)
-    if (!none && occurrence !== null && occurrence >= 2 && !note && isWeaponLeft(r.offense, r.title)) {
+    if (!none && occurrence !== null && occurrence >= 2 && !note && weaponLeft) {
       note = true;
       punishment = punishment ? `${punishment} · הערת משמעת` : 'הערת משמעת';
     }

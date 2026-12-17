@@ -9,6 +9,9 @@ import type { DisciplineOffense, DisciplineStep } from './types';
 
 export const PROCEDURE_SUBJECT = 'אי עמידה בנהלים';
 
+/** a weapon left in words, however written: "הפקרת נשק", "הפקיר את הנשק", "השאירה נשק", "שכח את הנשק", "נשק ללא השגחה" */
+export const WEAPON_LEFT_WORDS = /(?:הפק[יר]|השא[יר]|שכח)\S*\s+(?:את\s+)?ה?נשק|נשק\s+(?:מופקר|ללא\s+השגחה|בלי\s+השגחה|לא\s+בהשגחה)/;
+
 export const PROCEDURE_KINDS = ['weapon_left', 'weapon_back', 'phone', 'dress', 'other'] as const;
 export type ProcedureKind = (typeof PROCEDURE_KINDS)[number];
 

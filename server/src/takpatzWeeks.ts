@@ -5,6 +5,7 @@
 
 import { HALF_WEEKS, TAKPATZ_WEEKS, weekOfSlot, weekTitleOf } from '../../shared/takpatz';
 import { weekWithinCourse } from '../../shared/sort';
+import { broadName } from '../../shared/experiences';
 import type { Db } from './db';
 
 export interface PlanWeek {
@@ -106,9 +107,10 @@ export function syncPlacementExperiences(d: Db): boolean {
     const start = weeks.get(p.week_from)?.startDate;
     const end = weeks.get(p.week_to)?.endDate;
     if (!start || !end || end < start) continue;
-    const role = p.label.trim().slice(0, 80);
-    // a broad one (רוחב פלוגתי / צוותי) is a broad experience - over the half its weeks are in, or the whole course
+    // a broad one (רוחב פלוגתי / צוותי) is a broad experience - over the half its weeks are in, or the whole course -
+    // by the list's name ("סמפ א" is ס' מ"פ)
     const kind = p.category.startsWith('broad') ? 'broad' : 'role';
+    const role = (kind === 'broad' ? broadName(p.label) : p.label.trim()).slice(0, 80);
     const span = kind === 'role' ? null : p.week_to <= HALF_WEEKS[1][1] ? 'first_half' : p.week_from >= HALF_WEEKS[2][0] ? 'second_half' : 'full';
     const sig = `${kind}:${span ?? ''}|${p.week_from}-${p.week_to}|${role}`;
     let x = d.get<{ id: number; placement_sig: string | null }>('SELECT id, placement_sig FROM experiences WHERE placement_id = ?', p.id);

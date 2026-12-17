@@ -11,6 +11,15 @@ export const EXPERIENCE_KIND_LABELS: Record<ExperienceKind, string> = { role: '�
 /** the broad experiences, in alphabetical order */
 export const BROAD_EXPERIENCES: readonly string[] = sortHe(['ס\' מ"פ', 'קה"ד', 'קב"ט', 'קל"ג', 'קחו"ם', 'א"ג', 'שטח', 'ניווטים', 'אקדמיה', 'פרט']);
 
+/** a broad experience by the list's own name, as the takpatz may write it - without its quotes, with a team's
+ * letter or number after it, "רוחב" before it: "סמפ א" is ס' מ"פ, "קבט א" is קב"ט. Not one of the list: as written */
+export function broadName(label: string): string {
+  const squeeze = (t: string) => t.replace(/["'״׳`.\-]/g, '').replace(/\s+/g, '');
+  const words = label.replace(/["'״׳`.]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^רוחב\s*-?\s*/, '');
+  const tries = [squeeze(words), squeeze(words.replace(/\s+(?:[א-ת]|\d+)$/, ''))];
+  return BROAD_EXPERIENCES.find((n) => tries.includes(squeeze(n))) ?? label.trim();
+}
+
 export const EXPERIENCE_SPANS = ['first_half', 'second_half', 'full'] as const;
 export type ExperienceSpan = (typeof EXPERIENCE_SPANS)[number];
 export const SPAN_LABELS: Record<ExperienceSpan, string> = { first_half: 'חצי ראשון של הקורס', second_half: 'חצי שני של הקורס', full: 'כל הקורס' };

@@ -4,7 +4,7 @@
 // its own, grouped in the discipline reports under its subject. Made-up names and words.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { byCadet, caseWords, kindOfCase, kindsLine, ladderCaseOf, ladderStep, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
+import { byCadet, caseWords, kindOfCase, kindsLine, ladderCaseOf, ladderStep, procedureBody, procedureMissing, procedureOffense, procedureTitle, procedureWhat, readProcedure, WEAPON_LEFT_WORDS, type ProcedureEntry, type ProcedureOverview, type ProcedureSaved } from '../../shared/procedures';
 import type { DisciplineGuide } from '../../shared/types';
 import { Db, db, migrate } from '../src/db';
 import { notificationsOf, setup, type Ctx } from './helpers';
@@ -321,6 +321,21 @@ describe('by the course’s enforcement ladder', () => {
     expect(rows.find((r) => r.recordId === second.recordId)).toMatchObject({ occurrence: 2, note: true, punishment: expect.stringContaining('הערת משמעת') });
   });
 
+  it('a weapon left written in other words counts: the second, once marked as a first, gets its note in the weekly', async () => {
+    await paste();
+    const cadet = await cadetOfTeam1();
+    await c.cmd.post(`/api/cadets/${cadet}/records`, { kind: 'discipline', offense: '', title: 'הפקיר את הנשק בחדר האוכל', body: '', occurredOn: '2026-09-21' });
+    const second = (await c.s1.post('/api/procedures', { cadetId: cadet, kind: 'weapon_left', ladder: 'נשק · הפקרת נשק' })).body as ProcedureSaved;
+    expect(second).toMatchObject({ occurrence: 2, step: { note: true } });
+    // as an earlier pass left it: taken for the first time
+    db().run("UPDATE cadet_records SET formal = 0, body = 'לפי מדרג האכיפה (פעם ראשונה): ללא עונש נוסף (הפקרת נשק ראשונה - ללא הערת משמעת)' WHERE id = ?", second.recordId);
+    const day = db().get<{ d: string }>('SELECT occurred_on AS d FROM cadet_records WHERE id = ?', second.recordId)!.d;
+    const rows = (await c.cmd.get('/api/punishments').query({ since: day, until: day })).body.rows as { recordId: number; note: boolean; none: boolean; punishment: string }[];
+    expect(rows.find((r) => r.recordId === second.recordId)).toMatchObject({ note: true, none: false, punishment: 'הערת משמעת' });
+    for (const w of ['הפקרת נשק', 'השאירה את הנשק', 'שכח נשק', 'נשק ללא השגחה']) expect(WEAPON_LEFT_WORDS.test(w)).toBe(true);
+    for (const w of ['נשק מאחורה', 'טלפון', 'הפקר']) expect(WEAPON_LEFT_WORDS.test(w)).toBe(false);
+  });
+
   it('a weapon left the first time: no discipline note however it is recorded - in the file, or turned into a note', async () => {
     await paste();
     const cadet = await cadetOfTeam1();
@@ -454,6 +469,23 @@ describe('the weapon-left rule on the reports already kept', () => {
       { id: 4, formal: 1, body: '' },
     ]);
     expect(old.all("SELECT text FROM activity WHERE action = 'discipline_guide' ORDER BY id")).toHaveLength(2);
+    old.close();
+  });
+
+  it('a weapon left in other words counts too: a second once taken for the first gets its discipline note', () => {
+    const old = new Db(':memory:');
+    migrate(old, 112);
+    old.run("INSERT INTO users(id, username, password_hash, display_name, role, created_at) VALUES (1, 'u', 'x', 'מפקד', 'commander', '2026-10-01')");
+    old.run("INSERT INTO cadets(id, first_name, last_name, status, created_at, updated_at) VALUES (1, 'נועם', 'לוי', 'active', '2026-10-01', '2026-10-01')");
+    const rec = (id: number, offense: string, title: string, body: string, formal: number, day: string) =>
+      old.run("INSERT INTO cadet_records(id, cadet_id, kind, offense, title, body, formal, author_id, occurred_on, created_at) VALUES (?, 1, 'discipline', ?, ?, ?, ?, 1, ?, ?)", id, offense, title, body, formal, day, `${day}T09:00:00.000Z`);
+    rec(1, '', 'הפקיר את הנשק', '', 0, '2026-10-05');
+    rec(2, 'אי עמידה בנהלים · הפקרת נשק', '', 'לפי מדרג האכיפה (פעם ראשונה): ללא עונש נוסף (הפקרת נשק ראשונה - ללא הערת משמעת)', 0, '2026-10-12');
+    migrate(old);
+    expect(old.all('SELECT id, formal, body FROM cadet_records ORDER BY id')).toEqual([
+      { id: 1, formal: 0, body: '' },
+      { id: 2, formal: 1, body: 'לפי מדרג האכיפה (פעם ראשונה): הערת משמעת' },
+    ]);
     old.close();
   });
 });
