@@ -141,10 +141,12 @@ export interface RecordRow {
   offense: string;
   formal: number;
   form: string | null;
+  note_talk_at?: string | null;
+  note_talk_by_name?: string | null;
 }
 
 export const RECORD_BASE = `
-SELECT r.*, u.display_name AS author_name, t.title AS task_title, w.name AS week_name
+SELECT r.*, u.display_name AS author_name, t.title AS task_title, w.name AS week_name, (SELECT display_name FROM users WHERE id = r.note_talk_by) AS note_talk_by_name
 FROM cadet_records r JOIN users u ON u.id = r.author_id
 LEFT JOIN tasks t ON t.id = r.task_id LEFT JOIN weeks w ON w.id = r.week_id
 `;
@@ -278,6 +280,7 @@ export function toRecord(actor: UserRow, r: RecordRow, order?: Map<number, { occ
     occurrence: order?.get(r.id)?.occurrence ?? null,
     formal: !!r.formal,
     noteNumber: order?.get(r.id)?.noteNumber ?? null,
+    noteTalk: r.kind === 'discipline' && r.formal && r.note_talk_at ? { at: r.note_talk_at, byName: r.note_talk_by_name ?? '' } : null,
     talk: r.kind === 'talk' ? talkAnswers(r.form) : null,
     canEdit: r.kind === 'talk' && (isCommander(actor) || r.author_id === actor.id),
   };
@@ -1581,4 +1584,17 @@ export function deleteExperience(actor: UserRow, id: number): void {
     db().run('DELETE FROM experiences WHERE id = ?', id);
   });
   changed('cadets', 'tasks');
+}
+
+/** a discipline note's talk with the cadet: marked done (or not) - by whoever keeps the cadet's file */
+export function setNoteTalk(actor: UserRow, recordId: number, raw: unknown): CadetRecord {
+  const { done } = z.object({ done: z.boolean() }).parse(raw);
+  const r = db().get<RecordRow>(`${RECORD_BASE} WHERE r.id = ?`, recordId);
+  if (!r || r.kind !== 'discipline' || !r.formal) throw notFound('הערת המשמעת לא נמצאה');
+  if (!canManageCadet(actor, cadetRow(r.cadet_id))) throw forbidden('רק מפקד הצוות או מי שמנהל את תיקי הצוערים מסמנים');
+  db().run('UPDATE cadet_records SET note_talk_at = ?, note_talk_by = ? WHERE id = ?', done ? nowIso() : null, done ? actor.id : null, recordId);
+  logActivity({ userId: actor.id, action: 'discipline_talk', text: `${actor.display_name} ${done ? 'סימן' : 'ביטל סימון'} שיחה על הערת משמעת של ${cadetRow(r.cadet_id).first_name}` });
+  changed('cadets');
+  const records = db().all<RecordRow>(`${RECORD_BASE} WHERE r.cadet_id = ? AND r.kind = 'discipline'`, r.cadet_id);
+  return toRecord(actor, db().get<RecordRow>(`${RECORD_BASE} WHERE r.id = ?`, recordId)!, disciplineOrder(records));
 }

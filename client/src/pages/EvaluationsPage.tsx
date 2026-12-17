@@ -391,7 +391,7 @@ function ContextColumn({ file, readOnly = false, onFeedbacks, onFile }: { file: 
       {!readOnly && onFeedbacks && <CadetFeedbacksCard file={file} onChange={onFeedbacks} />}
       <div className="label-caps">מתיק הצוער</div>
       <StaffChecksCard file={file} />
-      <DisciplineCard file={file} />
+      <DisciplineCard file={file} onFile={readOnly ? undefined : onFile} />
       <AbsencesCard file={file} onFile={readOnly ? undefined : onFile} />
       <SideCard title="שיחות אישיות" empty="אין שיחות מתועדות." items={file.talks.map((r) => `${dateLabel(r.occurredOn)} · ${r.category || r.title || 'שיחה'}${r.authorName ? ` (${r.authorName})` : ''}`)} />
       <SideCard title="הערכות לפי קריטריון" empty="אין הערכות בציון בתיק הצוער." items={file.scores.map((s) => `${s.criterion}: ${s.average.toFixed(1)} (${s.count})`)} />
@@ -528,9 +528,25 @@ function AbsencesCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: Eva
 
 const dateRange = (a: Pick<CadetAbsence, 'startDate' | 'endDate'>) => (a.startDate === a.endDate ? dateLabel(a.startDate) : `${dateLabel(a.startDate)} - ${dateLabel(a.endDate)}`);
 
-function DisciplineCard({ file }: { file: EvaluationFile }) {
+function DisciplineCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: EvaluationFile) => void }) {
   // a committee's copy from before discipline notes has no such field
   const notes = file.discipline.filter((r) => r.formal).length;
+  const talked = file.discipline.filter((r) => r.formal && r.noteTalk).length;
+  const [busy, setBusy] = useState<number | null>(null);
+  const toast = useToast();
+  // each discipline note: a talk with the cadet about it - marked once it was held
+  const setTalk = async (r: EvaluationFile['discipline'][number], done: boolean) => {
+    if (!onFile) return;
+    setBusy(r.id);
+    try {
+      const next = await api.put<EvaluationFile['discipline'][number]>(`/api/records/${r.id}/note-talk`, { done });
+      onFile({ ...file, discipline: file.discipline.map((x) => (x.id === r.id ? next : x)) });
+      emitLocalChange('cadets');
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'red' });
+    }
+    setBusy(null);
+  };
   return (
     <div className={`card${notes ? ` discipline-card ${noteTone(notes)}` : ''}`}>
       <div className="card-head">
@@ -542,6 +558,9 @@ function DisciplineCard({ file }: { file: EvaluationFile }) {
         {notes > 0 && (
           <div className="small strong">
             הערות משמעת: {notes} מתוך {DISCIPLINE_NOTE_LIMIT}
+            <span className={`badge ${talked === notes ? 't-green' : 't-orange'}`} style={{ marginInlineStart: 8 }}>
+              שיחות שבוצעו: {talked}/{notes}
+            </span>
           </div>
         )}
         {file.discipline.length === 0 ? (
@@ -550,11 +569,28 @@ function DisciplineCard({ file }: { file: EvaluationFile }) {
           </p>
         ) : (
           file.discipline.map((r) => (
-            <div key={r.id} className="small">
-              {r.formal && <span className="badge t-red">הערת משמעת{r.noteNumber ? ` ${r.noteNumber}` : ''}</span>} {dateLabel(r.occurredOn)}
-              {r.title || r.category ? ` · ${r.title || r.category}` : ''}
-              {r.occurrence ? ` (${timeLabel(r.occurrence)})` : ''}
-              {r.body ? ` - ${r.body.slice(0, 80)}` : ''}
+            <div key={r.id} className="small col gap-4">
+              <div>
+                {r.formal && <span className="badge t-red">הערת משמעת{r.noteNumber ? ` ${r.noteNumber}` : ''}</span>} {dateLabel(r.occurredOn)}
+                {r.title || r.category ? ` · ${r.title || r.category}` : ''}
+                {r.occurrence ? ` (${timeLabel(r.occurrence)})` : ''}
+                {r.body ? ` - ${r.body.slice(0, 80)}` : ''}
+              </div>
+              {r.formal && (
+                <label className={`row gap-6 note-talk${r.noteTalk ? ' is-done' : ''}`}>
+                  <input type="checkbox" checked={!!r.noteTalk} disabled={!onFile || busy === r.id} onChange={(e) => void setTalk(r, e.target.checked)} />
+                  <span>
+                    בוצעה שיחה על הערת המשמעת
+                    {r.noteTalk && (
+                      <span className="tiny muted">
+                        {' '}
+                        · {dateLabel(r.noteTalk.at.slice(0, 10))}
+                        {r.noteTalk.byName ? ` · ${r.noteTalk.byName}` : ''}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              )}
             </div>
           ))
         )}

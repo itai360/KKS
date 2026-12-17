@@ -1275,6 +1275,8 @@ export interface CadetRecord {
   formal: boolean;
   /** discipline note: its number among the cadet's notes (1-3) */
   noteNumber: number | null;
+  /** discipline note: the talk with the cadet about it, marked done in the evaluation file */
+  noteTalk?: { at: string; byName: string } | null;
   /** a personal talk filled in as a form (shared/talks.ts): the answers by field */
   talk: Record<string, string> | null;
   /** a talk its writer (or the course commander) can still complete */
