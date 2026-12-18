@@ -1,17 +1,21 @@
 // Hours at the exit (שעות ביציאה): on a Friday the company goes out for the weekend, each team commander hears at
 // 07:00 which of their cadets leave later, and by how many hours - the punishments of the discipline given since
 // the last weekend out (the weekly's punishments, server/src/cadets.ts). A weekend the company stays in (the week's
-// "סגירת שבת", or the calendar says so) sends nothing: the hours wait for the next one out.
+// "סגירת שבת", or the course's general planning calendar - "תכנון קק"ס כללי" - says so on that Friday or Saturday)
+// sends nothing: the hours wait for the next one out.
 
 import { addDays, localDateKey, localTime } from '../../shared/dates';
 import { getUserRow } from './auth';
 import { weekPunishments } from './cadets';
 import { tz } from './core';
+import { namedCalendarEvents } from './calendar';
 import { db } from './db';
 import { firstTime, notify } from './journal';
 
 /** the calendar says the company stays for the weekend */
-const STAYS_WORDS = /סגירת\s*שבת|שבת\s+(?:סגורה|בבסיס|פלוגתית)|נשאר\S*\s+(?:ל|ב)?שבת/;
+export const STAYS_WORDS = /סגירת\s*שבת|שבת\s+(?:סגורה|בבסיס|פלוגתית|מבצעית)|סוגר(?:ת|ים|ות)\s+שבת|נשאר\S*\s+(?:ל|ב)?שבת|^\s*סגירה\s*$/;
+/** the course's general planning calendar, by its name */
+export const PLANNING_CALENDAR = /תכנון\s*קקס\s*כללי/;
 
 const NUM: Record<string, number> = { שעה: 1, שעתיים: 2, 'חצי שעה': 0.5, 'שעה וחצי': 1.5 };
 
@@ -31,7 +35,7 @@ function amount(s: string): number {
   return n ? Number(n[0]) : (NUM[s.trim()] ?? 0);
 }
 
-/** the company stays in on the weekend starting this Friday: the week says so, or the calendar */
+/** the company stays in on the weekend starting this Friday: the week says so, or the app's own calendar */
 export function staysIn(friday: string): boolean {
   const week = db().get<{ weekend_in: number }>(
     'SELECT weekend_in FROM weeks WHERE start_date <= ? AND end_date >= ? ORDER BY start_date DESC LIMIT 1',
@@ -46,17 +50,39 @@ export function staysIn(friday: string): boolean {
 
 const hoursWord = (h: number) => (h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : h === 0.5 ? 'חצי שעה' : `${h} שעות`);
 
-/** Friday from 07:00, the company going out: each team commander, the hours of their cadets */
-export function fridayExitHours(now: Date): number {
+const sentOn = new Set<string>();
+/** tests: a new day in memory */
+export const resetExitHours = () => sentOn.clear();
+
+/** Friday from 07:00, the company going out: each team commander, the hours of their cadets. The planning
+ * calendar is read for it: one not read yet is tried again on the next run (till 14:00), never guessed */
+export async function fridayExitHours(now: Date): Promise<number> {
   const zone = tz();
   const today = localDateKey(now, zone);
   const time = localTime(now, zone);
-  if (new Date(`${today}T12:00:00Z`).getUTCDay() !== 5 || time < '07:00' || time >= '14:00') return 0;
-  if (staysIn(today)) return 0;
+  if (new Date(`${today}T12:00:00Z`).getUTCDay() !== 5 || time < '07:00' || time >= '14:00' || sentOn.has(today)) return 0;
+  if (db().get('SELECT 1 FROM automation_marks WHERE key = ?', `exit-hours:${today}`)) {
+    sentOn.add(today);
+    return 0;
+  }
+  // this weekend, and the eight before it (a weekend closed keeps its hours for the next one out)
+  const plan = await namedCalendarEvents(PLANNING_CALENDAR, addDays(today, -56), addDays(today, 1));
+  if (plan.error) return 0;
+  const closedDays = new Set(plan.events.filter((e) => STAYS_WORDS.test(e.title)).map((e) => e.date));
+  const closed = (fri: string) => closedDays.has(fri) || closedDays.has(addDays(fri, 1)) || staysIn(fri);
+  sentOn.add(today);
+  if (closed(today)) {
+    firstTime(`exit-hours:${today}`);
+    return 0;
+  }
+  return sendExitHours(today, closed);
+}
+
+function sendExitHours(today: string, closed: (friday: string) => boolean): number {
   if (!firstTime(`exit-hours:${today}`)) return 0;
   // since the last weekend out: a weekend in between kept its hours for this one
   let since = addDays(today, -6);
-  for (let i = 0; i < 8 && staysIn(addDays(since, -1)); i++) since = addDays(since, -7);
+  for (let i = 0; i < 8 && closed(addDays(since, -1)); i++) since = addDays(since, -7);
   const cmd = db().get<{ id: number }>("SELECT id FROM users WHERE role = 'commander' AND active = 1 ORDER BY id LIMIT 1");
   const actor = cmd ? getUserRow(cmd.id) : undefined;
   if (!actor) return 0;

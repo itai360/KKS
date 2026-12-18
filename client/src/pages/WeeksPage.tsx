@@ -362,7 +362,7 @@ export function WeekForm({ week, onClose }: { week?: Week; onClose: () => void }
               <input type="checkbox" checked={weekendIn} onChange={(e) => setWeekendIn(e.target.checked)} />
               <span>
                 הפלוגה סוגרת שבת בסוף השבוע
-                <span className="small muted"> · בשבת שיוצאים, ביום שישי ב-07:00 כל מפק"צ מקבל את השעות ביציאה של הצוערים שלו</span>
+                <span className="small muted"> · נקרא גם מהיומן "תכנון קק"ס כללי" (סגירת שבת). בשבת שיוצאים, ביום שישי ב-07:00 כל מפק"צ מקבל את השעות ביציאה של הצוערים שלו</span>
               </span>
             </label>
           </>

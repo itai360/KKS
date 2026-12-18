@@ -857,6 +857,37 @@ export async function readPlanCalendars(from: string, to: string): Promise<{ rea
   return { reads, from: chosen.length ? 'plan' : 'schedule' };
 }
 
+/** a calendar by its name (as connected to the schedule or chosen for the plans, else its name in Google): its
+ * events for the days given. found false: none by that name; error: found, not read (yet) */
+export async function namedCalendarEvents(named: RegExp, from: string, to: string): Promise<{ found: boolean; error: string | null; events: ExternalEvent[] }> {
+  const zone = tz();
+  const rows = [...db().all<SourceRow>('SELECT id, name, url FROM calendar_sources ORDER BY id'), ...chosenPlanRows().map((r, i) => ({ id: -1 - i, name: r.name, url: r.url }))];
+  const flat = (s: string | null | undefined) => (s ?? '').replace(/["'״׳]/g, '').replace(/\s+/g, ' ').trim();
+  const seen = new Set<string>();
+  let found = false;
+  let error: string | null = null;
+  const events: ExternalEvent[] = [];
+  for (const r of rows) {
+    if (seen.has(r.url)) continue;
+    seen.add(r.url);
+    const known = cache.get(r.url)?.name;
+    if (!named.test(flat(r.name)) && !named.test(flat(known))) {
+      if (known !== undefined) continue;
+      // never read here: its name in Google is known once read
+      const c = await loadSource(r.url);
+      if (!named.test(flat(c.name))) continue;
+    }
+    found = true;
+    const c = await loadSource(r.url);
+    if (!c.root) {
+      error = c.error ?? 'היומן עוד נקרא';
+      continue;
+    }
+    events.push(...expandCached({ ...r, name: r.name || c.name || 'יומן Google' }, c.root, from, to, zone));
+  }
+  return { found, error: found && !events.length ? error : null, events };
+}
+
 // ---------------- course weeks from a calendar ----------------
 // A week is an event whose title starts with "שבוע" (a one-day marker covers
 // the days until the next week), or any event of 3 to 14 days. Events inside

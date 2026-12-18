@@ -8,7 +8,6 @@ import { commanderIds, getUserRow, type UserRow } from './auth';
 import { clock, getSettings, nowIso, tz } from './core';
 import { currentSlot, db } from './db';
 import { learningReminders } from './debriefs';
-import { fridayExitHours } from './exitHours';
 import { morningBrief } from './digest';
 import { changed, logActivity, notify, wakeSnoozed } from './journal';
 import { generateRecurring } from './recurring';
@@ -170,13 +169,6 @@ export function runAutomation(): AutomationResult {
     console.error('[automation] brief', e);
   }
 
-  // 7b. Friday from 07:00, the company going out: each team commander, their cadets' hours at the exit.
-  try {
-    if (!beside) fridayExitHours(now);
-  } catch (e) {
-    console.error('[automation] exit hours', e);
-  }
-
   // 8. Notifications put off until now come back.
   try {
     if (!beside) wakeSnoozed(nowS);
@@ -255,6 +247,8 @@ export function startScheduler(intervalMs = 60_000): void {
     }
     // each one's tasks in their Google calendar follow (taskGoogle.ts)
     void import('./taskGoogle').then((m) => m.syncTaskEvents()).catch((e) => console.error('[task calendar]', e));
+    // Friday, the company going out: the hours at the exit (it reads the planning calendar - exitHours.ts)
+    void import('./exitHours').then((m) => m.fridayExitHours(clock.now())).catch((e) => console.error('[exit hours]', e));
   };
   tick();
   timer = setInterval(tick, intervalMs);
