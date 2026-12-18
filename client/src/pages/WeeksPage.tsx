@@ -305,11 +305,12 @@ export function WeekForm({ week, onClose }: { week?: Week; onClose: () => void }
   const [start, setStart] = useState(defaultStart);
   const [end, setEnd] = useState(week?.endDate ?? addDays(defaultStart, 6));
   const [lead, setLead] = useState<number[]>(week?.leadId ? [week.leadId] : []);
+  const [weekendIn, setWeekendIn] = useState(week?.weekendIn ?? false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setError(null);
     try {
-      const body = isCommander ? { name, topic, goals, startDate: start, endDate: end, leadId: lead[0] ?? null } : { topic, goals };
+      const body = isCommander ? { name, topic, goals, startDate: start, endDate: end, leadId: lead[0] ?? null, weekendIn } : { topic, goals };
       if (week) {
         const patch = changedFields<Record<string, unknown>>({ ...week }, body);
         if (Object.keys(patch).length) await api.patch(`/api/weeks/${week.id}`, patch);
@@ -357,6 +358,13 @@ export function WeekForm({ week, onClose }: { week?: Week; onClose: () => void }
             <Field label="אחראי השבוע" className="span-2">
               <UserPicker value={lead} onChange={setLead} multiple={false} />
             </Field>
+            <label className="check span-2">
+              <input type="checkbox" checked={weekendIn} onChange={(e) => setWeekendIn(e.target.checked)} />
+              <span>
+                הפלוגה סוגרת שבת בסוף השבוע
+                <span className="small muted"> · בשבת שיוצאים, ביום שישי ב-07:00 כל מפק"צ מקבל את השעות ביציאה של הצוערים שלו</span>
+              </span>
+            </label>
           </>
         )}
         <Field label="נושא" className="span-2">

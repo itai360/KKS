@@ -335,6 +335,8 @@ export interface Week {
   endDate: string;
   leadId: number | null;
   leadName: string | null;
+  /** the company stays in for the weekend at the week's end (סגירת שבת); otherwise it goes out */
+  weekendIn: boolean;
   status: WeekStatus;
   approvedAt: string | null;
   approvedByName: string | null;

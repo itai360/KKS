@@ -31,6 +31,7 @@ interface WeekRow {
   start_date: string;
   end_date: string;
   lead_id: number | null;
+  weekend_in: number;
   lead_name: string | null;
   status: Week['status'];
   approved_at: string | null;
@@ -67,6 +68,7 @@ function toWeek(r: WeekRow, prep: Map<number, StaffPrep>): Week {
     endDate: r.end_date,
     leadId: r.lead_id,
     leadName: r.lead_name,
+    weekendIn: !!r.weekend_in,
     status: r.status,
     approvedAt: r.approved_at,
     approvedByName: r.approved_by_name,
@@ -133,6 +135,8 @@ export const weekSchema = z.object({
   startDate: z.string().refine(isDateKey, 'תאריך לא תקין'),
   endDate: z.string().refine(isDateKey, 'תאריך לא תקין'),
   leadId: z.number().int().positive().nullable().optional().default(null),
+  /** the company stays in for the weekend at its end (סגירת שבת) - by default it goes out */
+  weekendIn: z.boolean().optional().default(false),
 });
 
 function checkLead(id: number | null | undefined): void {
@@ -149,7 +153,7 @@ export function createWeek(actor: UserRow, raw: z.input<typeof weekSchema>): num
   const number = w.number ?? inferWeekNumber(w.startDate);
   const id = db().tx(() => {
     const id = db().run(
-      'INSERT INTO weeks(number, name, topic, goals, start_date, end_date, lead_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO weeks(number, name, topic, goals, start_date, end_date, lead_id, weekend_in, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       number,
       w.name,
       w.topic,
@@ -157,6 +161,7 @@ export function createWeek(actor: UserRow, raw: z.input<typeof weekSchema>): num
       w.startDate,
       w.endDate,
       w.leadId,
+      w.weekendIn ? 1 : 0,
       nowIso(),
     ).id;
     logActivity({ weekId: id, userId: actor.id, action: 'week_created', text: `${actor.display_name} יצר את ${w.name}` });
@@ -215,7 +220,7 @@ export function updateWeek(actor: UserRow, id: number, raw: Partial<z.input<type
   if (!canManage(actor, cur)) throw forbidden();
   const patch = patchSchema(weekSchema).parse(raw);
   // The lead may update goals/topic; dates, name and lead belong to the commander (and the staff he lets).
-  if (!may(actor, 'weeks') && (patch.startDate || patch.endDate || patch.leadId !== undefined || patch.name || patch.number !== undefined)) {
+  if (!may(actor, 'weeks') && (patch.startDate || patch.endDate || patch.leadId !== undefined || patch.name || patch.number !== undefined || patch.weekendIn !== undefined)) {
     throw forbidden('רק מפקד הקורס יכול לשנות תאריכים, שם ואחראי');
   }
   checkLead(patch.leadId);
@@ -231,7 +236,7 @@ export function updateWeek(actor: UserRow, id: number, raw: Partial<z.input<type
   }
   db().tx(() => {
     db().run(
-      'UPDATE weeks SET number = ?, name = ?, topic = ?, goals = ?, start_date = ?, end_date = ?, lead_id = ? WHERE id = ?',
+      'UPDATE weeks SET number = ?, name = ?, topic = ?, goals = ?, start_date = ?, end_date = ?, lead_id = ?, weekend_in = ? WHERE id = ?',
       next.number,
       next.name,
       next.topic,
@@ -239,6 +244,7 @@ export function updateWeek(actor: UserRow, id: number, raw: Partial<z.input<type
       next.startDate,
       next.endDate,
       patch.leadId !== undefined ? patch.leadId : cur.leadId,
+      (patch.weekendIn ?? cur.weekendIn) ? 1 : 0,
       id,
     );
     logActivity({ weekId: id, userId: actor.id, action: 'week_updated', text: `${actor.display_name} עדכן את פרטי ${next.name}` });
