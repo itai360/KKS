@@ -66,10 +66,11 @@ export async function fridayExitHours(now: Date): Promise<number> {
     return 0;
   }
   // this weekend, and the eight before it (a weekend closed keeps its hours for the next one out)
-  const plan = await namedCalendarEvents(PLANNING_CALENDAR, addDays(today, -56), addDays(today, 1));
+  const plan = await namedCalendarEvents(PLANNING_CALENDAR, addDays(today, -57), addDays(today, 1));
   if (plan.error) return 0;
   const closedDays = new Set(plan.events.filter((e) => STAYS_WORDS.test(e.title)).map((e) => e.date));
-  const closed = (fri: string) => closedDays.has(fri) || closedDays.has(addDays(fri, 1)) || staysIn(fri);
+  // its Thursday too: an event "סוגרים שבת" with hours, from Thursday, is kept on the day it starts
+  const closed = (fri: string) => closedDays.has(addDays(fri, -1)) || closedDays.has(fri) || closedDays.has(addDays(fri, 1)) || staysIn(fri);
   sentOn.add(today);
   if (closed(today)) {
     firstTime(`exit-hours:${today}`);

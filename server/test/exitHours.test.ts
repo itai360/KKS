@@ -90,4 +90,14 @@ describe('hours at the exit', () => {
     expect(await friday('2026-10-16')).toBe(1);
     expect(exits(c.ids.s1).map((n) => n.title)).toEqual(['שעות ביציאה היום: עומר שלו - שעה']);
   });
+
+  it('"סוגרים שבת" in the planning calendar - also an event with hours that starts on Thursday', async () => {
+    const { a } = await teams();
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'X-WR-CALNAME:תכנון קקס כללי', 'BEGIN:VEVENT', 'DTSTART;TZID=Asia/Jerusalem:20261008T180000', 'DTEND;TZID=Asia/Jerusalem:20261010T200000', 'DTSTAMP:20260901T000000Z', 'UID:closed@google.com', 'SUMMARY:סוגרים שבת - פלוגה ב', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    setCalendarFetcher(async () => ics);
+    db().run("INSERT INTO calendar_sources(name, url, created_at) VALUES ('', 'https://calendar.google.com/calendar/ical/plan2%40group.calendar.google.com/private-y/basic.ics', '2026-10-01')");
+    await punish(a, 'שעה ביציאה', '2026-10-05');
+    expect(await friday('2026-10-09')).toBe(0);
+    expect(await friday('2026-10-16')).toBe(1);
+  });
 });
