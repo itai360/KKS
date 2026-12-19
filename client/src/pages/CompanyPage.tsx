@@ -40,7 +40,7 @@ import {
   type Score,
   type StaffObservation,
 } from '@shared/observation';
-import { CATEGORY_INFO, TRACK_STAGES, weekRange, type StageKey, type TakpatzCompanyRow } from '@shared/takpatz';
+import { CATEGORY_INFO, TRACK_STAGES, weekRange, type StageKey, type TakpatzCompanyRow, type TakpatzTrackRow } from '@shared/takpatz';
 import { emptyStaffFeedback, PERIOD_LABELS, periodHeading, type StaffFeedbackForm } from '@shared/staffFeedback';
 import type { Experience, User } from '@shared/types';
 import { StaffFeedbackEditor } from '../components/StaffFeedbackEditor';
@@ -505,20 +505,30 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
 // ---------------- ס' מ"פ and קב"ט ----------------
 
 function CompanyRoles() {
-  const { data, error, loading } = useApi<{ experiences: Experience[]; tracking: TakpatzCompanyRow[] }>('/api/company-roles', ['cadets', 'tasks', 'takpatz', 'weeks', 'users']);
-  const [stage, setStage] = useState<{ row: TakpatzCompanyRow; key: StageKey } | null>(null);
+  const { data, error, loading } = useApi<{ experiences: Experience[]; tracking: TakpatzCompanyRow[]; stages?: Record<number, TakpatzTrackRow> }>('/api/company-roles', ['cadets', 'tasks', 'takpatz', 'weeks', 'users']);
+  const [stage, setStage] = useState<{ row: TakpatzTrackRow; key: StageKey } | null>(null);
+  const toast = useToast();
   const mutate = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
       emitLocalChange('takpatz');
       return true;
-    } catch {
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : 'השמירה לא הצליחה', tone: 'red' });
       return false;
     }
   };
-  if (loading && !data) return <Loading rows={3} />;
   const experiences = data?.experiences ?? [];
-  const tracking = data?.tracking ?? [];
+  const marks = data?.stages ?? {};
+  // a row of the takpatz already shown with its experience above is marked there - one place for each
+  const tracking = useMemo(() => {
+    const shown = Object.values(data?.stages ?? {});
+    const placements = new Set(shown.map((r) => r.placementId).filter(Boolean));
+    const rows = new Set(shown.map((r) => r.trackingId).filter(Boolean));
+    return (data?.tracking ?? []).filter((r) => !(r.placementId && placements.has(r.placementId)) && !(r.trackingId && rows.has(r.trackingId)));
+  }, [data]);
+  const allTracking = data?.tracking.length ?? 0;
+  if (loading && !data) return <Loading rows={3} />;
   return (
     <div className="col gap-16">
       <ErrorBox error={error} />
@@ -532,7 +542,9 @@ function CompanyRoles() {
           <BulkScope entity="experiences" noun="התנסויות" topics={['cadets', 'tasks']} ids={experiences.filter((x) => x.canEdit).map((x) => x.id)} actions={[{ key: 'delete', label: 'מחיקה', icon: 'trash', danger: true, confirm: 'למחוק {n} התנסויות?' }]}>
             <div className="grid-2">
               {experiences.map((x) => (
-                <ExperienceCard key={x.id} x={x} />
+                <ExperienceCard key={x.id} x={x}>
+                  {marks[x.id] && <ExperienceStages row={marks[x.id]} onOpen={(key) => setStage({ row: marks[x.id], key })} />}
+                </ExperienceCard>
               ))}
             </div>
           </BulkScope>
@@ -541,7 +553,11 @@ function CompanyRoles() {
       <section className="col gap-8">
         <h2 className="h-sec">מעקב מהתקפ״צ</h2>
         {!tracking.length ? (
-          <Empty icon="board" title="אין צוערים שנבחרו לס׳ מ״פ או לקב״ט בתקפ״צ" />
+          allTracking ? (
+            <p className="tiny muted">כל ההתנסויות של ס׳ מ״פ וקב״ט מהתקפ״צ מופיעות למעלה, ושם מסמנים את השלבים שלהן.</p>
+          ) : (
+            <Empty icon="board" title="אין צוערים שנבחרו לס׳ מ״פ או לקב״ט בתקפ״צ" />
+          )
         ) : (
           <div className="table-wrap">
             <table className="table obs-roles">
@@ -585,6 +601,21 @@ function CompanyRoles() {
         )}
       </section>
       {stage && <StageEditor row={stage.row} stage={stage.key} onClose={() => setStage(null)} mutate={mutate} />}
+    </div>
+  );
+}
+
+/** the five stages of an experience (הורדת התנסות, א.ת, ביצוע, כתיבת משוב, העברת משוב) on its card: the same marks as
+ * its row in the takpatz's tracking - a tap opens the stage for its status, a date and a word */
+function ExperienceStages({ row, onOpen }: { row: TakpatzTrackRow; onOpen: (key: StageKey) => void }) {
+  return (
+    <div className="tk-track-stages" role="group" aria-label="שלבי ההתנסות">
+      {TRACK_STAGES.map((s) => (
+        <div key={s.key} className="tk-track-stage">
+          <span className="tiny muted">{s.label}</span>
+          <StageCell row={row} stage={s.key} onOpen={() => onOpen(s.key)} />
+        </div>
+      ))}
     </div>
   );
 }

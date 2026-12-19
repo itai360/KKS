@@ -102,7 +102,7 @@ import { cadetsFromSpreadsheet, downloadGoogleSheet, downloadGoogleSheetNamed } 
 import { deleteSocioRound, importSocio, previewSocio, readSocioSheets, socioOfCadet, socioRound, updateSocioRound } from './sociometric';
 import { addWeeklyItem, addWeeklyItems, deleteWeeklyItem, holdWeekly, reopenWeekly, updateWeeklyItem, weeklyTarget, weeklyView } from './weekly';
 import { createObservation, deleteObservation, listObservations, updateObservation } from './observations';
-import { companyRoleTracking } from './takpatz';
+import { companyRoleTracking, experienceTracks } from './takpatz';
 import { isCompanyRole } from '../../shared/observation';
 import { deleteGuide, disciplineLog, disciplineOverview, fetchDocument, getGuide, guideFromFile, guideFromLink, saveGuide, setEnforced } from './discipline';
 import { importDocument } from './debriefTemplate';
@@ -449,7 +449,9 @@ export function v3Router(): Router {
   // the company roles (ס' מ"פ, קב"ט): their experiences, and their rows in the teams' takpatz
   r.get('/company-roles', (req, res) => {
     const tracking = companyRoleTracking(me(req));
-    res.json({ experiences: listExperiences(me(req)).filter((x) => isCompanyRole(x.role)), tracking });
+    const experiences = listExperiences(me(req)).filter((x) => isCompanyRole(x.role));
+    // each experience's stages, the same marks as its row in the takpatz
+    res.json({ experiences, tracking, stages: experienceTracks(me(req), experiences) });
   });
 
   // ---------------- experiences ----------------

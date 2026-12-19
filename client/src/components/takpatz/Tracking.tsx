@@ -53,7 +53,8 @@ export function StageEditor({ row, stage, onClose, mutate }: { row: TakpatzTrack
   const [error, setError] = useState<string | null>(null);
   const label = TRACK_STAGES.find((s) => s.key === stage)!.label;
   const save = async () => {
-    const target = row.placementId ? { placementId: row.placementId } : { trackingId: row.trackingId };
+    // an experience of the company commander's page is saved by it (to its takpatz row, made at its first mark)
+    const target = row.experienceId ? { experienceId: row.experienceId } : row.placementId ? { placementId: row.placementId } : { trackingId: row.trackingId };
     const ok = await mutate(() => api.put('/api/takpatz/stages', { ...target, stage, status, date: date || null, note: note.trim() }));
     if (ok) onClose();
     else setError('השמירה לא הצליחה - נסו שוב');
