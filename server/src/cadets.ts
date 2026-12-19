@@ -37,6 +37,7 @@ import { cleanAnswers, isTalkType, talkText } from '../../shared/talks';
 import { createTasks, isoDateTime, updateTask, weekForDate } from './taskService';
 import { may } from './abilities';
 import { weaponFormsOf } from './weaponForms';
+import { experienceTracks } from './takpatz';
 
 const today = () => localDateKey(clock.now(), tz());
 
@@ -1321,9 +1322,12 @@ export function listExperiences(actor: UserRow, f: { cadetId?: number; mentorId?
   if (f.cadetId) (where.push('x.cadet_id = ?'), params.push(f.cadetId));
   if (f.mentorId) (where.push('x.mentor_id = ?'), params.push(f.mentorId));
   if (f.weekId) (where.push('x.week_id = ?'), params.push(f.weekId));
-  return db()
+  const list = db()
     .all<ExperienceRow>(`${EXP_BASE} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY x.start_date DESC, x.id DESC`, ...params)
     .map((x) => toExperience(actor, x));
+  // each with its stages, as the takpatz's tracking has them
+  const tracks = experienceTracks(actor, list);
+  return list.map((x) => ({ ...x, track: tracks[x.id] ?? null }));
 }
 
 function experienceRow(id: number): ExperienceRow {

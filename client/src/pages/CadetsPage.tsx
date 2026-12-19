@@ -725,7 +725,7 @@ function CadetExperiences({ experiences }: { experiences: Experience[] }) {
 
 export function CadetPage() {
   const { id } = useParams();
-  const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks', 'weeks', 'users', 'settings']);
+  const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks', 'weeks', 'users', 'settings', 'takpatz']);
   const teams = useApi<Team[]>('/api/teams', ['cadets']);
   const { user, readOnly } = useSession();
   const newTask = useNewTask();
