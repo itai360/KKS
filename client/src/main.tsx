@@ -7,6 +7,8 @@ import './smart.css';
 import './takpatz.css';
 // the app's colours, over all of the above: warm and quiet, black for what is pressed, coral for what is chosen
 import './look.css';
+// one type scale, one field and the app's own accents on every screen, the calendar's too - last of all
+import './unify.css';
 import { App } from './App';
 import { reportIssue } from './lib/api';
 import { watchInstall } from './lib/install';

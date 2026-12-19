@@ -152,16 +152,30 @@ export async function fetchFile(url: string, retried = false): Promise<{ name: s
   return { name: m ? decodeURIComponent(m[1]) : 'file', data: await res.blob() };
 }
 
+// A change the server took: every screen open on this device (and in the browser's other tabs) shows it at
+// once - not only the screen that saved it, and not only after the next sync (lib/realtime.ts listens).
+const savedListeners = new Set<() => void>();
+export function onSaved(fn: () => void): () => void {
+  savedListeners.add(fn);
+  return () => savedListeners.delete(fn);
+}
+function saved<T>(answer: T): T {
+  savedListeners.forEach((l) => l());
+  return answer;
+}
+
 // A double click (or an impatient second tap) sends the same change twice; while the
 // first is on its way, the second one waits for its answer instead of creating a copy.
 const sending = new Map<string, Promise<unknown>>();
 function change<T>(method: string, url: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
   const what = body instanceof File ? `${body.name}|${body.size}|${body.lastModified}` : body instanceof Blob || body instanceof ArrayBuffer ? null : JSON.stringify(body ?? null);
-  if (what === null) return request<T>(method, url, body, headers);
+  if (what === null) return request<T>(method, url, body, headers).then(saved);
   const key = `${method} ${url} ${what}`;
   const pending = sending.get(key);
   if (pending) return pending as Promise<T>;
-  const p = request<T>(method, url, body, headers).finally(() => sending.delete(key));
+  const p = request<T>(method, url, body, headers)
+    .then(saved)
+    .finally(() => sending.delete(key));
   sending.set(key, p);
   return p;
 }
