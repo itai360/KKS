@@ -27,6 +27,7 @@ import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, 
 import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team, CadetPunishments, WeekPunishment, WeekPunishments } from '../../shared/types';
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, HttpError, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
+import { cadetAbsences } from './cadetAbsences';
 import { db } from './db';
 import { enforcedCase, inThresholdWeek, ladderStepOn, THRESHOLD_WHY, WEAPON_LEFT_WHY } from './discipline';
 import { referForDiscipline } from './evaluations';
@@ -1070,6 +1071,7 @@ export function cadetDetail(actor: UserRow, id: number): CadetDetail {
       .map((r) => ({ date: r.occurred_on, criterion: r.category || 'כללי', score: r.score as number }))
       .sort((a, b) => a.date.localeCompare(b.date)),
     weaponForms: weaponFormsOf(actor, c),
+    absences: cadetAbsences(actor, id, canManageCadet(actor, c)),
   };
 }
 

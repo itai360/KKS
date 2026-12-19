@@ -15,7 +15,7 @@ import {
   STANDING_TONES,
   type CommitteeDecision,
 } from '@shared/constants';
-import { absencesWord, absenceTotals, daysWord, type CadetAbsence } from '@shared/absences';
+import { absencesWord, absenceTotals, absenceWhat, daysWord, type CadetAbsence } from '@shared/absences';
 import { shortDate } from '@shared/dates';
 import { scoreText } from '@shared/experienceFeedback';
 import type { Committee, CommitteeDetail, EvaluationFile, EvaluationListItem, Team } from '@shared/types';
@@ -508,8 +508,8 @@ function AbsencesCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: Eva
             {list.map((a) => (
               <div key={a.id} className="small row gap-6 absence-row">
                 <span className="grow">
+                  {absenceWhat(a) && <b>{absenceWhat(a)} · </b>}
                   {dateRange(a)} · {daysWord(a.days)}
-                  {a.note ? ` - ${a.note}` : ''}
                   {a.authorName ? <span className="muted"> ({a.authorName})</span> : null}
                 </span>
                 {onFile && a.canDelete && (
