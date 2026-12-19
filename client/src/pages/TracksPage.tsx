@@ -107,7 +107,7 @@ function TrackCard({ t, previous }: { t: Track; previous: PreviousTrackDebriefs 
             <div className={`card week-card track-card holdable${t.totalTasks === 0 ? ' is-empty' : ''}${menu.lifted ? ' is-lifted' : ''}`} {...openable(unlessHeld(menu, () => navigate(`/tracks/${t.id}`)))} {...menu.bind}>
               <div>
                 <div className="row gap-6 wrap">
-                  <span className="strong" style={{ fontSize: 19 }}>
+                  <span className="strong" style={{ fontSize: 20 }}>
                     {t.name}
                   </span>
                   <PlansReviewedBadge value={t.plansReviewed} />

@@ -1,0 +1,87 @@
+/*
+ * One look across every screen, over all the sheets before it (imported last, in main.tsx).
+ *
+ * Type: one typeface (--font, set in apple.css; look.css points --mono and --display at it) and one scale
+ * of sizes - 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 22, then the large figures. No half pixels: a size
+ * between two steps (12.5, 13.5...) read as a slightly different face beside its neighbour. Weights: 400,
+ * 500, 600 and 700 (no 800).
+ *
+ * Fields: every text box, list and date or time field is the same box - the app's field colour, a 10px
+ * corner, the same text size - also in the calendar's editor, which had Google's blue-grey boxes with
+ * square corners. A compact field (filters above a list) is 34px high with 14px text and the small button's corner,
+ * the same everywhere.
+ *
+ * The calendar's accents: its buttons, links and selection were Google's blue while every other screen is
+ * black and warm greys. They take the app's own tint now, so a button looks the same on every screen.
+ */
+
+/* ---------------- the calendar's accents: the app's own ---------------- */
+
+:root:not([data-unify-off]),
+:root[data-theme='dark'],
+:root[data-theme='light'] {
+  --g-blue: var(--tint);
+  --g-blue-hover: var(--primary-hover);
+  --g-on-blue: var(--paper);
+  --g-blue-soft: var(--tint-bg);
+  --g-on-blue-soft: var(--ink);
+  --g-field: var(--field);
+  --g-field-hover: var(--fill-2);
+}
+
+/* Google's buttons: the app's own shape (the corner and text of .btn) */
+.btn.g-filled-btn,
+.btn.g-text-btn {
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.btn.g-filled-btn,
+.btn.g-filled-btn:where([data-dark]),
+:root[data-theme='dark'] .btn.g-filled-btn {
+  color: var(--g-on-blue);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .btn.g-filled-btn {
+    color: var(--g-on-blue);
+  }
+}
+.btn.g-filled-btn.is-danger {
+  background: var(--red);
+  color: #fff;
+}
+
+/* ---------------- fields ---------------- */
+
+/* a date or a time is a field like any other: the same face and text size as the name beside it
+   (styles.css set them smaller, in the figures' face) */
+.input:is([type='date'], [type='time'], [type='datetime-local']) {
+  font-family: var(--font);
+  font-size: 16px;
+}
+
+/* the calendar's editor and quick create: the app's field, with its corner */
+.g-editor :is(.input, .select, .textarea),
+.g-recur :is(.input, .select),
+.g-qc :is(.input, .select, .textarea),
+.g-set-select {
+  border-radius: 10px;
+}
+.g-editor :is(.input, .select, .textarea),
+.g-recur :is(.input, .select),
+.g-set-select {
+  font-size: 16px;
+}
+.g-ed-title {
+  border-radius: 10px 10px 0 0;
+}
+
+/* compact fields above a list: one height and one text size on every screen */
+.filters .select,
+.filters .input,
+.layer-filter :is(.select, .combo-input),
+.select.tk-filter {
+  height: 34px;
+  font-size: 14px;
+  border-radius: 9px;
+}

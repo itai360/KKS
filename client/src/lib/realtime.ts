@@ -1,7 +1,7 @@
 // Section 51 - changes made by anyone appear immediately for everyone.
 
 import type { Notification } from '@shared/types';
-import { noteVersion, seenDataVersion, sessionLost, versionHeaders } from './api';
+import { noteVersion, onSaved, seenDataVersion, sessionLost, versionHeaders } from './api';
 import { todayKey } from './format';
 
 type ChangeListener = (topics: string[]) => void;
@@ -54,9 +54,16 @@ function startStream(): void {
 // The serverless deployment keeps no connection open: ask every few seconds
 // whether anything changed, and for new notifications.
 let polling = false;
+// asked while a sync was on its way (a change saved meanwhile): one more right after it, since the one on
+// its way may have been read before the change
+let pollAgain = false;
 async function poll(): Promise<void> {
   // one sync at a time: a tab coming back and the timer at once ask once
-  if (document.hidden || !wanted || polling) return;
+  if (document.hidden || !wanted) return;
+  if (polling) {
+    pollAgain = true;
+    return;
+  }
   polling = true;
   const mine = generation;
   try {
@@ -83,9 +90,40 @@ async function poll(): Promise<void> {
     if (mine === generation) setOnline(false);
   } finally {
     polling = false;
+    if (pollAgain && mine === generation) {
+      pollAgain = false;
+      void poll();
+    }
   }
 }
 const onVisible = () => void poll();
+
+// ---------------- a change saved here ----------------
+// The serverless deployment has no stream: without this, a change saved on one screen reached the other
+// screens open on the same device (the counts in the menu, a list beside an open task, the calendar under
+// a dialog) only at the next sync, up to 8 seconds later. Now a save asks for a sync at once - its newer
+// version refreshes every screen - and tells the browser's other tabs of the app to do the same.
+// a moment after the last save (a field saved as it is typed saves often), and one such sync every 1.5s at most
+const SAVED_SYNC_MS = 300;
+const SAVED_GAP_MS = 1500;
+let savedTimer: ReturnType<typeof setTimeout> | null = null;
+let lastSavedSync = 0;
+const tabs: BroadcastChannel | null = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('kks-sync');
+function syncSoon(): void {
+  if (!wanted || !pollTimer) return;
+  if (savedTimer) clearTimeout(savedTimer);
+  const wait = Math.max(SAVED_SYNC_MS, lastSavedSync + SAVED_GAP_MS - Date.now());
+  savedTimer = setTimeout(() => {
+    savedTimer = null;
+    lastSavedSync = Date.now();
+    void poll();
+  }, wait);
+}
+onSaved(() => {
+  syncSoon();
+  tabs?.postMessage('saved');
+});
+if (tabs) tabs.onmessage = () => syncSoon();
 // the browser knows first when the network goes and comes back
 const onNetworkLost = () => setOnline(false);
 const onNetworkBack = () => void poll();
@@ -172,6 +210,9 @@ export function disconnectRealtime(): void {
   source = null;
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = null;
+  if (savedTimer) clearTimeout(savedTimer);
+  savedTimer = null;
+  pollAgain = false;
   document.removeEventListener('visibilitychange', onVisible);
   window.removeEventListener('offline', onNetworkLost);
   window.removeEventListener('online', onNetworkBack);

@@ -1668,7 +1668,7 @@ function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet
           ) : (
             <>
               {r.body && (
-                <p className="mt-8" style={{ whiteSpace: 'pre-wrap', fontSize: 14.5 }}>
+                <p className="mt-8" style={{ whiteSpace: 'pre-wrap', fontSize: 15 }}>
                   {r.body}
                 </p>
               )}

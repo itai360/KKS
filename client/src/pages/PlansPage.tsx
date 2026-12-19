@@ -157,7 +157,7 @@ export function PlansPage() {
                       {changed && <span className="badge t-yellow">השתנה מאז האישור</span>}
                       {edited && <span className="badge">נערך</span>}
                     </div>
-                    <div className="strong mt-8" style={{ fontSize: 19 }}>
+                    <div className="strong mt-8" style={{ fontSize: 20 }}>
                       {w.name}
                     </div>
                     {w.topic && <div className="small muted">{w.topic}</div>}
@@ -221,7 +221,7 @@ function TrackPlans({ tracks }: { tracks: TrackPlanListItem[] }) {
                 {changed && <span className="badge t-yellow">השתנה מאז האישור</span>}
                 {edited && <span className="badge">נערך</span>}
               </div>
-              <div className="strong mt-8" style={{ fontSize: 19 }}>
+              <div className="strong mt-8" style={{ fontSize: 20 }}>
                 ציר {t.name}
               </div>
               <div className="small muted">{t.leadName ? `אחראי: ${t.leadName}` : 'ללא אחראי'}</div>

@@ -814,7 +814,7 @@ function ItemColumn({
               <>
                 {/* its edit and delete beside it, not on a line of their own */}
                 <div className="debrief-item-line">
-                  <div className="update-body grow" style={{ fontSize: 14.5 }}>
+                  <div className="update-body grow" style={{ fontSize: 15 }}>
                     {i.body}
                   </div>
                   {canEdit && tools(i)}
