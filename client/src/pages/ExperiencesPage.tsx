@@ -17,6 +17,7 @@ import { zipStore } from '@shared/zip';
 import { shareOrSave } from '../lib/download';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
+import { ExperienceStages } from '../components/takpatz/Tracking';
 import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Select } from '../components/ui';
 import { api } from '../lib/api';
 import { dateKeyOf, todayKey } from '../lib/format';
@@ -96,7 +97,7 @@ function saveView(v: ExpView): void {
 
 export function ExperiencesPage() {
   const { user, settings, isCommander } = useSession();
-  const { data: allData, error, loading } = useApi<Experience[]>('/api/experiences', ['cadets', 'tasks', 'weeks', 'users']);
+  const { data: allData, error, loading } = useApi<Experience[]>('/api/experiences', ['cadets', 'tasks', 'weeks', 'users', 'takpatz']);
   // the company commander follows ס' מ"פ and קב"ט on the company commander's page (מ"פ), not here
   const data = useMemo(() => (isCommander ? allData?.filter((x) => !isCompanyRole(x.role)) : allData), [allData, isCommander]);
   const [view, setView] = useState<ExpView>(readView);
@@ -269,6 +270,18 @@ export function ExperienceCard({ x, compact, leaving, children }: { x: Experienc
     }
     wasStatus.current = x.status;
   }, [x.status]);
+  const toast = useToast();
+  // a stage marked here is the takpatz's too: both screens refresh
+  const markStage = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+      emitLocalChange('takpatz', 'cadets');
+      return true;
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : 'השמירה לא הצליחה', tone: 'red' });
+      return false;
+    }
+  };
   const p = PHASE[x.phase];
   // the feedback given in the format comes as a Word file too - and before it is given, its form to fill in
   const wordFile = x.status === 'done' ? x.canSeeFeedback && !!(x.feedbackForm || x.strengths || x.improvements || x.feedback) : x.canGiveFeedback || x.canEdit;
@@ -312,6 +325,7 @@ export function ExperienceCard({ x, compact, leaving, children }: { x: Experienc
           <div className="tiny muted mt-8">משוב: {x.evaluatedByName}</div>
         </div>
       )}
+      {x.track && <ExperienceStages row={x.track} mutate={markStage} />}
       {children}
       {(x.canGiveFeedback || x.canEdit || wordFile) && (
         <div className="row gap-6 mt-12 wrap">

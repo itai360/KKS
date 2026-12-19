@@ -316,3 +316,22 @@ export function Tracking({ view, filter, setFilter, mutate }: { view: TakpatzTea
     </div>
   );
 }
+
+/** the five stages of an experience (הורדת התנסות, א.ת, ביצוע, כתיבת משוב, העברת משוב) on its card: the same marks as
+ * its row in the takpatz's tracking - a tap opens the stage for its status, a date and a word */
+export function ExperienceStages({ row, mutate }: { row: TakpatzTrackRow; mutate: Mutate }) {
+  const [editing, setEditing] = useState<StageKey | null>(null);
+  return (
+    <>
+      <div className="tk-track-stages" role="group" aria-label="שלבי ההתנסות">
+        {TRACK_STAGES.map((s) => (
+          <div key={s.key} className="tk-track-stage">
+            <span className="tiny muted">{s.label}</span>
+            <StageCell row={row} stage={s.key} onOpen={() => setEditing(s.key)} />
+          </div>
+        ))}
+      </div>
+      {editing && <StageEditor row={row} stage={editing} onClose={() => setEditing(null)} mutate={mutate} />}
+    </>
+  );
+}
