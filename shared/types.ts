@@ -1682,6 +1682,8 @@ export interface CadetDetail {
   scores: { date: string; criterion: string; score: number }[];
   /** the exceptional-weapon forms the person may see (the team's commander, the course commander, who wrote one) */
   weaponForms: WeaponFormSummary[];
+  /** the cadet's absences (חיסורים), the latest first */
+  absences: CadetAbsence[];
 }
 
 /** an exceptional-weapon form of a cadet, in their file */
