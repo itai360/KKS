@@ -184,6 +184,9 @@ export interface TakpatzTrackRow {
   key: string;
   trackingId: number | null;
   placementId: number | null;
+  /** an experience of the experiences screen this row is shown for (the company commander's page): its marks are
+   * saved by it - to its placement's row in the takpatz, or one kept for it */
+  experienceId?: number;
   cadetId: number;
   cadetName: string;
   label: string;

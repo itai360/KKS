@@ -256,7 +256,7 @@ function Period({ x }: { x: Experience }) {
   );
 }
 
-export function ExperienceCard({ x, compact, leaving }: { x: Experience; compact?: boolean; leaving?: LeavePhase }) {
+export function ExperienceCard({ x, compact, leaving, children }: { x: Experience; compact?: boolean; leaving?: LeavePhase; children?: ReactNode }) {
   const [feedback, setFeedback] = useState(false);
   const [editing, setEditing] = useState(false);
   // the feedback just given: the card turns done with a glow (and a buzz) - the moment, not every visit
@@ -312,6 +312,7 @@ export function ExperienceCard({ x, compact, leaving }: { x: Experience; compact
           <div className="tiny muted mt-8">משוב: {x.evaluatedByName}</div>
         </div>
       )}
+      {children}
       {(x.canGiveFeedback || x.canEdit || wordFile) && (
         <div className="row gap-6 mt-12 wrap">
           {wordFile && <FeedbackWordButton x={x} small />}
