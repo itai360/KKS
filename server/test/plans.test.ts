@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PlanDocument, PlanEvent, PlansOverview, ThreeWeekPlan, TrackPlanDocument } from '../../shared/types';
-import { classify, joinHe, readEvents } from '../src/plans';
+import { classify, isMainEvent, joinHe, readEvents } from '../src/plans';
 import { calendarReadsSettled, forgetCalendarCopies, setCalendarFetcher, setCalendarWaits } from '../src/calendar';
 import { db } from '../src/db';
 import { at, newTask, setup, staffMay, type Ctx } from './helpers';
@@ -277,6 +277,26 @@ describe("a training track's plan", () => {
     expect((await trackDoc(all.find((t) => t.name === 'ניווטים')!.id)).events.map((e) => e.title)).toEqual(['ניווט לילה']);
   });
 
+  it('knows the main events - exams, quizzes, כש"ג סף/אמצע/סוף, ועדות, מארס, exercises, navigations', () => {
+    const main = (t: string) => isMainEvent(classify(t), t);
+    for (const t of ['כש"ג סף', 'כש״ג אמצע', 'כש"ג - סוף', 'בוחן ניווט', 'בחמ"ס', 'בחנים בטופוגרפיה', 'מבחן מסכם']) {
+      expect(classify(t), t).toBe('exam');
+      expect(main(t), t).toBe(true);
+    }
+    expect(main('ועדות הערכה')).toBe(true);
+    expect(main('ועדת אמצע')).toBe(true);
+    expect(main('מארס טורקי')).toBe(true);
+    expect(main('תרגיל מסכם')).toBe(true);
+    expect(main('ניווט לילה')).toBe(true);
+    expect(main('טקס אמצע קורס')).toBe(true);
+    // training, a lesson and a debrief are not
+    expect(classify('כש"ג פלוגתי')).toBe('physical');
+    expect(main('כש"ג פלוגתי')).toBe(false);
+    expect(main('שיעור ניווט')).toBe(false);
+    expect(main('תחקיר תרגיל התקפה')).toBe(false);
+    expect(main('ארוחת צהריים')).toBe(false);
+  });
+
   it('a track without a lead or activities says so among its risks', async () => {
     const trackId = (await c.cmd.post('/api/tracks', { name: 'ציר בלי כלום' })).body.id as number;
     const d = await trackDoc(trackId);
@@ -379,6 +399,17 @@ describe('the three-week plan', () => {
     expect(d.bluf.text).toContain('בתקופה: 2 מבחנים, 3 פעילויות שטח, טקס אחד ופעילות לילה אחת.');
     expect(d.bluf.text).toContain('0 מתוך 4 התוכניות השבועיות אושרו.');
     expect(d.status).toBe('draft');
+  });
+
+  it('names the main events of each week - and puts them in the milestones, a committee too', async () => {
+    await event('ועדות הערכה', '2026-10-13', '09:00', '12:00', c.ids.s1);
+    await event('כש"ג סף', '2026-10-14', '06:00', '07:30', c.ids.s1);
+    const d = await tw();
+    const mainOf = (i: number) => d.weeks[i].key.filter((e) => e.main).map((e) => e.title);
+    // the range is a key block, not a main event
+    expect(mainOf(0)).toEqual(['ניווט לילה', 'תרגיל התקפה', 'מבחן עקרונות']);
+    expect(mainOf(1)).toEqual(['ועדות הערכה', 'כש"ג סף']);
+    expect(d.milestones.map((e) => e.title)).toEqual(expect.arrayContaining(['ועדות הערכה', 'כש"ג סף', 'מטווח הפעלת כוח']));
   });
 
   it("does not leave out a weekend between weeks: it is the week before's", async () => {

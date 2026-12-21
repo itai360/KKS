@@ -70,6 +70,8 @@ function Readiness({ w }: { w: Week }) {
 function WeekCard({ part, today, previous }: { part: ThreeWeekWeek; today: string; previous: PreviousWeekDebriefs | null }) {
   const { week: w, plan, key } = part;
   const now = w.startDate <= today && w.endDate >= today;
+  const main = key.filter((e) => e.main);
+  const shown = main.length ? main : key.slice(0, 5);
   return (
     <div className={`plan-week tw-week${now ? ' this' : ''}`}>
       <div className="row gap-6 wrap">
@@ -95,18 +97,27 @@ function WeekCard({ part, today, previous }: { part: ThreeWeekWeek; today: strin
           <Readiness w={w} />
         </span>
       </div>
-      {key.length ? (
-        <ul>
-          {key.slice(0, 5).map((e) => (
-            <li key={e.key}>
-              <span className="mono tiny">{shortDate(e.date)}</span> {e.title} <span className={`plan-kind k-${e.kind}`}>{KIND_LABELS[e.kind]}</span>
-            </li>
-          ))}
-        </ul>
+      {/* the week's main events (exams, כש"ג, committees, exercises, navigations...) - all of them; a week
+          without one, its first key events */}
+      {shown.length ? (
+        <>
+          {main.length > 0 && <div className="tiny muted mt-8">מופעים עיקריים</div>}
+          <ul>
+            {shown.map((e) => (
+              <li key={e.key}>
+                <span className="mono tiny">
+                  {shortDate(e.date)}
+                  {e.endDate !== e.date && `-${shortDate(e.endDate)}`}
+                </span>{' '}
+                {main.length > 0 ? <b>{e.title}</b> : e.title} <span className={`plan-kind k-${e.kind}`}>{KIND_LABELS[e.kind]}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : (
         <div className="small muted mt-8">אין עדיין אירועי מפתח</div>
       )}
-      {key.length > 5 && <div className="tiny muted">ועוד {key.length - 5} אירועי מפתח</div>}
+      {key.length > shown.length && <div className="tiny muted">ועוד {key.length - shown.length} אירועי מפתח</div>}
     </div>
   );
 }
@@ -653,7 +664,7 @@ export function ThreeWeekPage() {
             <WeekDays key={p.week.id} part={p} next={doc.weeks[i + 1]?.week} all={allKey} today={today} onRemove={(e) => void remove(e)} onDay={(days) => setAdding({ days })} />
           ))}
           <p className="tiny muted no-print">
-            הלבנות העיקריות, מהלו"ז של הקורס ומיומן התוכנית: מבחנים, טקסים, תרגילים, ניווטים, מטווחים, ביקורים ובלוקים של כמה ימים. שיעורים, שגרה ופעילויות קטנות לא נכנסים מעצמם - אירוע חשוב מהם מוסיפים בלחיצה על היום, או ב"הוספת אירוע מהלו"ז" (מסומן <Icon name="tack" size={11} />), ואירוע שלא צריך מוציאים ב-×. <Link to="/schedule">ללו"ז המלא</Link>
+            הלבנות העיקריות, מהלו"ז של הקורס ומיומן התוכנית: מבחנים ובחנים, כש"ג, ועדות, טקסים, תרגילים, ניווטים, מטווחים, ביקורים ובלוקים של כמה ימים. שיעורים, שגרה ופעילויות קטנות לא נכנסים מעצמם - אירוע חשוב מהם מוסיפים בלחיצה על היום, או ב"הוספת אירוע מהלו"ז" (מסומן <Icon name="tack" size={11} />), ואירוע שלא צריך מוציאים ב-×. <Link to="/schedule">ללו"ז המלא</Link>
           </p>
         </section>
 
@@ -697,7 +708,7 @@ export function ThreeWeekPage() {
             </table>
           ) : (
             <p className="muted">
-              אין עדיין מבחנים, טקסים, תרגילים, ניווטים או מטווחים בלו"ז של התקופה. <Link className="no-print" to="/schedule">ללו"ז</Link>
+              אין עדיין מבחנים, כש"ג, ועדות, טקסים, תרגילים, ניווטים או מטווחים בלו"ז של התקופה. <Link className="no-print" to="/schedule">ללו"ז</Link>
             </p>
           )}
           <h3>מוכנות לפי שבוע</h3>

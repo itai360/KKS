@@ -2114,6 +2114,8 @@ export interface PlanEvent {
   /** the preparation tasks of a course event; null for an event from a connected calendar */
   prep: { done: number; total: number } | null;
   source: 'course' | 'calendar';
+  /** one of the course's main events (exams, כש"ג, committees, exercises, navigations...) - named in a glance */
+  main?: boolean;
   /** added by hand to the key schedule (not one of the main blocks by itself) */
   pinned?: boolean;
   /** one of the main blocks by itself, taken out of the key schedule by hand */

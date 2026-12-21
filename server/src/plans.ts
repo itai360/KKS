@@ -36,15 +36,16 @@ type Kind = PlanEventKind | 'routine';
 // The first rule that matches decides. Plain Hebrew words of the trade, nothing of any course's own.
 const RULES: [Kind, RegExp][] = [
   ['routine', /ארוחת|ארוחה|מסדר בוקר|מסדר ערב|מסדר נוכחות|סיכום יום|ת"ש|ת״ש|כיבוי אורות|השכמה|ניקיון|זמן אישי|זמן מפקד|שעת מפקד|הפסקה|התארגנות|מקלחות/],
-  ['exam', /מבחן|מבחני|בוחן|בחינה|מבדק|\btest\b|\bquiz\b/i],
+  // a fitness test (כש"ג סף / אמצע / סוף) is an exam, not a training session; בחמ"ס too
+  ['exam', /מבחן|מבחני|בוחן|בוחנים|בחנים|בחינה|מבדק|בחמ["״]?ס|כש["״]?ג\s*(?:-\s*)?(?:סף|אמצע|סוף|פתיחה|מסכם|מסכמ)|\btest\b|\bquiz\b/i],
   ['ceremony', /טקס|השבעה|הענקת|מסדר סיום|יום הורים|ערב הורים|ביקור משפחות|כנס/],
   ['learning', /^\s*(שיעור|הרצאה|סדנה|הדרכה|לימוד|סמינר)/],
   ['staff', /^\s*(תחקיר|ישיבת|ישיבה|הכנה|תדריך)/],
   ['range', /מטווח|ירי|קליעה/],
   ['navigation', /ניווט|מסע/],
-  ['field', /תרגיל|שטח|לילה|ביוואק|לינת|פשיטה|מארב|התקפה|הגנה/],
+  ['field', /תרגיל|מארס|שטח|לילה|ביוואק|לינת|פשיטה|מארב|התקפה|הגנה/],
   ['visit', /ביקור|סיור|מפגש עם|אורח|יום חשיפה/],
-  ['evaluation', /שיחות|שיחה אישית|משוב|הערכה|ועדה|ועדת|ראיון|ראיונות|סוציומטרי|חוות דעת/],
+  ['evaluation', /שיחות|שיחה אישית|משוב|הערכה|ועדה|ועדת|ועדות|ראיון|ראיונות|סוציומטרי|חוות דעת/],
   ['values', /ערכים|מורשת|גיבוש|זהות|שיח|ערב צוות|ערב פלוגה/],
   ['physical', /אימון גופני|א["״]ג|כש["״]ג|קא["״]ח|מדא["״]ג|שכיבות סמיכה|כושר|ספורט|ריצה|קרב מגע|שחייה/],
   ['staff', /סגל|ישיבת|ישיבה|תחקיר|פתיחת שבוע|סגירת שבוע|תדריך|הערכת מצב/],
@@ -67,6 +68,12 @@ const BASE_WEIGHT: Record<PlanEventKind, number> = {
   physical: 1,
   staff: 1,
 };
+
+/** the course's main events - what a glance at the weeks names: exams and quizzes (כש"ג, בחמ"ס), ceremonies,
+ * committees, exercises (מארס טורקי, תרגיל מסכם), navigations and marches */
+const MAIN_WORDS = /ועד(?:ה|ת|ות)|מארס|תרגיל|ניווט|מסע|סוציומטרי/;
+export const isMainEvent = (kind: Kind, title: string): boolean =>
+  kind === 'exam' || kind === 'ceremony' || ((kind === 'field' || kind === 'navigation' || kind === 'evaluation') && MAIN_WORDS.test(title));
 
 export function classify(title: string, notes = ''): Kind {
   for (const [kind, re] of RULES) if (re.test(title)) return kind;
@@ -149,6 +156,7 @@ export function readEvents(raw: RawEvent[], { keepRuns = false }: { keepRuns?: b
         kind,
         weight: Math.min(6, BASE_WEIGHT[kind] + (daily >= 6 || (days > 1 && daily >= 4) ? 1 : 0)),
         night: /לילה/.test(title) || crosses || (first.startTime ?? '') >= '22:00',
+        ...(isMainEvent(kind, title) ? { main: true } : {}),
         prep,
         source: first.source,
       });
@@ -1175,7 +1183,8 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
       key: mine,
       lessons: { total: plan.lessons.length, open: plan.lessons.filter((l) => !l.review).length, items: plan.lessons.slice(0, 3).map((l) => ({ body: l.body, mark: l.mark })) },
     })),
-    milestones: key.filter((e) => e.weight >= MILESTONE_WEIGHT),
+    // and every main event: a committee (ועדה) weighs less than an exercise, and is a milestone all the same
+    milestones: key.filter((e) => e.weight >= MILESTONE_WEIGHT || e.main),
     readiness,
     // the four weeks' own (each as its plan has it), or the window's as its writer has them
     risks: readRisks(row?.risks_mine)?.map((r) => ({ ...r, weekNumber: null })) ?? risks.slice(0, 12),
