@@ -243,7 +243,7 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                     <PlansReviewedBadge value={w.plansReviewed} />
                     {w.staffPrep && <PrepBadge prep={w.staffPrep} />}
                   </div>
-                  <div className="strong mt-8" style={{ fontSize: 19 }}>
+                  <div className="strong mt-8" style={{ fontSize: 20 }}>
                     {w.name}
                   </div>
                   {w.topic && <div className="small muted">{w.topic}</div>}

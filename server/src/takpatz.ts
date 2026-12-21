@@ -7,12 +7,15 @@ import { planWeeksOf } from './takpatzWeeks';
 import { isCompanyRole } from '../../shared/observation';
 import { z } from 'zod';
 import { isDateKey } from '../../shared/dates';
+import { broadName, experienceName, type ExperienceKind, type ExperienceSpan } from '../../shared/experiences';
 import {
   BOARD_LABELS,
   CATALOG_KINDS,
   CATEGORY_INFO,
   emptyStages,
   FIRST_WEEK,
+  HALF_WEEKS,
+  halfOfWeek,
   LAST_WEEK,
   OPTION_COLORS,
   PLACEMENT_STATUSES,
@@ -44,6 +47,7 @@ import {
   type TakpatzTeamView,
   type TakpatzCompanyRow,
   type TakpatzTrackRow,
+  type TakpatzWeek,
   type Third,
 } from '../../shared/takpatz';
 import type { UserRow } from './auth';
@@ -162,6 +166,8 @@ interface TrackingRow {
   id: number;
   cadet_id: number;
   placement_id: number | null;
+  /** kept for an experience of the experiences screen with no placement in the plan (ס' מ"פ, קב"ט) */
+  experience_id: number | null;
   label: string;
   week: number | null;
   stages: string;
@@ -954,13 +960,15 @@ const stageSchema = z
   .object({
     placementId: z.number().int().positive().optional(),
     trackingId: z.number().int().positive().optional(),
+    /** an experience of the experiences screen: its tracking in the takpatz (experienceTrack below) */
+    experienceId: z.number().int().positive().optional(),
     stage: z.enum(STAGE_KEYS as [StageKey, ...StageKey[]]),
     status: z.enum(STAGE_STATUSES).nullable().optional(),
     date: z.string().refine(isDateKey, 'תאריך לא תקין').nullable().optional(),
     note: text(500).optional(),
   })
   .strict()
-  .refine((x) => !!x.placementId !== !!x.trackingId, 'בחרו התנסות אחת');
+  .refine((x) => [x.placementId, x.trackingId, x.experienceId].filter(Boolean).length === 1, 'בחרו התנסות אחת');
 
 function trackingRow(id: number): TrackingRow {
   const r = db().get<TrackingRow>('SELECT * FROM takpatz_tracking WHERE id = ?', id);
@@ -968,34 +976,163 @@ function trackingRow(id: number): TrackingRow {
   return r;
 }
 
+/** the tracking row of a placement of the main plan - made for it at its first mark. One kept for its experience
+ * before it had the placement (experienceTrack) is the placement's from then on */
+function placementTracking(actor: UserRow, placementId: number, experienceId?: number): { row: TrackingRow; c: CadetRef } {
+  const p = placementRow(placementId);
+  const c = requireCadet(actor, p.cadet_id);
+  if (p.board !== 'main') throw badRequest('המעקב הוא על התנסויות התכנון הראשי');
+  const found = db().get<TrackingRow>('SELECT * FROM takpatz_tracking WHERE placement_id = ?', p.id);
+  if (found) return { row: found, c };
+  const kept = experienceId ? db().get<TrackingRow>('SELECT * FROM takpatz_tracking WHERE experience_id = ? AND placement_id IS NULL', experienceId) : undefined;
+  if (kept) {
+    db().run('UPDATE takpatz_tracking SET placement_id = ?, label = ?, week = ? WHERE id = ?', p.id, p.label, p.week_from, kept.id);
+    return { row: trackingRow(kept.id), c };
+  }
+  const now = nowIso();
+  const newId = db().run(
+    'INSERT INTO takpatz_tracking(cadet_id, placement_id, label, week, stages, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    p.cadet_id,
+    p.id,
+    p.label,
+    p.week_from,
+    '{}',
+    actor.id,
+    now,
+    actor.id,
+    now,
+  ).id;
+  return { row: trackingRow(newId), c };
+}
+
+interface ExperienceRef {
+  id: number;
+  cadet_id: number;
+  kind: ExperienceKind;
+  role: string;
+  span: ExperienceSpan | null;
+  placement_id: number | null;
+  start_date: string;
+  end_date: string;
+}
+
+const EXPERIENCE_REF = 'SELECT id, cadet_id, kind, role, span, placement_id, start_date, end_date FROM experiences';
+
+/** the weeks of the plan an experience with no placement is in: its half's, or the weeks its days fall in */
+function experienceWeeks(x: ExperienceRef, weeks: () => TakpatzWeek[] = planWeeks): [number | null, number | null] {
+  const half = x.span ? SPAN_HALF[x.span] : null;
+  if (half) return HALF_WEEKS[half];
+  const of = (d: string) => weeks().find((w) => w.startDate && w.endDate && w.startDate <= d && d <= w.endDate)?.n ?? null;
+  const from = of(x.start_date);
+  const to = of(x.end_date);
+  return from === null ? [to, to] : [from, to === null || to < from ? from : to];
+}
+
+const SPAN_HALF: Record<ExperienceSpan, 1 | 2 | null> = { first_half: 1, second_half: 2, full: null };
+
+/**
+ * Where an experience of the experiences screen is tracked in the takpatz: its own placement (a final one of the
+ * plan), else the cadet's one placement of the main plan of the same role in the same half (ס' מ"פ is "סמפ א" in
+ * the first half, "סמפ ב" in the second) that no other experience has, else a row kept for the experience itself.
+ * Nothing is written here: a placement's row is made, or the kept one moved to it, at the first mark.
+ */
+function experienceTrack(x: ExperienceRef): { placementId: number | null; row: TrackingRow | null } {
+  const kept = db().get<TrackingRow>('SELECT * FROM takpatz_tracking WHERE experience_id = ?', x.id) ?? null;
+  const ofPlacement = (id: number) => db().get<TrackingRow>('SELECT * FROM takpatz_tracking WHERE placement_id = ?', id) ?? (kept && kept.placement_id === null ? kept : null);
+  const own = x.placement_id ? db().get<{ id: number; board: string }>('SELECT id, board FROM takpatz_placements WHERE id = ?', x.placement_id) : undefined;
+  if (own?.board === 'main') return { placementId: own.id, row: ofPlacement(own.id) };
+  if (kept?.placement_id) return { placementId: kept.placement_id, row: kept };
+  const role = broadName(x.role);
+  const half = x.span ? SPAN_HALF[x.span] : null;
+  const rank: Record<string, number> = { final: 0, planned: 1, option: 2 };
+  const same = db()
+    .all<{ id: number; label: string; week_from: number | null; status: string; half: number | null }>(
+      `SELECT p.id, p.label, p.week_from, p.status, k.half FROM takpatz_placements p LEFT JOIN takpatz_catalog k ON k.id = p.catalog_id
+        WHERE p.cadet_id = ? AND p.board = 'main' AND NOT EXISTS (SELECT 1 FROM experiences e WHERE e.placement_id = p.id AND e.id <> ?)`,
+      x.cadet_id,
+      x.id,
+    )
+    .filter((p) => broadName(p.label) === role && (half === null || (p.half ?? (p.week_from === null ? null : halfOfWeek(p.week_from))) === half))
+    .sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || a.id - b.id);
+  if (same.length) return { placementId: same[0].id, row: ofPlacement(same[0].id) };
+  return { placementId: null, row: kept };
+}
+
+function experienceRef(id: number): ExperienceRef {
+  const x = db().get<ExperienceRef>(`${EXPERIENCE_REF} WHERE id = ?`, id);
+  if (!x) throw notFound('ההתנסות לא נמצאה');
+  return x;
+}
+
+/** the row an experience is marked in: its placement's, or one kept for it (its name, the first week of its half) */
+function experienceTracking(actor: UserRow, experienceId: number): { row: TrackingRow; c: CadetRef } {
+  const x = experienceRef(experienceId);
+  const t = experienceTrack(x);
+  if (t.placementId) return placementTracking(actor, t.placementId, x.id);
+  const c = requireCadet(actor, x.cadet_id);
+  if (t.row) return { row: t.row, c };
+  const now = nowIso();
+  const newId = db().run(
+    'INSERT INTO takpatz_tracking(cadet_id, experience_id, label, week, stages, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    x.cadet_id,
+    x.id,
+    experienceName(x.kind, x.role, x.span).slice(0, 200),
+    experienceWeeks(x)[0],
+    '{}',
+    actor.id,
+    now,
+    actor.id,
+    now,
+  ).id;
+  return { row: trackingRow(newId), c };
+}
+
+/** the tracking of the experiences given, each as a row of the takpatz's tracking - the same marks the takpatz
+ * shows - by its experience's id: for whoever keeps the cadet's team (its team commander, the commander), as the
+ * takpatz itself; none for an experience of a cadet with no team, or of another's team */
+export function experienceTracks(actor: UserRow, list: readonly { id: number; cadetId: number; cadetName: string }[]): Record<number, TakpatzTrackRow> {
+  const out: Record<number, TakpatzTrackRow> = {};
+  if (!list.length) return out;
+  const keeps = new Map<number, boolean>();
+  let plan: TakpatzWeek[] | null = null;
+  const weeksOnce = () => (plan ??= planWeeks());
+  for (const e of list) {
+    if (!keeps.has(e.cadetId)) {
+      const c = db().get<{ team_id: number | null; commander_id: number | null }>('SELECT c.team_id, t.commander_id FROM cadets c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ?', e.cadetId);
+      keeps.set(e.cadetId, !!c && c.team_id !== null && canKeepTeam(actor, c.commander_id));
+    }
+    if (!keeps.get(e.cadetId)) continue;
+    const x = db().get<ExperienceRef>(`${EXPERIENCE_REF} WHERE id = ?`, e.id);
+    if (!x) continue;
+    const t = experienceTrack(x);
+    const p = t.placementId ? db().get<{ label: string; category: TakpatzCategory; week_from: number | null; week_to: number | null }>('SELECT label, category, week_from, week_to FROM takpatz_placements WHERE id = ?', t.placementId) : undefined;
+    const weeks: [number | null, number | null] = p ? [p.week_from, p.week_to] : experienceWeeks(x, weeksOnce);
+    out[e.id] = {
+      key: `x${e.id}`,
+      trackingId: t.row?.id ?? null,
+      placementId: t.placementId,
+      experienceId: e.id,
+      cadetId: e.cadetId,
+      cadetName: e.cadetName,
+      label: p?.label ?? t.row?.label ?? experienceName(x.kind, x.role, x.span),
+      category: p?.category ?? null,
+      weekFrom: weeks[0],
+      weekTo: weeks[1],
+      stages: readStages(t.row?.stages ?? null),
+      updatedAt: t.row?.updated_at ?? null,
+    };
+  }
+  return out;
+}
+
 /** one stage of an experience's tracking: its status, its date and a word on it */
 export function setStage(actor: UserRow, raw: unknown): TakpatzTrackRow {
   const x = stageSchema.parse(raw);
   let row: TrackingRow;
   let c: CadetRef;
-  if (x.placementId) {
-    const p = placementRow(x.placementId);
-    c = requireCadet(actor, p.cadet_id);
-    if (p.board !== 'main') throw badRequest('המעקב הוא על התנסויות התכנון הראשי');
-    const found = db().get<TrackingRow>('SELECT * FROM takpatz_tracking WHERE placement_id = ?', p.id);
-    if (found) row = found;
-    else {
-      const now = nowIso();
-      const newId = db().run(
-        'INSERT INTO takpatz_tracking(cadet_id, placement_id, label, week, stages, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        p.cadet_id,
-        p.id,
-        p.label,
-        p.week_from,
-        '{}',
-        actor.id,
-        now,
-        actor.id,
-        now,
-      ).id;
-      row = trackingRow(newId);
-    }
-  } else {
+  if (x.placementId) ({ row, c } = placementTracking(actor, x.placementId));
+  else if (x.experienceId) ({ row, c } = experienceTracking(actor, x.experienceId));
+  else {
     row = trackingRow(x.trackingId!);
     c = requireCadet(actor, row.cadet_id);
   }

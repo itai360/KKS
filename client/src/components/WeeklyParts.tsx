@@ -1,11 +1,13 @@
 // Two parts of the weekly (pages/WeeklyPage.tsx) that read what the course already has:
 // - the week's schedule by its main blocks and goals - as the week's plan has them (server/src/plans.ts), and
-// - enforcing the procedures: the cadets reported for not keeping one since the weekly before, and which.
+// - enforcing the procedures: the cadets reported for not keeping one since the weekly before, and which, and
+// - the cadets' status: who was absent (חיסורים, shared/absences.ts) on those days and the days of the week.
 
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { shortDate, weekdayName } from '@shared/dates';
 import { byHe } from '@shared/sort';
+import { absenceWhat, daysWord, type CadetAbsenceListed } from '@shared/absences';
 import { PROCEDURE_KINDS, PROCEDURE_LABELS, byCadet, kindCounts, type ProcedureCadet, type ProcedureOverview } from '@shared/procedures';
 import type { CadetPunishments, PlanEvent, WeekPunishment, WeekPunishments } from '@shared/types';
 import type { WeeklyBrief } from '@shared/weekly';
@@ -248,5 +250,47 @@ function CadetPunishmentsDialog({ cadetId, onClose }: { cadetId: number; onClose
         </div>
       )}
     </Modal>
+  );
+}
+
+const absenceDays_ = (a: Pick<CadetAbsenceListed, 'startDate' | 'endDate'>) => (a.startDate === a.endDate ? shortDate(a.startDate) : `${shortDate(a.startDate)}-${shortDate(a.endDate)}`);
+
+/** the cadets' status (סטטוס צוערים): each cadet absent on these days - each absence, its kind and days; the
+ *  cadet's name opens their file, where all their absences are */
+export function CadetStatusPart({ data, error }: { data: CadetAbsenceListed[] | null; error: string | null }) {
+  if (!data) return error ? <p className="small muted">לא הצלחנו לקרוא את החיסורים: {error}</p> : <div className="skeleton" style={{ height: 48 }} aria-busy="true" />;
+  if (!data.length) return <p className="small muted">אין חיסורים בימים האלה.</p>;
+  const byCadetId = new Map<number, CadetAbsenceListed[]>();
+  for (const a of data) byCadetId.set(a.cadetId, [...(byCadetId.get(a.cadetId) ?? []), a]);
+  return (
+    <table className="wpun-table">
+      <thead>
+        <tr>
+          <th scope="col">צוער</th>
+          <th scope="col">חיסור</th>
+          <th scope="col">מתי</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...byCadetId.values()].flatMap((list) =>
+          list.map((a, i) => (
+            <tr key={a.id}>
+              <td>
+                {i === 0 && (
+                  <>
+                    <Link to={`/cadets/${a.cadetId}`}>{a.cadetName}</Link>
+                    {a.teamName && <span className="tiny muted"> · {a.teamName}</span>}
+                  </>
+                )}
+              </td>
+              <td>{absenceWhat(a) || 'חיסור'}</td>
+              <td>
+                <span className="mono">{absenceDays_(a)}</span> · {daysWord(a.days)}
+              </td>
+            </tr>
+          )),
+        )}
+      </tbody>
+    </table>
   );
 }

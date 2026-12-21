@@ -1,9 +1,15 @@
-// A cadet's absences (חיסורים): from the "+" - the cadet, from which day to which day and why - and kept in the
-// cadet's evaluation file. What counts is the days missed: each day once, however the absences overlap.
+// A cadet's absences (חיסורים): from the "+" - the cadet, from which day to which day and of which kind (ב׳, ג׳,
+// הצ״ח, or אחר with its details) - kept in the cadet's file and evaluation file, and in every weekly as the
+// cadets' status. What counts is the days missed: each day once, however the absences overlap.
 
 import { addDays } from './dates';
 
 export const ABSENCE_NOTE_MAX = 300;
+
+/** the kinds of absence - the course commander's words; "אחר" takes its details in the note */
+export const ABSENCE_KINDS = ['b', 'g', 'hatzach', 'other'] as const;
+export type AbsenceKind = (typeof ABSENCE_KINDS)[number];
+export const ABSENCE_KIND_LABELS: Record<AbsenceKind, string> = { b: 'ב׳', g: 'ג׳', hatzach: 'הצ״ח', other: 'אחר' };
 
 export interface CadetAbsence {
   id: number;
@@ -12,10 +18,19 @@ export interface CadetAbsence {
   endDate: string;
   /** the days in it, both ends included */
   days: number;
+  /** of which kind - none on an absence written before there were kinds */
+  kind: AbsenceKind | null;
+  /** the details: of "אחר", or the reason written on an absence from before there were kinds */
   note: string;
   authorName: string;
   createdAt: string;
   canDelete: boolean;
+}
+
+/** an absence in the weekly's cadets' status: with the cadet's name and team */
+export interface CadetAbsenceListed extends CadetAbsence {
+  cadetName: string;
+  teamName: string | null;
 }
 
 /** how many absences and how many days so far */
@@ -46,3 +61,9 @@ export function absenceTotals(list: Pick<CadetAbsence, 'startDate' | 'endDate'>[
 
 export const daysWord = (n: number) => (n === 1 ? 'יום אחד' : `${n} ימים`);
 export const absencesWord = (n: number) => (n === 1 ? 'חיסור אחד' : `${n} חיסורים`);
+
+/** what the absence was: its kind and details - "ג׳", "אחר - אירוע משפחתי", or an older one's reason alone */
+export function absenceWhat(a: Pick<CadetAbsence, 'kind' | 'note'>): string {
+  const kind = a.kind ? ABSENCE_KIND_LABELS[a.kind] : '';
+  return [kind, a.note].filter(Boolean).join(' - ');
+}

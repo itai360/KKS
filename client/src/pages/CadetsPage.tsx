@@ -25,6 +25,7 @@ import { sortHe } from '@shared/sort';
 import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team } from '@shared/types';
 import { BulkCheck, bulkClick, BulkScope, BulkToggle, useBulk } from '../components/Bulk';
 import { DisciplineSummary, GuideModal, NotesBadge, timeLabel, useGuide } from '../components/Discipline';
+import { CadetAbsencesCard } from '../components/AbsenceReport';
 import { ContactButtons } from '../components/ContactButtons';
 import { DocPager, useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
@@ -725,7 +726,7 @@ function CadetExperiences({ experiences }: { experiences: Experience[] }) {
 
 export function CadetPage() {
   const { id } = useParams();
-  const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks', 'weeks', 'users', 'settings']);
+  const { data, error, loading, status } = useApi<CadetDetail>(`/api/cadets/${id}`, ['cadets', 'tasks', 'weeks', 'users', 'settings', 'takpatz']);
   const teams = useApi<Team[]>('/api/teams', ['cadets']);
   const { user, readOnly } = useSession();
   const newTask = useNewTask();
@@ -864,6 +865,7 @@ export function CadetPage() {
           )}
           {data.weaponForms.length > 0 && <WeaponFormsCard cadetId={c.id} forms={data.weaponForms} onNew={readOnly ? undefined : () => setDialog('weapon')} />}
           {(c.canEdit || data.exemptions.length > 0) && <ExemptionsCard cadet={c} exemptions={data.exemptions} />}
+          <CadetAbsencesCard cadet={c} absences={data.absences ?? []} />
           {c.canManage && <SocioCard cadetId={c.id} />}
           <EmergencyCard cadet={c} />
           <Development detail={data} />
@@ -1668,7 +1670,7 @@ function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet
           ) : (
             <>
               {r.body && (
-                <p className="mt-8" style={{ whiteSpace: 'pre-wrap', fontSize: 14.5 }}>
+                <p className="mt-8" style={{ whiteSpace: 'pre-wrap', fontSize: 15 }}>
                   {r.body}
                 </p>
               )}

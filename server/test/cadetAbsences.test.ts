@@ -2,8 +2,8 @@
 // evaluation file holding them.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { absenceDays, absenceTotals, type AbsenceSummary, type CadetAbsence } from '../../shared/absences';
-import type { EvaluationFile } from '../../shared/types';
+import { absenceDays, absenceTotals, absenceWhat, type AbsenceSummary, type CadetAbsence, type CadetAbsenceListed } from '../../shared/absences';
+import type { CadetDetail, EvaluationFile } from '../../shared/types';
 import { setup, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -61,5 +61,50 @@ describe('the absences', () => {
     expect(after.status).toBe(200);
     expect((after.body as EvaluationFile).absences).toHaveLength(1);
     expect((await c.s1.del(`/api/cadet-absences/${list[1].id}`)).status).toBe(200);
+  });
+});
+
+describe('the kinds', () => {
+  const addKind = (agent: Ctx['cmd'], startDate: string, endDate: string, kind: string, note = '') => agent.post('/api/cadet-absences', { cadetId: cadet, startDate, endDate, kind, note });
+
+  it('takes ב׳, ג׳, הצ״ח or אחר - details for אחר alone', async () => {
+    const g = await addKind(c.s2, '2026-10-01', '2026-10-02', 'g', 'not kept');
+    expect(g.status).toBe(200);
+    expect(g.body.absence).toMatchObject({ kind: 'g', note: '' });
+    expect(absenceWhat(g.body.absence)).toBe('ג׳');
+    const other = await addKind(c.s2, '2026-10-05', '2026-10-05', 'other', 'אירוע משפחתי');
+    expect(other.body.absence).toMatchObject({ kind: 'other', note: 'אירוע משפחתי' });
+    expect(absenceWhat(other.body.absence)).toBe('אחר - אירוע משפחתי');
+    expect((await addKind(c.s2, '2026-10-05', '2026-10-05', 'x')).status).toBe(400);
+    // one written before there were kinds: its reason alone
+    const old = await add(c.s2, '2026-10-07', '2026-10-07', 'מיון');
+    expect(old.body.absence).toMatchObject({ kind: null, note: 'מיון' });
+    expect(absenceWhat(old.body.absence)).toBe('מיון');
+  });
+
+  it("shows in the cadet's file to the staff - taken away there only by who may open the evaluation file", async () => {
+    await addKind(c.s2, '2026-10-01', '2026-10-01', 'b');
+    await addKind(c.s1, '2026-10-03', '2026-10-04', 'hatzach');
+    const seen = (await c.s2.get(`/api/cadets/${cadet}`)).body as CadetDetail;
+    expect(seen.absences.map((a) => a.kind)).toEqual(['hatzach', 'b']);
+    // s2 wrote the first, but does not manage this cadet's file
+    expect(seen.absences.every((a) => !a.canDelete)).toBe(true);
+    const own = (await c.s1.get(`/api/cadets/${cadet}`)).body as CadetDetail;
+    expect(own.absences.map((a) => a.canDelete)).toEqual([true, false]);
+  });
+
+  it("lists the absences on a weekly's days, each with its cadet", async () => {
+    await addKind(c.s1, '2026-10-01', '2026-10-03', 'g');
+    await addKind(c.s1, '2026-10-10', '2026-10-10', 'other', 'הלוויה');
+    await addKind(c.s1, '2026-09-20', '2026-09-21', 'b');
+    const res = await c.s2.get('/api/cadet-absences?from=2026-10-03&to=2026-10-10');
+    expect(res.status).toBe(200);
+    const list = res.body as CadetAbsenceListed[];
+    expect(list.map((a) => [a.startDate, a.kind])).toEqual([
+      ['2026-10-01', 'g'],
+      ['2026-10-10', 'other'],
+    ]);
+    expect(list[0]).toMatchObject({ cadetName: 'נועה לוי', teamName: 'צוות 1' });
+    expect((await c.s2.get('/api/cadet-absences?from=2026-10-03')).status).toBe(400);
   });
 });

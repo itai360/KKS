@@ -270,7 +270,7 @@
   flex: none;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 .sm-conf.c-high {
@@ -289,7 +289,7 @@
   flex: none;
 }
 .sm-where {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-2);
   padding-inline-start: 72px;
   margin-top: -6px;
@@ -304,7 +304,7 @@
   max-width: 100%;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
   background: var(--card-2, var(--gray-bg));
   overflow: hidden;
@@ -356,7 +356,7 @@
 .sm-ladder-tag {
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: #fff;
   background: var(--red);
@@ -420,7 +420,7 @@
   background: var(--card);
   color: var(--ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   cursor: pointer;
 }
 .sm-chip.on {
@@ -556,7 +556,7 @@
   border-radius: 12px;
   background: var(--g-blue-soft, var(--tint-bg));
   color: var(--g-on-blue-soft, var(--ink));
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .sm-ai-off svg {
@@ -575,6 +575,6 @@
   padding: 0 4px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.08);
-  font-size: 12.5px;
+  font-size: 13px;
   unicode-bidi: isolate;
 }

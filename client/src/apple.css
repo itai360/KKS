@@ -765,7 +765,7 @@ input[type='radio'] {
   height: 30px;
   border-radius: 7px;
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
 }
 .seg button svg {
@@ -869,7 +869,7 @@ input[type='radio'] {
   height: 22px;
   padding: 0 8px;
   border-radius: 7px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   background: var(--fill);
   color: var(--ink-2);
@@ -940,12 +940,12 @@ a.badge {
   letter-spacing: -0.012em;
 }
 .task-meta {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--muted);
 }
 .task-meta .deadline {
   font-family: var(--font);
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--muted);
 }
 .task-row.done .task-title {
@@ -1320,7 +1320,7 @@ input[type='radio'] {
   color: var(--muted);
 }
 .login-tag::first-line {
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--ink);
 }

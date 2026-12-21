@@ -53,7 +53,8 @@ export function StageEditor({ row, stage, onClose, mutate }: { row: TakpatzTrack
   const [error, setError] = useState<string | null>(null);
   const label = TRACK_STAGES.find((s) => s.key === stage)!.label;
   const save = async () => {
-    const target = row.placementId ? { placementId: row.placementId } : { trackingId: row.trackingId };
+    // an experience of the company commander's page is saved by it (to its takpatz row, made at its first mark)
+    const target = row.experienceId ? { experienceId: row.experienceId } : row.placementId ? { placementId: row.placementId } : { trackingId: row.trackingId };
     const ok = await mutate(() => api.put('/api/takpatz/stages', { ...target, stage, status, date: date || null, note: note.trim() }));
     if (ok) onClose();
     else setError('השמירה לא הצליחה - נסו שוב');
@@ -313,5 +314,24 @@ export function Tracking({ view, filter, setFilter, mutate }: { view: TakpatzTea
       {editing && <StageEditor row={editing.row} stage={editing.stage} onClose={() => setEditing(null)} mutate={mutate} />}
       {adding && <NewRow view={view} onClose={() => setAdding(false)} mutate={mutate} />}
     </div>
+  );
+}
+
+/** the five stages of an experience (הורדת התנסות, א.ת, ביצוע, כתיבת משוב, העברת משוב) on its card: the same marks as
+ * its row in the takpatz's tracking - a tap opens the stage for its status, a date and a word */
+export function ExperienceStages({ row, mutate }: { row: TakpatzTrackRow; mutate: Mutate }) {
+  const [editing, setEditing] = useState<StageKey | null>(null);
+  return (
+    <>
+      <div className="tk-track-stages" role="group" aria-label="שלבי ההתנסות">
+        {TRACK_STAGES.map((s) => (
+          <div key={s.key} className="tk-track-stage">
+            <span className="tiny muted">{s.label}</span>
+            <StageCell row={row} stage={s.key} onOpen={() => setEditing(s.key)} />
+          </div>
+        ))}
+      </div>
+      {editing && <StageEditor row={row} stage={editing} onClose={() => setEditing(null)} mutate={mutate} />}
+    </>
   );
 }

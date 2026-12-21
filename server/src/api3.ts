@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import express, { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireCommander, type UserRow } from './auth';
-import { absenceSummary, addCadetAbsence, deleteCadetAbsence } from './cadetAbsences';
+import { absenceSummary, absencesBetween, addCadetAbsence, deleteCadetAbsence } from './cadetAbsences';
 import { isCommander } from './taskRepo';
 import {
   addExemption,
@@ -224,6 +224,11 @@ export function v3Router(): Router {
   // a cadet's absences (the "+"): how many so far, a new one, and taking one away (from the evaluation file)
   r.get('/cadets/:id/absences/summary', (req, res) => res.json(absenceSummary(id(req.params.id))));
   r.post('/cadet-absences', (req, res) => res.json(addCadetAbsence(me(req), req.body)));
+  // the absences on the days of a weekly: the cadets' status
+  r.get('/cadet-absences', (req, res) => {
+    const q = z.object({ from: z.string().refine(isDateKey), to: z.string().refine(isDateKey) }).parse(req.query);
+    res.json(absencesBetween(me(req), q.from, q.to));
+  });
   r.delete('/cadet-absences/:id', (req, res) => res.json(evaluationFile(me(req), deleteCadetAbsence(me(req), id(req.params.id)))));
   r.get('/exemptions', (req, res) => res.json(listExemptions(me(req))));
   r.post('/cadets/:id/exemptions', (req, res) => {
@@ -449,6 +454,7 @@ export function v3Router(): Router {
   // the company roles (ס' מ"פ, קב"ט): their experiences, and their rows in the teams' takpatz
   r.get('/company-roles', (req, res) => {
     const tracking = companyRoleTracking(me(req));
+    // each experience with its stages (its track), the same marks as its row in the takpatz
     res.json({ experiences: listExperiences(me(req)).filter((x) => isCompanyRole(x.role)), tracking });
   });
 

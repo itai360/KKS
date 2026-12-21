@@ -1,6 +1,7 @@
 // API data shapes shared by the server (producer) and the client (consumer).
 
 import type { CadetAbsence } from './absences';
+import type { TakpatzTrackRow } from './takpatz';
 import type { DebriefAnswers, DebriefKind, LessonDecision, LessonHorizon, ProposalOwner } from './debriefForms';
 import type { EntryFields } from './entry';
 import type { TraitGroup } from './evaluationTraits';
@@ -1322,6 +1323,9 @@ export interface Experience {
   markedAt: string | null;
   markedByName: string | null;
   canMark: boolean;
+  /** its five stages (הורדת התנסות to העברת משוב): its row in the takpatz's tracking - for whoever keeps the cadet's
+   * team; none for anyone else */
+  track?: TakpatzTrackRow | null;
 }
 
 // ---------------- evaluation files (תיקי הערכה) ----------------
@@ -1678,6 +1682,8 @@ export interface CadetDetail {
   scores: { date: string; criterion: string; score: number }[];
   /** the exceptional-weapon forms the person may see (the team's commander, the course commander, who wrote one) */
   weaponForms: WeaponFormSummary[];
+  /** the cadet's absences (חיסורים), the latest first */
+  absences: CadetAbsence[];
 }
 
 /** an exceptional-weapon form of a cadet, in their file */

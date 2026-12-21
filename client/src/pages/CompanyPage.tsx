@@ -507,18 +507,27 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
 function CompanyRoles() {
   const { data, error, loading } = useApi<{ experiences: Experience[]; tracking: TakpatzCompanyRow[] }>('/api/company-roles', ['cadets', 'tasks', 'takpatz', 'weeks', 'users']);
   const [stage, setStage] = useState<{ row: TakpatzCompanyRow; key: StageKey } | null>(null);
+  const toast = useToast();
   const mutate = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
       emitLocalChange('takpatz');
       return true;
-    } catch {
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : 'השמירה לא הצליחה', tone: 'red' });
       return false;
     }
   };
-  if (loading && !data) return <Loading rows={3} />;
   const experiences = data?.experiences ?? [];
-  const tracking = data?.tracking ?? [];
+  // a row of the takpatz already shown with its experience above is marked there - one place for each
+  const tracking = useMemo(() => {
+    const shown = (data?.experiences ?? []).flatMap((x) => (x.track ? [x.track] : []));
+    const placements = new Set(shown.map((r) => r.placementId).filter(Boolean));
+    const rows = new Set(shown.map((r) => r.trackingId).filter(Boolean));
+    return (data?.tracking ?? []).filter((r) => !(r.placementId && placements.has(r.placementId)) && !(r.trackingId && rows.has(r.trackingId)));
+  }, [data]);
+  const allTracking = data?.tracking.length ?? 0;
+  if (loading && !data) return <Loading rows={3} />;
   return (
     <div className="col gap-16">
       <ErrorBox error={error} />
@@ -541,7 +550,11 @@ function CompanyRoles() {
       <section className="col gap-8">
         <h2 className="h-sec">מעקב מהתקפ״צ</h2>
         {!tracking.length ? (
-          <Empty icon="board" title="אין צוערים שנבחרו לס׳ מ״פ או לקב״ט בתקפ״צ" />
+          allTracking ? (
+            <p className="tiny muted">כל ההתנסויות של ס׳ מ״פ וקב״ט מהתקפ״צ מופיעות למעלה, ושם מסמנים את השלבים שלהן.</p>
+          ) : (
+            <Empty icon="board" title="אין צוערים שנבחרו לס׳ מ״פ או לקב״ט בתקפ״צ" />
+          )
         ) : (
           <div className="table-wrap">
             <table className="table obs-roles">

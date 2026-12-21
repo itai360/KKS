@@ -27,6 +27,7 @@ import { BROAD_EXPERIENCES, EXPERIENCE_KINDS, EXPERIENCE_SPANS, experienceName, 
 import type { Cadet, CadetDetail, CadetRecord, DisciplinePreview, Exemption, Experience, Team, CadetPunishments, WeekPunishment, WeekPunishments } from '../../shared/types';
 import { commanderIds, getUserRow, staffIds, type UserRow } from './auth';
 import { badRequest, clock, HttpError, forbidden, getSettings, notFound, nowIso, patchSchema, tz } from './core';
+import { cadetAbsences } from './cadetAbsences';
 import { db } from './db';
 import { enforcedCase, inThresholdWeek, ladderStepOn, THRESHOLD_WHY, WEAPON_LEFT_WHY } from './discipline';
 import { referForDiscipline } from './evaluations';
@@ -37,6 +38,7 @@ import { cleanAnswers, isTalkType, talkText } from '../../shared/talks';
 import { createTasks, isoDateTime, updateTask, weekForDate } from './taskService';
 import { may } from './abilities';
 import { weaponFormsOf } from './weaponForms';
+import { experienceTracks } from './takpatz';
 
 const today = () => localDateKey(clock.now(), tz());
 
@@ -1069,6 +1071,7 @@ export function cadetDetail(actor: UserRow, id: number): CadetDetail {
       .map((r) => ({ date: r.occurred_on, criterion: r.category || 'כללי', score: r.score as number }))
       .sort((a, b) => a.date.localeCompare(b.date)),
     weaponForms: weaponFormsOf(actor, c),
+    absences: cadetAbsences(actor, id, canManageCadet(actor, c)),
   };
 }
 
@@ -1321,9 +1324,12 @@ export function listExperiences(actor: UserRow, f: { cadetId?: number; mentorId?
   if (f.cadetId) (where.push('x.cadet_id = ?'), params.push(f.cadetId));
   if (f.mentorId) (where.push('x.mentor_id = ?'), params.push(f.mentorId));
   if (f.weekId) (where.push('x.week_id = ?'), params.push(f.weekId));
-  return db()
+  const list = db()
     .all<ExperienceRow>(`${EXP_BASE} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY x.start_date DESC, x.id DESC`, ...params)
     .map((x) => toExperience(actor, x));
+  // each with its stages, as the takpatz's tracking has them
+  const tracks = experienceTracks(actor, list);
+  return list.map((x) => ({ ...x, track: tracks[x.id] ?? null }));
 }
 
 function experienceRow(id: number): ExperienceRow {

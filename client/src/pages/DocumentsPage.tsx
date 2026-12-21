@@ -220,7 +220,7 @@ function DocCard({ d, onEdit, onOpened }: { d: CourseDocument; onEdit: () => voi
         )}
       </div>
       {/* the title is the link; its reach is the whole card (the buttons stay on top) */}
-      <a href={safeUrl(d.url)} target="_blank" rel="noreferrer noopener" className="strong doc-link" style={{ fontSize: 15.5 }} onClick={(e) => {
+      <a href={safeUrl(d.url)} target="_blank" rel="noreferrer noopener" className="strong doc-link" style={{ fontSize: 16 }} onClick={(e) => {
           // while selecting, the card selects
           if (bulk?.active) {
             e.preventDefault();

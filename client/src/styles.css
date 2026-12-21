@@ -393,7 +393,7 @@ p {
   top: 1px;
   inset-inline-start: 26px;
   padding: 0 4px;
-  font-size: 9.5px;
+  font-size: 10px;
   line-height: 15px;
 }
 
@@ -450,7 +450,7 @@ p {
   padding: 8px 10px;
   border-radius: 8px;
   color: #cfccc0;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 500;
   position: relative;
   transition: background 0.12s, color 0.12s;
@@ -583,7 +583,7 @@ html[data-scrolled] .topbar {
   min-width: 34px;
   height: 34px;
   padding: 3px 6px 0;
-  font-size: 19px;
+  font-size: 20px;
   letter-spacing: 0;
   white-space: nowrap;
   background: var(--rail);
@@ -886,7 +886,7 @@ input[type='search']::-webkit-search-decoration {
 }
 
 .label-caps {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   color: var(--muted);
@@ -1013,7 +1013,7 @@ input[type='search']::-webkit-search-decoration {
 .btn-lg {
   height: 46px;
   padding: 0 22px;
-  font-size: 15.5px;
+  font-size: 16px;
 }
 
 .btn-block {
@@ -1074,7 +1074,7 @@ input[type='search']::-webkit-search-decoration {
   border-radius: 8px;
   padding: 0 11px;
   height: 40px;
-  font-size: 14.5px;
+  font-size: 15px;
   transition: border-color 0.12s, box-shadow 0.12s;
 }
 
@@ -1181,7 +1181,7 @@ input::-webkit-date-and-time-value {
   border-radius: 999px;
   border: 1px solid var(--line-2);
   background: var(--field);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.12s;
@@ -1207,7 +1207,7 @@ input::-webkit-date-and-time-value {
 .chip-sm {
   height: 26px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* the owner picker: how loaded each person is, and who is away */
@@ -1242,7 +1242,7 @@ input::-webkit-date-and-time-value {
 
 .chip-note {
   margin-inline-start: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--purple);
 }
@@ -1435,9 +1435,7 @@ input::-webkit-date-and-time-value {
 .dashboard-page .page-title,
 .more-page .page-title {
   font-family: var(--font);
-  font-size: clamp(26px, 2.4vw, 34px);
   line-height: 1.25;
-  letter-spacing: -0.025em;
 }
 
 .dashboard-page .eyebrow {
@@ -2607,7 +2605,7 @@ input::-webkit-date-and-time-value {
   align-items: center;
   gap: 4px 12px;
   margin-top: 3px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -2677,7 +2675,7 @@ input::-webkit-date-and-time-value {
 
 .task-meta .deadline {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-2);
 }
 
@@ -3104,7 +3102,7 @@ input::-webkit-date-and-time-value {
   border: 1px dashed var(--line-2);
   padding: 10px 14px;
   border-radius: 8px;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 
@@ -3274,7 +3272,7 @@ input::-webkit-date-and-time-value {
   padding: 0 12px;
   border-radius: 7px;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 14px;
   cursor: pointer;
   color: var(--muted);
   display: inline-flex;
@@ -3365,7 +3363,7 @@ input::-webkit-date-and-time-value {
 }
 
 .confirm-body {
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.6;
   color: var(--ink-2);
   white-space: pre-line;
@@ -3549,7 +3547,7 @@ input::-webkit-date-and-time-value {
 }
 
 .toast .t-body {
-  font-size: 12.5px;
+  font-size: 13px;
   opacity: 0.8;
   /* a notification's lines (what happened, the deadline, what it is about) - four at most */
   white-space: pre-line;
@@ -3587,7 +3585,7 @@ input::-webkit-date-and-time-value {
 .tl-item {
   position: relative;
   padding: 0 0 12px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .tl-item::before {
@@ -3604,7 +3602,7 @@ input::-webkit-date-and-time-value {
 
 .tl-time {
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -3635,7 +3633,7 @@ input::-webkit-date-and-time-value {
 
 .update-body {
   white-space: pre-wrap;
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 /* ---------- key/value ---------- */
@@ -3727,7 +3725,7 @@ input::-webkit-date-and-time-value {
 .filters .input {
   width: auto;
   height: 34px;
-  font-size: 13.5px;
+  font-size: 14px;
   min-width: 120px;
 }
 
@@ -3827,7 +3825,7 @@ input::-webkit-date-and-time-value {
 
 .event-title {
   font-weight: 600;
-  font-size: 15.5px;
+  font-size: 16px;
 }
 
 .event-row.now {
@@ -3980,7 +3978,7 @@ input::-webkit-date-and-time-value {
 }
 
 .staff-nums span {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -4223,7 +4221,7 @@ input::-webkit-date-and-time-value {
   height: 54px;
   padding: 0 28px;
   border-radius: 999px;
-  font-size: 16.5px;
+  font-size: 17px;
   box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.55);
 }
 
@@ -4245,7 +4243,7 @@ input::-webkit-date-and-time-value {
 
 .parse-preview .badge {
   height: 26px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .new-task-what {
@@ -4265,7 +4263,7 @@ input::-webkit-date-and-time-value {
 
 .nl-box .input {
   height: 48px;
-  font-size: 15.5px;
+  font-size: 16px;
   padding-left: 110px;
   border-width: 1.5px;
 }
@@ -4500,7 +4498,7 @@ input::-webkit-date-and-time-value {
   .page-actions .btn {
     height: 34px;
     padding: 0 11px;
-    font-size: 13px;
+    font-size: 14px;
     gap: 5px;
   }
   .page-actions .btn svg {
@@ -4653,7 +4651,7 @@ input::-webkit-date-and-time-value {
     border-radius: 22px;
     background: none;
     color: var(--bar-ink);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.01em;
     position: relative;
@@ -4981,7 +4979,7 @@ tr.selected td {
   border-radius: 50%;
   background: none;
   color: var(--ink);
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -5116,7 +5114,7 @@ tr.selected td {
   border-radius: 4px;
   background: var(--orange-bg);
   color: var(--orange-ink);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -5361,7 +5359,7 @@ tr.selected td {
   border-radius: 50%;
   background: none;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -5467,7 +5465,7 @@ tr.selected td {
   }
   .cal-chip {
     padding: 0 3px;
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .cal-chip.timed {
     background: var(--paper-2);
@@ -5518,7 +5516,7 @@ tr.selected td {
   padding: 8px 16px;
   background: var(--yellow-bg);
   border-bottom: 1px solid var(--line-2);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -5688,7 +5686,7 @@ button.status-pill:disabled {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .guide-steps li.note {
   font-weight: 600;
@@ -5696,13 +5694,13 @@ button.status-pill:disabled {
 .guide-time {
   flex: 0 0 84px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   padding-top: 1px;
 }
 
 .guide-letter summary {
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   padding: 6px 0;
 }
@@ -5712,7 +5710,7 @@ button.status-pill:disabled {
   background: var(--tone-bg);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .ladder-hint .strong {
   color: var(--tone-ink);
@@ -5801,7 +5799,7 @@ button.stat:disabled {
   gap: 9px;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 
@@ -5907,7 +5905,7 @@ button.stat:disabled {
 }
 
 .dq-read {
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 .dq > .badge {
@@ -6206,7 +6204,7 @@ button.stat:disabled {
 }
 
 .lesson-body {
-  font-size: 14.5px;
+  font-size: 15px;
 }
 
 .textarea.lesson-body {
@@ -6308,7 +6306,7 @@ button.fab-missing {
     border-radius: 999px;
     background: var(--card);
     color: var(--red-ink);
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 700;
   }
   .page-fab .btn.fab-send.incomplete {
@@ -6431,7 +6429,7 @@ button.fab-missing {
   padding-bottom: 5px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-2);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -6500,7 +6498,7 @@ button.fab-missing {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
 }
 
@@ -6511,7 +6509,7 @@ button.fab-missing {
 }
 
 .doc-kicker {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.08em;
   color: var(--muted);
@@ -6582,7 +6580,7 @@ button.fab-missing {
 }
 
 .doc-table thead th {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
   border-bottom: 1.5px solid var(--line-2);
 }
@@ -6817,7 +6815,7 @@ button.fab-missing {
 .plan-bluf {
   margin: 0;
   padding: 12px 14px;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 1.6;
   background: var(--gray-bg);
@@ -6891,7 +6889,7 @@ button.fab-missing {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -6960,7 +6958,7 @@ button.fab-missing {
   display: inline-block;
   margin-inline-end: 4px;
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   border-radius: 4px;
   border: 1px solid currentColor;
@@ -7964,7 +7962,7 @@ li > .points-view {
 
 .palette-group {
   padding: 10px 10px 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -8109,7 +8107,7 @@ li > .points-view {
   background: var(--card);
   color: var(--ink-2);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -8130,7 +8128,7 @@ li > .points-view {
 .roll-note {
   grid-column: 1 / -1;
   height: 34px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .print-only {
@@ -8446,7 +8444,7 @@ li > .points-view {
   min-width: 0;
 }
 .notif-title {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 500;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -8980,7 +8978,7 @@ html[data-kb] .topbar .search-pop {
 }
 .disc-point-outcome {
   min-height: 36px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .disc-row-tools {
   display: flex;
@@ -9292,7 +9290,7 @@ html[data-kb] .topbar .search-pop {
 .al-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14.5px;
+  font-size: 15px;
   margin-top: 2px;
 }
 
@@ -9984,7 +9982,7 @@ button.weekly-item-title:hover {
   min-width: 0;
   overflow: hidden;
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
   text-overflow: ellipsis;
   transition: opacity 0.2s;
@@ -10296,7 +10294,7 @@ button.weekly-item-title:hover {
 .weekly-entry-more.btn {
   height: 28px;
   padding: 0 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .weekly-entry-more.has {
@@ -11094,7 +11092,7 @@ html {
   border-radius: 999px;
   background: var(--red-bg);
   color: var(--red-ink);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
 }
 /* the most used: a soft tray of their own on top */
@@ -11127,7 +11125,7 @@ html {
   padding: 2px;
   border-radius: 14px;
   color: var(--ink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
@@ -11179,7 +11177,7 @@ html {
   box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--tone) 75%, transparent);
 }
 .nav-tile.is-here .nav-tile-label {
-  font-weight: 800;
+  font-weight: 700;
 }
 /* what waits there: a count on the icon's corner */
 .menu-tile-count {
@@ -11505,7 +11503,7 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 .mdots-day .n {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 .mdots-day.out {
@@ -11574,14 +11572,14 @@ html {
 .un-title {
   grid-column: 1 / -1;
   overflow: hidden;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .un-meta {
   grid-column: 1 / -1;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .un-bar {
@@ -11615,7 +11613,7 @@ html {
   align-items: center;
   gap: 6px;
   padding: 10px 14px 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--ink-2);
 }
@@ -11711,7 +11709,7 @@ html {
   border-radius: 999px;
   background: var(--paper-2);
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
 }
 .qa-chip.strong {
@@ -11738,14 +11736,14 @@ html {
   background: none;
   color: var(--blue);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
 .qa-hint {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -11805,7 +11803,7 @@ html {
   font-size: 16px;
 }
 .ad-date {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--muted);
 }
@@ -11900,10 +11898,10 @@ html {
   align-items: center;
   gap: 4px;
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .event-row.deadline .event-title {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 500;
 }
 .event-row.deadline.overdue .event-time {
@@ -12366,7 +12364,7 @@ a:where(.strong, .muted, .small, .un-link, .attn-title, .grow, .badge):not(.row,
   border-radius: 999px;
   background: var(--card);
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   text-decoration: none;
   transition: scale 0.32s var(--spring), border-color 0.15s;
@@ -13122,7 +13120,7 @@ html[data-kb] .save-bar.floating-save {
   height: 46px;
   padding: 0 22px;
   border-radius: 999px;
-  font-size: 15.5px;
+  font-size: 16px;
   box-shadow: var(--bar-shadow);
 }
 /* a quiet button keeps a capsule of its own - the glass of the phone's floating bar - so it still reads over
@@ -13883,7 +13881,7 @@ label.plans-reviewed {
   transition: background-color 0.2s, border-color 0.2s, color 0.2s, scale 0.25s var(--spring);
 }
 .fb-legend li .mono {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 .fb-legend li.on {
@@ -14338,7 +14336,7 @@ tr.is-finished.is-folding {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   text-align: start;
   cursor: pointer;
@@ -14586,7 +14584,7 @@ tr.is-finished.is-folding {
 :is(.weekly-day-inner, .weekly-whole) > .done-drawer .done-drawer-head {
   min-height: 40px;
   padding: 6px 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 :is(.weekly-day-inner, .weekly-whole) > .done-drawer .weekly-notes {
   margin-inline-start: 0;
@@ -14670,7 +14668,7 @@ tr.is-finished.is-folding {
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.35;
 }
 .tw-day.is-today {
@@ -14723,7 +14721,7 @@ tr.is-finished.is-folding {
   max-width: 860px;
   margin: 0 auto 12px;
   padding: 10px 14px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.5;
   background: var(--blue-bg);
   border-radius: var(--radius-sm);
@@ -14742,7 +14740,7 @@ tr.is-finished.is-folding {
   display: inline-block;
   margin-inline-end: 4px;
   padding: 0 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 18px;
   border-radius: 4px;
@@ -14780,7 +14778,7 @@ tr.is-finished.is-folding {
     border: none;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
-    font-size: 13.5px;
+    font-size: 14px;
   }
   .tw-day > :not(.tw-day-head) {
     grid-column: 2;
@@ -14860,7 +14858,7 @@ tr.is-finished.is-folding {
   gap: 10px;
 }
 .entry-name {
-  font-size: 15.5px;
+  font-size: 16px;
   overflow-wrap: anywhere;
 }
 .entry-card.is-sent .entry-name {
@@ -14882,7 +14880,7 @@ tr.is-finished.is-folding {
   border-radius: var(--radius-sm);
   background: var(--card-2);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -15418,7 +15416,7 @@ tr.is-finished.is-folding {
 .track-meta {
   max-width: 100%;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
   opacity: 0.85;
@@ -16215,7 +16213,7 @@ tr.is-finished.is-folding {
 .subtask-sum {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -16249,7 +16247,7 @@ tr.is-finished.is-folding {
 .subtask-note {
   padding: 8px 14px;
   border-top: 1px solid var(--line);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .subtask-items:empty + .subtask-note {
@@ -16286,7 +16284,7 @@ tr.is-finished.is-folding {
   gap: 1px;
 }
 .subtask-title {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
@@ -16299,7 +16297,7 @@ tr.is-finished.is-folding {
   text-decoration-color: var(--done-line);
 }
 .subtask-meta {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -16579,11 +16577,11 @@ html:has(.subtask-fold) {
 .ka-title {
   flex: 1;
   min-width: 0;
-  font-size: 14.5px;
+  font-size: 15px;
 }
 .ka-src {
   flex: none;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 .ka-empty {
@@ -17463,7 +17461,7 @@ html:has(.subtask-fold) {
 }
 .mclock-time-label {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -17478,7 +17476,7 @@ html:has(.subtask-fold) {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -17517,7 +17515,7 @@ html:has(.subtask-fold) {
   color: var(--ink);
   font: inherit;
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-align: start;
@@ -17537,7 +17535,7 @@ span.mclock-part {
   }
 }
 .mclock-sub {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--muted);
 }
 .mclock-sub b {
@@ -17636,7 +17634,7 @@ span.mclock-part {
 }
 .weekly-step-at {
   flex: none;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -17683,7 +17681,7 @@ span.mclock-part {
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--card-2);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-2);
 }
@@ -17742,7 +17740,7 @@ span.mclock-part {
   min-width: 0;
 }
 .weekly-section-sub {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--muted);
 }
@@ -17925,10 +17923,10 @@ span.mclock-part {
     height: 92px;
   }
   .mclock-time {
-    font-size: 21px;
+    font-size: 22px;
   }
   .mclock-part {
-    font-size: 19px;
+    font-size: 20px;
   }
   .mclock-controls {
     gap: 6px;
@@ -18010,7 +18008,7 @@ span.mclock-part {
 .wbrief-head h3 {
   margin: 0;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .wbrief-blocks {
   display: flex;
@@ -18051,7 +18049,7 @@ span.mclock-part {
   font-size: 14px;
 }
 .wbrief-kind {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -18145,7 +18143,7 @@ span.mclock-part {
   border-radius: 999px;
   background: var(--card-2);
   border: 1px solid var(--line);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .wproc-all {
   align-self: flex-start;
@@ -18205,7 +18203,7 @@ span.mclock-part {
 }
 .enf-time-n {
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
 }
 .enf-time-w {
@@ -18221,7 +18219,7 @@ span.mclock-part {
 }
 .enf-case {
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.3;
   letter-spacing: -0.01em;
 }
@@ -18233,7 +18231,7 @@ span.mclock-part {
   border-radius: var(--radius-sm);
   background: var(--tone-bg);
   color: var(--tone-ink);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 .enf-flag a {
@@ -18252,7 +18250,7 @@ span.mclock-part {
   gap: 7px;
   margin: 0 0 10px;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .enf-sub {
   margin: -4px 0 8px;
@@ -18356,7 +18354,7 @@ span.mclock-part {
 }
 .enf-letter-title {
   margin-bottom: 6px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .enf-letter ol {
   display: flex;
@@ -18498,7 +18496,7 @@ span.mclock-part {
 .grade-tile-label {
   max-width: 100%;
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -18524,7 +18522,7 @@ span.mclock-part {
   color: var(--faint);
 }
 .grade-tile-meta {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 /* how the grades spread: a bar of the bands, each as wide as its cadets */
@@ -18628,7 +18626,7 @@ span.mclock-part {
 .grade-groups th {
   height: 33px;
   padding-block: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--ink-2);
@@ -18689,7 +18687,7 @@ a.grade-cadet:hover {
 }
 .grade-team {
   display: block;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--muted);
 }
@@ -18720,12 +18718,12 @@ a.grade-cadet:hover {
   color: var(--band-high-ink);
 }
 .grade-cell.is-avg {
-  font-weight: 800;
+  font-weight: 700;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent);
 }
 .grade-mark {
   margin-inline-start: 2px;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
   opacity: 0.75;
 }
@@ -18951,7 +18949,7 @@ a.grade-cadet:hover {
 }
 .obs-line-label {
   padding-top: 7px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .obs-phen-pair {
   margin-bottom: 6px;

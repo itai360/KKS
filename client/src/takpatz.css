@@ -295,7 +295,7 @@
   background: var(--cat-mid);
   color: #1d1d1f;
   font-weight: 600;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
   text-align: center;
   transition: transform 100ms ease-out, filter 100ms ease-out;
@@ -313,7 +313,7 @@
 }
 .tk-pl-done {
   flex: none;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   padding: 0 5px;
   border-radius: 9px;
@@ -443,7 +443,7 @@
   gap: 4px;
   padding: 2px 9px;
   border-radius: 11px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -574,7 +574,7 @@
   border: 1px solid color-mix(in srgb, var(--cat-dark, var(--line-2)) 45%, transparent);
   background: color-mix(in srgb, var(--cat-light, var(--fill)) 70%, var(--card));
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
   cursor: pointer;
   transition: transform 100ms ease-out;
 }
@@ -694,7 +694,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  font-size: 12.5px;
+  font-size: 13px;
   min-height: 20px;
 }
 .tk-who {
@@ -720,7 +720,7 @@
   border: 1px solid color-mix(in srgb, var(--cat-dark) 40%, transparent);
   background: var(--card);
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 .tk-plan-btn:hover {
@@ -959,7 +959,7 @@
   width: auto;
   max-width: 190px;
   height: 36px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .tk-picked {
   position: sticky;
@@ -972,7 +972,7 @@
   border-radius: var(--radius);
   background: var(--ink);
   color: var(--paper);
-  font-size: 13.5px;
+  font-size: 14px;
   box-shadow: var(--shadow-lg);
 }
 .tk-picked .btn {
@@ -1031,7 +1031,7 @@
   background: var(--tk-head);
   color: #fff;
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 13px;
   vertical-align: middle !important;
   text-align: center !important;
   border-color: color-mix(in srgb, #fff 18%, var(--tk-head)) !important;
@@ -1148,7 +1148,7 @@
 }
 .tk-mc-text .tk-edit {
   min-height: 38px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .tk-mc-week {
   min-height: 40px;
@@ -1201,7 +1201,7 @@
   border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
   border-radius: 7px;
   background-position: left 7px center;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .select.tk-opt-select.is-cell.is-empty {
   background-color: var(--card);
@@ -1251,7 +1251,7 @@
   border-radius: 7px;
   background: var(--cat-mid);
   color: #1d1d1f;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.25;
   cursor: grab;
@@ -1288,7 +1288,7 @@
 .tk-mchip.st-final {
   border: 2px solid var(--cat-dark);
   background: var(--cat-mid);
-  font-weight: 800;
+  font-weight: 700;
   box-shadow: 0 1px 0 color-mix(in srgb, var(--cat-dark) 60%, transparent);
 }
 .tk-mchip.st-final > svg {
@@ -1305,7 +1305,7 @@
   background: var(--orange);
   color: #fff;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .tk-mchip.is-clash {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 55%, transparent);
@@ -1429,7 +1429,7 @@ body.tk-dragging * {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .tk-panel-search {
   height: 32px;
@@ -1508,7 +1508,7 @@ body.tk-dragging * {
   border-radius: 999px;
   background: var(--card-2);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-2);
 }
 .tk-pchip.is-picked .tk-pcount {
@@ -1602,7 +1602,7 @@ body.tk-dragging * {
 }
 .tk-menu-title {
   padding: 4px 6px 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 4px;
 }
@@ -1644,7 +1644,7 @@ body.tk-dragging * {
 }
 .tk-menu-status .tk-mchip {
   justify-content: center;
-  font-size: 11.5px;
+  font-size: 12px;
   min-height: 30px;
   padding: 2px 4px;
   cursor: pointer;
@@ -1691,7 +1691,7 @@ body.tk-dragging * {
   background: #434343;
   color: #fff;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
 }
 /* a half folds to its title, the count of what is placed in it beside it */
 .tk-hhead-btn {
@@ -1741,7 +1741,7 @@ body.tk-dragging * {
   padding: 6px 10px;
   background: var(--cat-dark);
   color: #fff;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 13px;
   text-align: center;
 }
@@ -1768,7 +1768,7 @@ body.tk-dragging * {
   background: var(--cat-mid);
   color: #1d1d1f;
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: center;
   min-height: 34px;
 }
@@ -1786,7 +1786,7 @@ body.tk-dragging * {
   padding: 1px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, #fff 55%, transparent);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1800,7 +1800,7 @@ body.tk-dragging * {
   background-color: color-mix(in srgb, #fff 60%, transparent);
   background-position: left 6px center;
   color: #1d1d1f;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 .tk-slot-body {
@@ -1822,7 +1822,7 @@ body.tk-dragging * {
 }
 .tk-slot-empty {
   margin: auto;
-  font-size: 11.5px;
+  font-size: 12px;
   color: color-mix(in srgb, var(--ink) 45%, transparent);
 }
 .tk-slot.has-final .tk-slot-head {
@@ -1832,7 +1832,7 @@ body.tk-dragging * {
 .tk-slot-note {
   min-height: 0;
   padding: 3px 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   background: color-mix(in srgb, var(--cat-light) 30%, var(--card));
   border-top: 1px solid color-mix(in srgb, var(--cat-dark) 15%, var(--line));
@@ -1874,7 +1874,7 @@ body.tk-dragging * {
   background: var(--card);
   color: var(--muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 .tk-slot-add.is-open {
