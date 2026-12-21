@@ -36,7 +36,7 @@ import { ask } from './Confirm';
 import { WordButton } from './DocNav';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
-import { DateInput, ErrorBox, Seg } from './ui';
+import { DateInput, ErrorBox, FloatingActions, Seg } from './ui';
 import { api } from '../lib/api';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -104,11 +104,7 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
         <button className="btn" onClick={() => window.print()}>
           <Icon name="print" /> הדפסה / PDF
         </button>
-        <button className="btn btn-primary" disabled={busy || (!dirty && id !== null)} onClick={() => void save()}>
-          <Icon name="check" /> {busy ? 'שומר...' : dirty || id === null ? 'שמירה' : 'נשמר'}
-        </button>
       </div>
-      <ErrorBox error={error} />
 
       <article className="doc obs-doc fb-doc" aria-label={title}>
         <header className="doc-head">
@@ -260,6 +256,13 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
           </div>
         </section>
       </article>
+      {/* the save floats at the foot of the screen all the way down the feedback - not only at its top */}
+      <FloatingActions className="doc-float">
+        <ErrorBox error={error} />
+        <button className="btn btn-primary" disabled={busy || (!dirty && id !== null)} onClick={() => void save()}>
+          <Icon name="check" /> {busy ? 'שומר...' : dirty || id === null ? 'שמירה' : 'נשמר'}
+        </button>
+      </FloatingActions>
     </div>
   );
 }

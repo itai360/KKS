@@ -19187,3 +19187,19 @@ html::-webkit-scrollbar,
 body::-webkit-scrollbar {
   display: none;
 }
+
+/* a document filled in on its page (the observation, the staff feedback): its floating save keeps to the
+   document's column (pages/CompanyPage.tsx, components/StaffFeedbackEditor.tsx) */
+.float-actions.doc-float {
+  width: 100%;
+  max-width: 860px;
+  margin-inline: auto;
+}
+/* the debrief's "שמירה" while something typed is on its way (components/DebriefFormView.tsx) */
+button.save-state.save-now {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}

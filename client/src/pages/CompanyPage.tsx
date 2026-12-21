@@ -49,7 +49,7 @@ import { WordButton } from '../components/DocNav';
 import { Icon } from '../components/Icon';
 import { StageCell, StageEditor } from '../components/takpatz/Tracking';
 import { useToast } from '../components/Toasts';
-import { DateInput, Empty, ErrorBox, Loading, PageHead, Seg } from '../components/ui';
+import { DateInput, Empty, ErrorBox, FloatingActions, Loading, PageHead, Seg } from '../components/ui';
 import { api } from '../lib/api';
 import { todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
@@ -346,11 +346,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
         <button className="btn" onClick={() => window.print()}>
           <Icon name="print" /> הדפסה / PDF
         </button>
-        <button className="btn btn-primary" disabled={busy || (!dirty && id !== null)} onClick={() => void save()}>
-          <Icon name="check" /> {busy ? 'שומר...' : dirty || id === null ? 'שמירה' : 'נשמר'}
-        </button>
       </div>
-      <ErrorBox error={error} />
 
       <article className="doc obs-doc" aria-label={title}>
         <header className="doc-head">
@@ -498,6 +494,13 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
           </ol>
         </section>
       </article>
+      {/* the save floats at the foot of the screen all the way down the observation - not only at its top */}
+      <FloatingActions className="doc-float">
+        <ErrorBox error={error} />
+        <button className="btn btn-primary" disabled={busy || (!dirty && id !== null)} onClick={() => void save()}>
+          <Icon name="check" /> {busy ? 'שומר...' : dirty || id === null ? 'שמירה' : 'נשמר'}
+        </button>
+      </FloatingActions>
     </div>
   );
 }

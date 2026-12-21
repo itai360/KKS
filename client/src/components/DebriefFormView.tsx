@@ -532,7 +532,7 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
 
       {editable && (
         <div className="fab-dock page-fab no-print">
-          <SaveIndicator state={state} retry={() => void flush()} />
+          <SaveIndicator state={state} save={() => void flush()} />
           {missing.length > 0 && (
             <button type="button" className="fab-missing" onClick={() => goTo(missing[0].anchor)}>
               חסר: {missing.map((m) => m.label).join(', ')}
@@ -548,19 +548,27 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
   );
 }
 
-function SaveIndicator({ state, retry }: { state: SaveState; retry: () => void }) {
+/** where the saving stands, floating with the form's button: while something typed is still on its way,
+ * a "שמירה" that sends it now - it would go by itself in a moment */
+function SaveIndicator({ state, save }: { state: SaveState; save: () => void }) {
   if (state === 'error')
     return (
       <span className="save-state error fab-hint" role="status">
         <Icon name="alert" size={14} /> לא נשמר
-        <button className="btn btn-sm" onClick={retry}>
+        <button className="btn btn-sm" onClick={save}>
           נסו שוב
         </button>
       </span>
     );
+  if (state === 'pending')
+    return (
+      <button type="button" className="save-state fab-hint save-now" onClick={save}>
+        <Icon name="check" size={14} /> שמירה
+      </button>
+    );
   return (
     <span className={`save-state fab-hint tiny muted${state === 'idle' ? ' quiet' : ''}`} role="status">
-      {state === 'saving' || state === 'pending' ? 'שומר...' : state === 'saved' ? (
+      {state === 'saving' ? 'שומר...' : state === 'saved' ? (
         <>
           <Icon name="check" size={13} /> נשמר
         </>

@@ -10,7 +10,7 @@ import { DateTimeInputs, UserPicker, quickDeadlines } from '../components/NewTas
 import { TaskRow } from '../components/TaskRow';
 import { foldTasks } from '../lib/taskGroups';
 import { useToast } from '../components/Toasts';
-import { ErrorBox, Field, PageHead } from '../components/ui';
+import { ErrorBox, Field, FloatingActions, PageHead } from '../components/ui';
 import { api } from '../lib/api';
 import { fmtDeadline, getTz, isoAt } from '../lib/format';
 import { useFresh } from '../lib/fresh';
@@ -161,15 +161,15 @@ export function CommandPage() {
                 ))}
               </div>
             </Field>
-            <div className="row">
-              <button className="btn btn-primary btn-lg" disabled={!ready || busy}>
+            <FloatingActions>
+              <button className="btn btn-primary" disabled={!ready || busy}>
                 <Icon name="check" /> שלח
               </button>
               <button type="button" className="btn btn-ghost" onClick={reset}>
                 נקה
               </button>
-            </div>
-            <ErrorBox error={error} />
+              <ErrorBox error={error} />
+            </FloatingActions>
           </div>
         )}
       </form>
