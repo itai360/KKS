@@ -244,6 +244,29 @@ describe("the grades screen is the course's grade sheet", () => {
     expect(g.layout.map((x) => x.header)).toEqual(order);
   });
 
+  it('"פ"א מפ" is the company commander\'s talk of "מעקב על צוערים": marked there, marked here', async () => {
+    let g = await board();
+    expect(g.layout.find((x) => x.header === 'פ"א מפ')).toEqual({ header: 'פ"א מפ', target: null, check: 'company_talk' });
+    expect(g.rows.every((r) => Object.keys(r.checks).length === 0)).toBe(true);
+    expect((await c.s1.put(`/api/staff-checks/${a}/company_talk`, { done: true })).status).toBe(200);
+    g = await board();
+    expect(g.rows.find((r) => r.cadetId === a)!.checks.company_talk).toMatchObject({ at: expect.any(String) });
+    expect(g.rows.find((r) => r.cadetId === b)!.checks).toEqual({});
+    // another square of the tracking is not in the grade sheet
+    await c.s1.put(`/api/staff-checks/${b}/opening_talk`, { done: true });
+    expect((await board()).rows.find((r) => r.cadetId === b)!.checks).toEqual({});
+    // unmarked there, unmarked here
+    await c.s1.put(`/api/staff-checks/${a}/company_talk`, { done: false });
+    expect((await board()).rows.find((r) => r.cadetId === a)!.checks).toEqual({});
+    // a sheet with its marks (V) leaves it where it is, still the talk's - and not a grade
+    const rows = [header, ['צוות 1 - אלון'], ['1', '1000001', 'נועה', 'כהן', 'V', '80', '', '', '', '', '', '']];
+    await c.cmd.post('/api/evaluations/grades/import', { rows });
+    g = await board();
+    expect(g.layout.map((x) => x.header)).toEqual([...GRADE_SHEET_LAYOUT.slice(0, 7), 'מבחן 2', ...GRADE_SHEET_LAYOUT.slice(7)]);
+    expect(g.layout[0]).toMatchObject({ header: 'פ"א מפ', check: 'company_talk' });
+    expect(g.items).toEqual([]);
+  });
+
   it("a fitness test's own sheet is not the grade sheet: its columns do not join", async () => {
     const fitness = [['מספר אישי', 'שם פרטי', 'שם משפחה', 'זמן ריצה', 'ציון ריצה', 'שכיבות סמיכה', 'ציון שכיבות סמיכה', 'ציון'], ['1000001', 'נועה', 'כהן', '12:30', '80', '40', '90', '85']];
     expect((await c.cmd.post('/api/evaluations/grades/import', { rows: fitness, fitness: 'fitBase' })).body).toMatchObject({ set: 5 });

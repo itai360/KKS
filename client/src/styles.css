@@ -19203,3 +19203,8 @@ button.save-state.save-now {
   color: var(--ink);
   cursor: pointer;
 }
+/* a square of "מעקב על צוערים" in the grade sheet (פ"א מפ): a check, not a grade */
+.grade-cell.grade-check {
+  align-items: center;
+  min-height: 24px;
+}

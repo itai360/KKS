@@ -19,6 +19,7 @@ import { Icon } from '../components/Icon';
 import { Empty, ErrorBox, Loading, PageHead, Seg } from '../components/ui';
 import { useSession } from '../lib/session';
 import { saveSheet } from '../lib/sheet';
+import { fmtDate } from '../lib/format';
 import { useApi } from '../lib/useApi';
 
 type Row = GradesBoard['rows'][number];
@@ -42,6 +43,8 @@ interface Col {
   hint?: (r: Row) => string | null;
   /** sums the others up (ציון סופי): not counted again in the cadet's average */
   summary?: boolean;
+  /** a square of "מעקב על צוערים" (פ"א מפ): marked there or not - not a grade */
+  check?: boolean;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -110,6 +113,19 @@ function columnsOf(board: GradesBoard, detail: boolean): { groups: (Group & { sp
           inSheet.add(test);
           sheet.push({ ...mainColumn(test, 'sheet', c.header), summary });
         } else if (!main) sheet.push({ key: field, group: 'sheet', label: c.header, value: (r) => num(r.exams[field]), score: !EXAM_REPS_FIELDS.includes(field), summary });
+      } else if (c.check) {
+        // marked in "מעקב על צוערים" - marked here
+        const key = c.check;
+        sheet.push({
+          key: `check:${key}`,
+          group: 'sheet',
+          label: c.header,
+          value: (r) => (r.checks[key] ? 1 : null),
+          text: (r) => (r.checks[key] ? 'V' : null),
+          score: false,
+          check: true,
+          hint: (r) => (r.checks[key] ? `סומן במעקב על צוערים ב-${fmtDate(r.checks[key].at)}${r.checks[key].byName ? ` · ${r.checks[key].byName}` : ''}` : null),
+        });
       } else sheet.push({ key: `sheet:${c.header}`, group: 'sheet', label: c.header, value: () => null, score: true, summary });
       if (t) inSheet.add(t);
     }
@@ -178,8 +194,8 @@ export function GradesPage() {
   // the tiles and the cadet's average go by each test's main grade, whatever the table shows - a tile for a
   // column with grades in it, an average of the grades (not of a column that sums them up)
   const mains = useMemo(() => (data ? columnsOf(data, false).cols : []), [data]);
-  const tiles = useMemo(() => mains.filter((c) => data?.rows.some((r) => c.value(r) !== null)), [mains, data]);
-  const average = (r: Row) => avg(mains.filter((c) => !c.summary).map((c) => c.value(r)));
+  const tiles = useMemo(() => mains.filter((c) => !c.check && data?.rows.some((r) => c.value(r) !== null)), [mains, data]);
+  const average = (r: Row) => avg(mains.filter((c) => !c.summary && !c.check).map((c) => c.value(r)));
 
   const teams = useMemo(() => {
     const m = new Map<number, string>();
@@ -382,7 +398,17 @@ export function GradesPage() {
                           const mark = c.mark?.(r);
                           return (
                             <td key={c.key} className={`${i > 0 && cols[i - 1].group !== c.group ? 'grade-first' : ''}`} title={c.hint?.(r) ?? undefined}>
-                              {text === null ? (
+                              {c.check ? (
+                                text === null ? (
+                                  <span className="grade-none" aria-label="לא סומן">
+                                    —
+                                  </span>
+                                ) : (
+                                  <span className="grade-cell band-high grade-check" aria-label="סומן">
+                                    <Icon name="check" size={14} />
+                                  </span>
+                                )
+                              ) : text === null ? (
                                 <span className="grade-none" aria-label="לא הוזן">
                                   —
                                 </span>
@@ -409,7 +435,7 @@ export function GradesPage() {
                       const a = c.score ? avg(rows.map(c.value)) : null;
                       return (
                         <td key={c.key} className={i > 0 && cols[i - 1].group !== c.group ? 'grade-first' : undefined}>
-                          {a === null ? '' : fmt(Math.round(a * 10) / 10)}
+                          {c.check ? `${rows.filter((r) => c.value(r) !== null).length}/${rows.length}` : a === null ? '' : fmt(Math.round(a * 10) / 10)}
                         </td>
                       );
                     })}

@@ -13,7 +13,7 @@ import type { EvaluationExams, ExamTest, GradeColumn, GradeImportPreview, GradeI
 import type { UserRow } from './auth';
 import { badRequest, forbidden, nowIso } from './core';
 import { db } from './db';
-import { addSheetColumns, knownField } from './gradeLayout';
+import { addSheetColumns, checkOf, knownField } from './gradeLayout';
 import { examValue, gradeValue, setExamValue, setGrade, touched } from './evaluations';
 import { changed, logActivity } from './journal';
 import { readSpreadsheet } from './sheets';
@@ -284,7 +284,8 @@ function sheetColumns(parsed: Parsed, columns: GradeColumn[], went: Map<number, 
     const header = col.header.slice(0, 60);
     const target = went.get(col.index) ?? (col.target === 'skip' || col.target === 'new' ? null : col.target);
     const empty = parsed.rows.every((r) => !(r.cells[col.index] ?? '').trim());
-    if (target || (empty && searchKey(header) !== searchKey('ממוצע'))) out.push({ header, target });
+    // a column of marks for a square of "מעקב על צוערים" (פ"א מפ) is one of the sheet's too - its marks come from there
+    if (target || checkOf(header) || (empty && searchKey(header) !== searchKey('ממוצע'))) out.push({ header, target });
   }
   return out;
 }

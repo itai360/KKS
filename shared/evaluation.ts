@@ -116,6 +116,11 @@ export const GRADE_SHEET_LAYOUT: string[] = [
   'ציון התנסויות',
   'ציון סופי',
 ];
+/** grade sheet columns that are a square of "מעקב על צוערים" (shared/staffChecks.ts), by the names sheets give them:
+ *  marked there, the column is marked (V) on the grades screen and in its export */
+export const GRADE_SHEET_CHECKS: Record<string, string[]> = {
+  company_talk: ['פ"א מפ', 'פ"א מ"פ', 'פגישה אישית מפ', 'פגישה אישית מ"פ', 'שיחה אישית מפ', 'שיחה אישית מ"פ', 'שיחה אישית - מ"פ'],
+};
 /** the sheet's identity columns, before its grades - an export in the sheet's own format starts with them */
 export const GRADE_SHEET_IDENTITY = ['צוות', 'מספר אישי', 'שם פרטי', 'שם משפחה'] as const;
 /** a column that sums the others up (ציון סופי, ממוצע): not one more grade in a cadet's average */

@@ -1443,6 +1443,8 @@ export interface ExamSheet {
 export interface GradeSheetColumn {
   header: string;
   target: GradeTarget | null;
+  /** a square of "מעקב על צוערים" (shared/staffChecks.ts) it shows: marked there, marked here */
+  check?: string;
 }
 
 export interface GradesBoard {
@@ -1463,6 +1465,8 @@ export interface GradesBoard {
     exams: EvaluationExams;
     /** by grade item id */
     grades: Record<number, number | null>;
+    /** the squares of "מעקב על צוערים" the grade sheet shows (פ"א מפ), by their key: when, and by whom - those marked */
+    checks: Record<string, { at: string; byName: string }>;
     /** may open the cadet's evaluation file */
     canOpen: boolean;
   }[];
