@@ -7,12 +7,13 @@
 // cell never erases a grade.
 
 import { z } from 'zod';
-import { EVALUATION_FIELDS, EXAM_FIELDS, EXAM_REPS_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS, GRADE_SHEET_COLUMNS, testOf } from '../../shared/evaluation';
+import { EVALUATION_FIELDS, EXAM_FIELDS, EXAM_REPS_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS, testOf } from '../../shared/evaluation';
 import { searchKey } from '../../shared/search';
-import type { EvaluationExams, ExamTest, GradeColumn, GradeImportPreview, GradeImportResult, GradeTarget } from '../../shared/types';
+import type { EvaluationExams, ExamTest, GradeColumn, GradeImportPreview, GradeImportResult, GradeSheetColumn, GradeTarget } from '../../shared/types';
 import type { UserRow } from './auth';
 import { badRequest, forbidden, nowIso } from './core';
 import { db } from './db';
+import { addSheetColumns, knownField } from './gradeLayout';
 import { examValue, gradeValue, setExamValue, setGrade, touched } from './evaluations';
 import { changed, logActivity } from './journal';
 import { readSpreadsheet } from './sheets';
@@ -47,7 +48,6 @@ const identityOf = (cell: string) => {
   const k = searchKey(cell);
   return IDENTITY.find(([names]) => names.some((n) => searchKey(n) === k))?.[1] ?? null;
 };
-const KNOWN = new Map(Object.entries(GRADE_SHEET_COLUMNS).flatMap(([field, names]) => names!.map((n) => [searchKey(n), field as ExamKey])));
 
 interface Header {
   row: number;
@@ -192,8 +192,10 @@ function suggest(header: string, numbers: number, fitness: ExamTest | null): Gra
     const slot = fitnessSlot(header);
     if (slot !== null) return (EXAM_TESTS[fitness].fields as readonly ExamKey[])[slot];
   }
-  const known = KNOWN.get(searchKey(header));
+  const known = knownField(header);
   if (known) return known;
+  // the average of an exported sheet sums the others up: not one more grade
+  if (searchKey(header) === searchKey('ממוצע')) return 'skip';
   const same = items().find((i) => searchKey(i.name) === searchKey(header));
   if (same) return `item:${same.id}`;
   return numbers > 0 ? 'new' : 'skip';
@@ -271,12 +273,30 @@ export function removeGradeItem(actor: UserRow, id: number): void {
   changed('cadets');
 }
 
+/**
+ * The sheet's grade columns, in its order, each where its grades went: one brought in, one sent to a field or a
+ * grade (even with nothing in it to bring yet), and one still empty - a grade to come, shown before it has any.
+ * A column of other things (words, a column chosen not to come) is not one of them.
+ */
+function sheetColumns(parsed: Parsed, columns: GradeColumn[], went: Map<number, GradeTarget>): GradeSheetColumn[] {
+  const out: GradeSheetColumn[] = [];
+  for (const col of columns) {
+    const header = col.header.slice(0, 60);
+    const target = went.get(col.index) ?? (col.target === 'skip' || col.target === 'new' ? null : col.target);
+    const empty = parsed.rows.every((r) => !(r.cells[col.index] ?? '').trim());
+    if (target || (empty && searchKey(header) !== searchKey('ממוצע'))) out.push({ header, target });
+  }
+  return out;
+}
+
 /** Writes the sheet's grades into the cadets' files, each change in the file's history. */
 export function importGrades(actor: UserRow, raw: unknown): GradeImportResult {
   requireCommanderActor(actor);
-  const { parsed, columns, overwrite } = plan(raw);
+  const { parsed, columns, overwrite, fitness } = plan(raw);
   const result: GradeImportResult = { cadets: 0, set: 0, replaced: 0, kept: 0, unchanged: 0, unmatched: parsed.rows.filter((r) => !r.cadetId).length };
   const touchedCadets = new Set<number>();
+  /** where each column's grades went (a new grade: the one made for it) */
+  const went = new Map<number, GradeTarget>();
   db().tx(() => {
     for (const col of columns) {
       if (col.target === 'skip' || col.values === 0) continue;
@@ -286,6 +306,7 @@ export function importGrades(actor: UserRow, raw: unknown): GradeImportResult {
         const existing = items().find((i) => searchKey(i.name) === searchKey(name));
         target = `item:${existing?.id ?? db().run('INSERT INTO grade_items(name, created_at) VALUES (?, ?)', name, nowIso()).id}`;
       }
+      went.set(col.index, target);
       const itemId = target.startsWith('item:') ? Number(target.slice(5)) : null;
       // a grade of a test the course has not added yet: the test comes with it
       if (!itemId) {
@@ -313,6 +334,8 @@ export function importGrades(actor: UserRow, raw: unknown): GradeImportResult {
       }
     }
     for (const id of touchedCadets) touched(actor, id);
+    // the grade sheet's columns join the course's, in their place - a fitness test's own sheet is not the grade sheet
+    if (!fitness) addSheetColumns(sheetColumns(parsed, columns, went));
   });
   result.cadets = touchedCadets.size;
   if (result.set) {

@@ -1,15 +1,18 @@
 // Grades (ציונים): every grade of every cadet on one screen - the fitness tests, the exams and the course's other
 // grades. On top, a tile for each test: its average, how many are in, and how the grades spread; a tap sorts
 // the table by it. Under them the table: a cadet a row, a test a column, each grade tinted by its band, a
-// column sorted by a tap on its head. "פירוט" opens each test into its own fields (the run and its score,
-// push-ups and their score; the first and the second date). A cadet's name opens their evaluation file.
+// column sorted by a tap on its head. The columns are the course's grade sheet's, in its order and by its
+// names (פ"א מפ, כש"ג פתיחה... ציון סופי) - those with no grades yet too - then anything graded that it has
+// not; the export is that sheet again, team by team, to fill in and upload back. "פירוט" opens each test into
+// its own fields (the run and its score, push-ups and their score; the first and the second date). A cadet's
+// name opens their evaluation file.
 
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { EVALUATION_FIELDS, EXAM_REPS_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS } from '@shared/evaluation';
+import { EVALUATION_FIELDS, EXAM_REPS_FIELDS, EXAM_TESTS, EXAM_TEXT_FIELDS, GRADE_SHEET_IDENTITY, isSummaryColumn, testOf } from '@shared/evaluation';
 import { matchesSearch } from '@shared/search';
 import { byTeamAndName } from '@shared/sort';
-import type { EvaluationExams, GradesBoard } from '@shared/types';
+import type { EvaluationExams, ExamTest, GradesBoard } from '@shared/types';
 import { ExamSheet } from '../components/ExamSheet';
 import { GradesImport } from '../components/GradesImport';
 import { Icon } from '../components/Icon';
@@ -37,6 +40,8 @@ interface Col {
   mark?: (r: Row) => string | null;
   /** more about the grade, on hover */
   hint?: (r: Row) => string | null;
+  /** sums the others up (ציון סופי): not counted again in the cadet's average */
+  summary?: boolean;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -57,19 +62,64 @@ const BANDS = [
 ] as const;
 const bandOf = (n: number | null) => (n === null ? null : BANDS.find((b) => b.test(n))!.key);
 
-/** the columns: a test a column (its main grade), or - in detail - each of its fields */
+/** a test's one column: a fitness test's total (its run and push-ups on hover), an exam's grade that counts -
+ *  the second date's, marked, over the first */
+function mainColumn(t: ExamTest, group: string, label?: string): Col {
+  const test = EXAM_TESTS[t];
+  if (test.kind === 'fitness') {
+    const [run, runScore, push, pushScore, total] = test.fields;
+    const hint = (r: Row) => {
+      const e = r.exams;
+      const parts = [e[run] !== null ? `ריצה ${e[run]}${e[runScore] !== null ? ` (${e[runScore]})` : ''}` : null, e[push] !== null ? `שכ"ס ${e[push]}${e[pushScore] !== null ? ` (${e[pushScore]})` : ''}` : null].filter(Boolean);
+      return parts.length ? parts.join(' · ') : null;
+    };
+    return { key: t, group, label: label ?? test.label.replace('כושר גופני ', 'כש"ג '), full: label ?? test.label, value: (r) => num(r.exams[total]), score: true, hint };
+  }
+  const [a, b] = test.fields;
+  return {
+    key: t,
+    group,
+    label: label ?? test.label.replace('מבחן ', ''),
+    full: label ?? test.label,
+    value: (r) => num(r.exams[b]) ?? num(r.exams[a]),
+    score: true,
+    mark: (r) => (num(r.exams[b]) !== null ? 'ב׳' : null),
+    hint: (r) => (num(r.exams[b]) !== null ? `מועד א׳: ${r.exams[a] ?? 'לא נבחן'} · מועד ב׳: ${r.exams[b]}` : null),
+  };
+}
+
+/** the columns: the grade sheet's, then a test a column (its main grade) - or, in detail, each test's fields */
 function columnsOf(board: GradesBoard, detail: boolean): { groups: (Group & { span: number })[]; cols: Col[] } {
+  // the course's grade sheet, in its order and by its names - each test once, its main grade
+  const sheet: Col[] = [];
+  const inSheet = new Set<string>();
+  if (!detail) {
+    for (const c of board.layout) {
+      const t = c.target;
+      const summary = isSummaryColumn(c.header);
+      if (t?.startsWith('item:')) {
+        const id = Number(t.slice(5));
+        sheet.push({ key: t, group: 'sheet', label: c.header, value: (r) => num(r.grades[id]), score: true, summary });
+      } else if (t) {
+        const field = t as keyof EvaluationExams;
+        const test = testOf(field);
+        const fields = EXAM_TESTS[test].fields as readonly (keyof EvaluationExams)[];
+        // the test's own grade (the total, the first date's) stands for the test; another of its fields, for itself
+        const main = EXAM_TESTS[test].kind === 'fitness' ? fields[4] === field : fields[0] === field;
+        if (main && !inSheet.has(test)) {
+          inSheet.add(test);
+          sheet.push({ ...mainColumn(test, 'sheet', c.header), summary });
+        } else if (!main) sheet.push({ key: field, group: 'sheet', label: c.header, value: (r) => num(r.exams[field]), score: !EXAM_REPS_FIELDS.includes(field), summary });
+      } else sheet.push({ key: `sheet:${c.header}`, group: 'sheet', label: c.header, value: () => null, score: true, summary });
+      if (t) inSheet.add(t);
+    }
+  }
   const cols: Col[] = [];
   for (const t of board.tests) {
+    if (inSheet.has(t)) continue;
     const test = EXAM_TESTS[t];
     const group = detail ? t : test.kind;
     if (test.kind === 'fitness') {
-      const [run, runScore, push, pushScore, total] = test.fields;
-      const hint = (r: Row) => {
-        const e = r.exams;
-        const parts = [e[run] !== null ? `ריצה ${e[run]}${e[runScore] !== null ? ` (${e[runScore]})` : ''}` : null, e[push] !== null ? `שכ"ס ${e[push]}${e[pushScore] !== null ? ` (${e[pushScore]})` : ''}` : null].filter(Boolean);
-        return parts.length ? parts.join(' · ') : null;
-      };
       if (detail) {
         for (const f of test.fields) {
           const text = EXAM_TEXT_FIELDS.includes(f);
@@ -82,31 +132,21 @@ function columnsOf(board: GradesBoard, detail: boolean): { groups: (Group & { sp
             score: !text && !EXAM_REPS_FIELDS.includes(f),
           });
         }
-      } else cols.push({ key: t, group, label: test.label.replace('כושר גופני ', 'כש"ג '), full: test.label, value: (r) => num(r.exams[total]), score: true, hint });
+      } else cols.push(mainColumn(t, group));
     } else {
       const [a, b] = test.fields;
       if (detail) {
         cols.push({ key: a, group, label: 'מועד א׳', value: (r) => num(r.exams[a]), score: true });
         cols.push({ key: b, group, label: 'מועד ב׳', value: (r) => num(r.exams[b]), score: true });
-      } else
-        cols.push({
-          key: t,
-          group,
-          label: test.label.replace('מבחן ', ''),
-          full: test.label,
-          // the second date's grade is the one that counts
-          value: (r) => num(r.exams[b]) ?? num(r.exams[a]),
-          score: true,
-          mark: (r) => (num(r.exams[b]) !== null ? 'ב׳' : null),
-          hint: (r) => (num(r.exams[b]) !== null ? `מועד א׳: ${r.exams[a] ?? 'לא נבחן'} · מועד ב׳: ${r.exams[b]}` : null),
-        });
+      } else cols.push(mainColumn(t, group));
     }
   }
   // one test a column: the fitness tests together, then the exams - each group once
   if (!detail) cols.sort((a, b) => Number(a.group !== 'fitness') - Number(b.group !== 'fitness'));
-  for (const it of board.items) cols.push({ key: `item:${it.id}`, group: 'items', label: it.name, value: (r) => num(r.grades[it.id]), score: true });
+  for (const it of board.items) if (!inSheet.has(`item:${it.id}`)) cols.push({ key: `item:${it.id}`, group: 'items', label: it.name, value: (r) => num(r.grades[it.id]), score: true, summary: isSummaryColumn(it.name) });
+  cols.unshift(...sheet);
 
-  const names: Record<string, string> = { fitness: 'כושר גופני', exam: 'מבחנים', items: 'ציונים נוספים' };
+  const names: Record<string, string> = { sheet: 'גליון הציונים', fitness: 'כושר גופני', exam: 'מבחנים', items: 'ציונים נוספים' };
   const groups: (Group & { span: number })[] = [];
   for (const c of cols) {
     const last = groups[groups.length - 1];
@@ -135,9 +175,11 @@ export function GradesPage() {
 
   const data = board.data;
   const { groups, cols } = useMemo(() => (data ? columnsOf(data, detail) : { groups: [], cols: [] }), [data, detail]);
-  // the tiles and the cadet's average go by each test's main grade, whatever the table shows
+  // the tiles and the cadet's average go by each test's main grade, whatever the table shows - a tile for a
+  // column with grades in it, an average of the grades (not of a column that sums them up)
   const mains = useMemo(() => (data ? columnsOf(data, false).cols : []), [data]);
-  const average = (r: Row) => avg(mains.map((c) => c.value(r)));
+  const tiles = useMemo(() => mains.filter((c) => data?.rows.some((r) => c.value(r) !== null)), [mains, data]);
+  const average = (r: Row) => avg(mains.filter((c) => !c.summary).map((c) => c.value(r)));
 
   const teams = useMemo(() => {
     const m = new Map<number, string>();
@@ -165,12 +207,23 @@ export function GradesPage() {
   const ariaSort = (key: string) => (sort?.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined);
   const sortIcon = (key: string) => (sort?.key === key ? <Icon name="chevronDown" size={13} className={sort.dir === 1 ? 'is-up' : undefined} /> : null);
 
-  const exportSheet = () =>
-    void saveSheet(
-      'ציונים',
-      ['שם מלא', 'מספר אישי', 'צוות', ...cols.map((c) => (detail && groups.length ? `${groups.find((g) => g.key === c.group)?.label} - ${c.label}` : c.label)), 'ממוצע'],
-      rows.map((r) => [r.fullName, r.personalNumber, r.teamName ?? '', ...cols.map((c) => (c.text ? (c.text(r) ?? '') : (c.value(r) ?? ''))), fmt(average(r) === null ? null : Math.round(average(r)! * 10) / 10)]),
-    );
+  // the grade sheet's own format, to fill in and upload back: team by team under its title, a cadet's number in
+  // the team, the personal number and the names apart, then the columns as on the screen
+  const exportSheet = () => {
+    const out: (string | number)[][] = [];
+    let teamOf: string | null | undefined;
+    let n = 0;
+    const byName = (a: Row, b: Row) => byTeamAndName({ team: a.teamName, last: a.lastName, first: a.firstName }, { team: b.teamName, last: b.lastName, first: b.firstName });
+    for (const r of [...rows].sort(byName)) {
+      if (r.teamName !== teamOf) {
+        teamOf = r.teamName;
+        n = 0;
+        out.push([r.teamName ?? 'ללא צוות']);
+      }
+      out.push([++n, r.personalNumber, r.firstName, r.lastName, ...cols.map((c) => (c.text ? (c.text(r) ?? '') : (c.value(r) ?? '')))]);
+    }
+    void saveSheet('ציונים', [...GRADE_SHEET_IDENTITY, ...cols.map((c) => (detail && groups.length ? `${groups.find((g) => g.key === c.group)?.label} - ${c.label}` : c.label))], out);
+  };
 
   return (
     <div className="page grades-page">
@@ -206,33 +259,35 @@ export function GradesPage() {
       ) : (
         <>
           {/* a tile a test: the average, how many are in, how the grades spread - a tap sorts by it */}
-          <div className="grade-tiles" role="list" aria-label="סיכום לפי מבחן">
-            {mains.map((c) => {
-              const vals = inTeam.map(c.value);
-              const got = vals.filter((v): v is number => v !== null);
-              const a = avg(got);
-              const on = sort?.key === c.key;
-              return (
-                <button key={c.key} type="button" role="listitem" className={`grade-tile${on ? ' is-on' : ''}`} onClick={() => sortBy(c.key)} aria-label={`${c.full ?? c.label}: ממוצע ${a === null ? 'אין' : fmt(Math.round(a * 10) / 10)}, ${got.length} מתוך ${vals.length} הוזנו. מיון לפי ${c.label}`}>
-                  <span className="grade-tile-label">{c.full ?? c.label}</span>
-                  <span className={`grade-tile-avg band-${bandOf(a) ?? 'none'}`}>{a === null ? '—' : fmt(Math.round(a * 10) / 10)}</span>
-                  <span className="grade-tile-meta">
-                    {got.length === vals.length ? 'כולם הוזנו' : `הוזנו ${got.length} מתוך ${vals.length}`}
-                  </span>
-                  <span className="grade-dist" aria-hidden="true">
-                    {got.length ? (
-                      BANDS.map((b) => {
-                        const n = got.filter(b.test).length;
-                        return n ? <i key={b.key} className={`band-${b.key}`} style={{ flexGrow: n }} title={`${b.label}: ${n}`} /> : null;
-                      })
-                    ) : (
-                      <i className="band-none" style={{ flexGrow: 1 }} />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {tiles.length > 0 && (
+            <div className="grade-tiles" role="list" aria-label="סיכום לפי מבחן">
+              {tiles.map((c) => {
+                const vals = inTeam.map(c.value);
+                const got = vals.filter((v): v is number => v !== null);
+                const a = avg(got);
+                const on = sort?.key === c.key;
+                return (
+                  <button key={c.key} type="button" role="listitem" className={`grade-tile${on ? ' is-on' : ''}`} onClick={() => sortBy(c.key)} aria-label={`${c.full ?? c.label}: ממוצע ${a === null ? 'אין' : fmt(Math.round(a * 10) / 10)}, ${got.length} מתוך ${vals.length} הוזנו. מיון לפי ${c.label}`}>
+                    <span className="grade-tile-label">{c.full ?? c.label}</span>
+                    <span className={`grade-tile-avg band-${bandOf(a) ?? 'none'}`}>{a === null ? '—' : fmt(Math.round(a * 10) / 10)}</span>
+                    <span className="grade-tile-meta">
+                      {got.length === vals.length ? 'כולם הוזנו' : `הוזנו ${got.length} מתוך ${vals.length}`}
+                    </span>
+                    <span className="grade-dist" aria-hidden="true">
+                      {got.length ? (
+                        BANDS.map((b) => {
+                          const n = got.filter(b.test).length;
+                          return n ? <i key={b.key} className={`band-${b.key}`} style={{ flexGrow: n }} title={`${b.label}: ${n}`} /> : null;
+                        })
+                      ) : (
+                        <i className="band-none" style={{ flexGrow: 1 }} />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="grade-tools">
             {teams.length > 1 && (
@@ -316,7 +371,10 @@ export function GradesPage() {
                           ) : (
                             <span className="grade-cadet">{r.fullName}</span>
                           )}
-                          <span className="grade-team">{r.teamName ?? 'ללא צוות'}</span>
+                          <span className="grade-team">
+                            {r.teamName ?? 'ללא צוות'}
+                            {r.personalNumber && <span className="mono"> · {r.personalNumber}</span>}
+                          </span>
                         </th>
                         {cols.map((c, i) => {
                           const v = c.value(r);

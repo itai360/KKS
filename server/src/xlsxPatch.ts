@@ -40,12 +40,26 @@ const LAST = ['שם משפחה'];
 const FULL = ['שם מלא', 'שם', 'שם הצוער'];
 const colOf = (cells: string[], names: string[]) => cells.findIndex((c) => names.some((n) => key(c) === key(n)));
 
-/** the cell of the cadet's grade in a sheet - or why it was not found */
-export function locate(grid: GridRow[], who: Who, column: string): { row: number; col: number } | { error: string } {
-  const headerAt = grid.slice(0, 40).findIndex((r) => r.cells.some((c) => headerIs(c, column)));
-  if (headerAt < 0) return { error: `לא נמצאה בגליון עמודה "${column}"` };
+/** the header row and the column of a grade: a header of the very same name first - its own or any other the
+ *  sheet calls it by (gradeLayout.ts: sheetNamesOf) - then one with all the words of its own name */
+function columnOf(grid: GridRow[], names: readonly string[]): { headerAt: number; col: number } | null {
+  const top = grid.slice(0, 40);
+  const tries: ((c: string) => boolean)[] = [...names.map((n) => (c: string) => !!key(c) && key(c) === key(n)), (c: string) => headerIs(c, names[0])];
+  for (const is of tries) {
+    const headerAt = top.findIndex((r) => r.cells.some(is));
+    if (headerAt >= 0) return { headerAt, col: grid[headerAt].cells.findIndex(is) };
+  }
+  return null;
+}
+
+/** the cell of the cadet's grade in a sheet - or why it was not found. The column: the grade's name, then the
+ *  other names the sheet may call it by */
+export function locate(grid: GridRow[], who: Who, column: string | readonly string[]): { row: number; col: number } | { error: string } {
+  const names = typeof column === 'string' ? [column] : column;
+  const found0 = columnOf(grid, names);
+  if (!found0) return { error: `לא נמצאה בגליון עמודה "${names[0]}"` };
+  const { headerAt, col } = found0;
   const head = grid[headerAt].cells;
-  const col = head.findIndex((c) => headerIs(c, column));
   const pn = colOf(head, PN);
   const first = colOf(head, FIRST);
   const last = colOf(head, LAST);
@@ -264,7 +278,7 @@ function recalcOnOpen(workbook: string): string {
 }
 
 /** the cadet's grade into an Excel file: the file back with that one cell changed - or why not */
-export function writeGradeXlsx(buf: Buffer, who: Who, column: string, value: number): { file: Buffer; cell: string; sheet: string } | { error: string } {
+export function writeGradeXlsx(buf: Buffer, who: Who, column: string | readonly string[], value: number): { file: Buffer; cell: string; sheet: string } | { error: string } {
   let list: Entry[];
   try {
     list = entries(buf);

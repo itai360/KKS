@@ -96,6 +96,31 @@ export const GRADE_SHEET_COLUMNS: Partial<Record<ExamKey, string[]>> = {
   finalA: ['מבחן מסכם', 'מבחן סוף', 'ציון מבחן מסכם', 'ציון מבחן סוף'],
 };
 
+/**
+ * The course's grade sheet (גליון הציונים קק"ס), its grade columns in its order: what the grades screen shows -
+ * those not graded yet too - until an uploaded sheet brings columns of its own (server/src/gradeLayout.ts). Before
+ * them the sheet has צוות, מספר אישי, שם פרטי and שם משפחה.
+ */
+export const GRADE_SHEET_LAYOUT: string[] = [
+  'פ"א מפ',
+  'כש"ג פתיחה',
+  'כש"ג אמצע',
+  'כש"ג סוף',
+  'ציון מקראות',
+  'ציון חש"צ',
+  'מבחן 1',
+  'מבחן מסכם',
+  'ציון ספרא סייפא',
+  'ציון אדם נוף מולדתו',
+  'ציון פקא ותחקיר',
+  'ציון התנסויות',
+  'ציון סופי',
+];
+/** the sheet's identity columns, before its grades - an export in the sheet's own format starts with them */
+export const GRADE_SHEET_IDENTITY = ['צוות', 'מספר אישי', 'שם פרטי', 'שם משפחה'] as const;
+/** a column that sums the others up (ציון סופי, ממוצע): not one more grade in a cadet's average */
+export const isSummaryColumn = (header: string): boolean => /סופי|ממוצע|משוקלל/.test(header);
+
 const entered = (v: unknown) => v !== null && v !== undefined && v !== '';
 /** the tests a file shows: those always there, those the course added, and any that has a value */
 export function shownTests(added: readonly string[], exams: Partial<EvaluationExams>): ExamTest[] {

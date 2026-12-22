@@ -14,6 +14,7 @@ import { badRequest, clock, HttpError, nowIso } from './core';
 import { currentSlot, db } from './db';
 import { seal, unseal } from './gcalSync';
 import { driveAvailable, driveRedirectUri } from './googleDrive';
+import { sheetNamesOf } from './gradeLayout';
 import { locate, colName, writeGradeXlsx, type GridRow, type Who } from './xlsxPatch';
 
 const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/drive'];
@@ -225,7 +226,7 @@ const quoted = (title: string) => `'${title.replace(/'/g, "''")}'`;
  * A grade into the sheet: the cadet's row (by personal number, or by name), the column by its header.
  * Resolves to where it was written, or throws what went wrong in words the staff can act on.
  */
-async function write(r: SheetRow, who: Who, column: string, value: number): Promise<string> {
+async function write(r: SheetRow, who: Who, column: string | readonly string[], value: number): Promise<string> {
   const m = await meta(r);
   if (m.capabilities?.canEdit === false) throw new SheetError(`לחשבון ${r.email || 'המחובר'} אין הרשאת עריכה לגליון`);
   if (m.mimeType === GSHEET) {
@@ -286,6 +287,8 @@ export async function writeGradesToSheet(list: SheetGrade[]): Promise<{ written:
       .all<{ id: number; personal_number: string; first_name: string; last_name: string }>(`SELECT id, personal_number, first_name, last_name FROM cadets WHERE id IN (${list.map(() => '?').join(',')})`, ...list.map((g) => g.cadetId))
       .map((c) => [c.id, { pn: c.personal_number, first: c.first_name, last: c.last_name } as Who]),
   );
+  // each grade's column by its own name, or by any the sheet calls it (כש"ג פתיחה, ציון מקראות, מבחן 1...)
+  const names = new Map(list.map((g) => [g.column, sheetNamesOf(g.column)]));
   try {
     const m = await meta(r);
     if (m.capabilities?.canEdit === false) throw new SheetError(`לחשבון ${r.email || 'המחובר'} אין הרשאת עריכה לגליון`);
@@ -300,7 +303,7 @@ export async function writeGradesToSheet(list: SheetGrade[]): Promise<{ written:
       const data: { range: string; values: number[][] }[] = [];
       for (const g of list) {
         const who = cadets.get(g.cadetId);
-        const at = who ? grids.map((x) => ({ title: x.title, at: locate(x.grid, who, g.column) })).find((x) => !('error' in x.at)) : undefined;
+        const at = who ? grids.map((x) => ({ title: x.title, at: locate(x.grid, who, names.get(g.column) ?? g.column) })).find((x) => !('error' in x.at)) : undefined;
         if (!at || 'error' in at.at) {
           out.skipped++;
           continue;
@@ -320,7 +323,7 @@ export async function writeGradesToSheet(list: SheetGrade[]): Promise<{ written:
       let file: Buffer = Buffer.from(await (await google(r, `https://www.googleapis.com/drive/v3/files/${m.id}?alt=media&supportsAllDrives=true`)).arrayBuffer());
       for (const g of list) {
         const who = cadets.get(g.cadetId);
-        const done = who ? writeGradeXlsx(file, who, g.column, g.value) : { error: 'no cadet' };
+        const done = who ? writeGradeXlsx(file, who, names.get(g.column) ?? g.column, g.value) : { error: 'no cadet' };
         if ('error' in done) {
           out.skipped++;
           continue;
@@ -374,7 +377,7 @@ export async function writeGradeToSheet(cadetId: number, column: string, value: 
   const c = db().get<{ personal_number: string; first_name: string; last_name: string }>('SELECT personal_number, first_name, last_name FROM cadets WHERE id = ?', cadetId);
   if (!c) return { state: 'error', note: 'הצוער לא נמצא' };
   try {
-    const where = await write(r, { pn: c.personal_number, first: c.first_name, last: c.last_name }, column, value);
+    const where = await write(r, { pn: c.personal_number, first: c.first_name, last: c.last_name }, sheetNamesOf(column), value);
     if (r.last_error) db().run("UPDATE grade_sheet SET last_error = '' WHERE id = 1");
     return { state: 'written', note: where };
   } catch (e) {

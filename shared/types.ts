@@ -1438,14 +1438,25 @@ export interface ExamSheet {
 }
 
 /** every grade of every cadet this user may see, on one screen (pages/GradesPage.tsx) */
+/** a column of the course's grade sheet: its header, and where its grades are - a field of the file or one of the
+ *  course's grades (none yet: null) */
+export interface GradeSheetColumn {
+  header: string;
+  target: GradeTarget | null;
+}
+
 export interface GradesBoard {
   /** the tests the course has reached (always there, added, or with a value), in the course's order */
   tests: ExamTest[];
   /** the course's other grades (from the grade sheet), in the order they came */
   items: { id: number; name: string }[];
+  /** the course's grade sheet columns, in the sheet's order - those with no grades yet too (server/src/gradeLayout.ts) */
+  layout: GradeSheetColumn[];
   rows: {
     cadetId: number;
     fullName: string;
+    firstName: string;
+    lastName: string;
     personalNumber: string;
     teamId: number | null;
     teamName: string | null;

@@ -4,8 +4,11 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { EvaluationChange, EvaluationFile, ExamSheet, GradesBoard } from '../../shared/types';
+import { GRADE_SHEET_LAYOUT } from '../../shared/evaluation';
 import { db } from '../src/db';
+import { sheetNamesOf } from '../src/gradeLayout';
 import { runTime } from '../src/grades';
+import { locate } from '../src/xlsxPatch';
 import { setup, staffMay, type Ctx } from './helpers';
 
 let c: Ctx;
@@ -185,6 +188,83 @@ describe('every grade on one screen', () => {
     expect(e.rows).toHaveLength(2);
     expect(e.rows.every((r) => !r.canOpen)).toBe(true);
     expect(e.canEnter).toBe(true);
+  });
+});
+
+describe("the grades screen is the course's grade sheet", () => {
+  // the course's sheet: a team's title row, then a cadet's number in the team, the personal number, the names apart
+  const header = ['צוות', 'מספר אישי', 'שם פרטי', 'שם משפחה', 'פ"א מפ', 'כש"ג פתיחה', 'ציון מקראות', 'ציון חש"צ', 'מבחן 1', 'מבחן 2', 'ציון ספרא סייפא', 'ממוצע'];
+  const board = async () => (await c.cmd.get('/api/grades')).body as GradesBoard;
+
+  it('shows its columns in its order, by its names - those with no grades yet too', async () => {
+    const g = await board();
+    expect(g.layout.map((x) => x.header)).toEqual(GRADE_SHEET_LAYOUT);
+    expect(Object.fromEntries(g.layout.map((x) => [x.header, x.target]))).toMatchObject({
+      'פ"א מפ': null,
+      'כש"ג פתיחה': 'fitBaseScore',
+      'כש"ג אמצע': 'midFitScore',
+      'כש"ג סוף': 'endFitScore',
+      'ציון מקראות': 'readingsA',
+      'ציון חש"צ': null,
+      'מבחן 1': 'midA',
+      'מבחן מסכם': 'finalA',
+      'ציון סופי': null,
+    });
+    // the names apart, as the sheet has them
+    expect(g.rows.find((r) => r.cadetId === a)).toMatchObject({ firstName: 'נועה', lastName: 'כהן', personalNumber: '1000001' });
+  });
+
+  it('an upload in its format fills in what is missing, keeps what is in - and a new column joins in its place', async () => {
+    const first = [header, ['צוות 1 - אלון'], ['1', '1000001', 'נועה', 'כהן', '', '77', '98', '100', '', '', '', '91.7'], ['2', '', 'עידו', 'לוי', '', '', '75', '100', '', '', '', '87.5']];
+    expect((await c.cmd.post('/api/evaluations/grades/import', { rows: first })).body).toMatchObject({ cadets: 2, set: 5, unmatched: 0 });
+    let g = await board();
+    const chatz = g.items.find((i) => i.name === 'ציון חש"צ')!.id;
+    // the average of an exported sheet is not one more grade
+    expect(g.items.map((i) => i.name)).toEqual(['ציון חש"צ']);
+    // the course's order stays; "מבחן 2", still empty, right after "מבחן 1"; "ציון חש"צ" is where its grades went
+    const order = [...GRADE_SHEET_LAYOUT.slice(0, 7), 'מבחן 2', ...GRADE_SHEET_LAYOUT.slice(7)];
+    expect(g.layout.map((x) => x.header)).toEqual(order);
+    expect(g.layout.find((x) => x.header === 'ציון חש"צ')!.target).toBe(`item:${chatz}`);
+    expect(g.layout.find((x) => x.header === 'מבחן 2')!.target).toBeNull();
+
+    // the completions: the opening fitness of one who missed it, the first exam - a grade already in stays
+    const next = [header, ['צוות 1 - אלון'], ['1', '1000001', 'נועה', 'כהן', '', '78', '98', '100', '81', '', '', ''], ['2', '', 'עידו', 'לוי', '', '70', '75', '100', '64', '', '', '']];
+    expect((await c.cmd.post('/api/evaluations/grades/import', { rows: next })).body).toMatchObject({ set: 3, kept: 1 });
+    expect((await file(a)).exams).toMatchObject({ fitBaseScore: 77, readingsA: 98, midA: 81 });
+    expect((await file(b)).exams).toMatchObject({ fitBaseScore: 70, readingsA: 75, midA: 64 });
+    g = await board();
+    expect(g.layout.map((x) => x.header)).toEqual(order);
+
+    // "מבחן 2" comes in: a grade of its own, in its column
+    const third = [header, ['צוות 1 - אלון'], ['1', '1000001', 'נועה', 'כהן', '', '', '', '', '', '90', '', '']];
+    expect((await c.cmd.post('/api/evaluations/grades/import', { rows: third })).body).toMatchObject({ set: 1 });
+    g = await board();
+    const second = g.items.find((i) => i.name === 'מבחן 2')!.id;
+    expect(g.layout.find((x) => x.header === 'מבחן 2')!.target).toBe(`item:${second}`);
+    expect(g.layout.map((x) => x.header)).toEqual(order);
+  });
+
+  it("a fitness test's own sheet is not the grade sheet: its columns do not join", async () => {
+    const fitness = [['מספר אישי', 'שם פרטי', 'שם משפחה', 'זמן ריצה', 'ציון ריצה', 'שכיבות סמיכה', 'ציון שכיבות סמיכה', 'ציון'], ['1000001', 'נועה', 'כהן', '12:30', '80', '40', '90', '85']];
+    expect((await c.cmd.post('/api/evaluations/grades/import', { rows: fitness, fitness: 'fitBase' })).body).toMatchObject({ set: 5 });
+    expect((await board()).layout.map((x) => x.header)).toEqual(GRADE_SHEET_LAYOUT);
+  });
+
+  it('a grade typed in the app is written into its column of the sheet, by the name the sheet calls it', () => {
+    const names = sheetNamesOf('כושר גופני סף - ציון כש"ג');
+    expect(names[0]).toBe('כושר גופני סף - ציון כש"ג');
+    expect(names).toContain('כש"ג פתיחה');
+    expect(sheetNamesOf('מבחן מקראות - מועד א׳')).toContain('ציון מקראות');
+    const grid = [
+      { row: 1, cells: header },
+      { row: 2, cells: ['צוות 1 - אלון'] },
+      { row: 3, cells: ['1', '1000001', 'נועה', 'כהן'] },
+    ];
+    const who = { pn: '1000001', first: 'נועה', last: 'כהן' };
+    expect(locate(grid, who, names)).toEqual({ row: 3, col: 5 });
+    expect(locate(grid, who, sheetNamesOf('מבחן מקראות - מועד א׳'))).toEqual({ row: 3, col: 6 });
+    // by its own name alone the sheet has no such column
+    expect(locate(grid, who, 'כושר גופני סף - ציון כש"ג')).toEqual({ error: 'לא נמצאה בגליון עמודה "כושר גופני סף - ציון כש"ג"' });
   });
 });
 

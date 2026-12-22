@@ -25,6 +25,7 @@ import { cadetFeedbacks } from './cadetFeedback';
 import { staffChecksOf } from './staffChecks';
 import { cadetRow, canManageCadet, disciplineOrder, listExperiences, RECORD_BASE, toCadet, toRecord, type CadetRow, type RecordRow } from './cadets';
 import { badRequest, clock, forbidden, getSettings, HttpError, notFound, nowIso, tz } from './core';
+import { gradeLayout } from './gradeLayout';
 import { db } from './db';
 import { changed, logActivity, notify } from './journal';
 import { isCommander } from './taskRepo';
@@ -661,11 +662,15 @@ export function gradesBoard(actor: UserRow): GradesBoard {
     values.set(v.cadet_id, { ...values.get(v.cadet_id), [v.item_id]: v.value });
   }
   const mine = new Set(listEvaluations(actor).map((c) => c.cadetId));
+  // the names apart, as the grade sheet has them (שם פרטי, שם משפחה)
+  const names = new Map(db().all<{ id: number; first_name: string; last_name: string }>('SELECT id, first_name, last_name FROM cadets').map((c) => [c.id, c]));
   const rows = (editor ? listEvaluations(actor, true) : listEvaluations(actor))
     .filter((c) => c.status === 'active')
     .map((c) => ({
       cadetId: c.cadetId,
       fullName: c.fullName,
+      firstName: names.get(c.cadetId)?.first_name ?? '',
+      lastName: names.get(c.cadetId)?.last_name ?? '',
       personalNumber: c.personalNumber,
       teamId: c.teamId,
       teamName: c.teamName,
@@ -678,6 +683,7 @@ export function gradesBoard(actor: UserRow): GradesBoard {
   return {
     tests: TEST_ORDER.filter((t) => EXAM_TESTS[t].always || added.includes(t) || exams.some((e) => EXAM_TESTS[t].fields.some((f) => e[f] !== null))),
     items: db().all<{ id: number; name: string }>('SELECT id, name FROM grade_items ORDER BY id'),
+    layout: gradeLayout(),
     rows,
     canEnter: rows.length > 0,
   };
