@@ -109,6 +109,15 @@ describe('the feedback at the middle or end of the cycle', () => {
     expect((await c.s1.post('/api/observations', { kind: 'feedback', staffId: c.ids.s2, form: fb() })).status).toBe(403);
   });
 
+  it('speaks of the מפק"צ’s team throughout, not of the staff', async () => {
+    const form = await import('../../shared/staffFeedback');
+    const words = JSON.stringify([form.FEEDBACK_TITLE, form.FEEDBACK_INSTRUCTIONS, form.FEEDBACK_SCALE, form.FEEDBACK_RULES, form.DETAILS_HEADING, form.FEEDBACK_STAFF_FIELDS, form.FEEDBACK_AXES, form.TALK_FIELDS]);
+    expect(words).not.toContain('סגל');
+    expect(FEEDBACK_AXES[0].items).toContain('מעורר מוטיבציה בקרב צוותו.');
+    expect(FEEDBACK_AXES[0].items).toContain('מהווה דוגמה אישית לצוות שתחתיו.');
+    expect(FEEDBACK_AXES[1].items).toContain('חונך את צוותו על משימותיהם באופן מלא.');
+  });
+
   it('gives 5 to five criteria at most and 4 to ten at most', async () => {
     const five = Object.fromEntries(keys.slice(0, 6).map((k) => [k, 5]));
     expect((await c.cmd.post('/api/observations', { kind: 'feedback', staffId: c.ids.s1, form: fb({ scores: five }) })).status).toBe(400);

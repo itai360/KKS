@@ -8,18 +8,21 @@ import { useApi } from '../lib/useApi';
 import { ActivityFileItem, NewActivityFile } from './ActivityFiles';
 import { Icon } from './Icon';
 import { PLAN_STATUS } from './PlanParts';
+import { goOnWithoutCr, PlansCrBadge, PlansCrRow } from './PlansCr';
 import { PlansReviewedRow } from './PlansReviewed';
 import { ErrorBox, Loading } from './ui';
 import './week-documents.css';
 
-function DocumentRow({ title, icon, status, to, children }: {
+function DocumentRow({ title, icon, status, to, open = false, children }: {
   title: string;
   icon: string;
   status?: ReactNode;
   to?: string;
+  /** unfolded from the start: something here waits for the one looking */
+  open?: boolean;
   children: ReactNode;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(open);
   const detailsId = useId();
   return (
     <section className="week-doc-row" aria-label={title}>
@@ -52,13 +55,17 @@ export function WeekPlanningSections({ week, inCourse = true }: { week: Week; in
 }
 
 function WeekPlanSummary({ week, inCourse }: { week: Week; inCourse: boolean }) {
-  const { can } = useSession();
+  const { can, user } = useSession();
   const available = inCourse && can('plans');
   const { data, error, loading } = useApi<PlanDocument>(available ? `/api/plans/${week.id}` : null, ['plans', 'weeks', 'events', 'tasks', 'users', 'cadets', 'debriefs', 'settings']);
   const state = data && available ? PLAN_STATUS[data.status] : null;
   return (
     <DocumentRow title="אישור תוכניות" icon="plan" to={available ? `/plans/${week.id}` : undefined}
-      status={state ? <span className={`badge ${state.tone}`}>{state.label}</span> : !available ? <small className="muted">{inCourse ? 'גישה מוגבלת' : 'מחוץ לתקופת הקורס'}</small> : undefined}>
+      open={!!week.plansCr && !week.plansCr.at && !week.plansReviewed && week.plansCr.reviewerId === user.id}
+      status={<>
+        {state ? <span className={`badge ${state.tone}`}>{state.label}</span> : !available ? <small className="muted">{inCourse ? 'גישה מוגבלת' : 'מחוץ לתקופת הקורס'}</small> : null}
+        <PlansCrBadge week={week} />
+      </>}>
       {available ? (
         <>
           {loading && !data && <Loading rows={1} />}
@@ -68,7 +75,8 @@ function WeekPlanSummary({ week, inCourse }: { week: Week; inCourse: boolean }) 
           {!!data?.changes.length && <p className="small text-orange">התוכנית השתנתה מאז האישור</p>}
         </>
       ) : <p className="small muted">{inCourse ? 'אישור התוכניות זמין לבעלי הרשאה.' : 'השבוע מחוץ לתקופת הקורס ולכן אינו נכלל באישור התוכניות.'}</p>}
-      <PlansReviewedRow of="weeks" id={week.id} leadId={week.leadId} value={week.plansReviewed} />
+      <PlansCrRow week={week} />
+      <PlansReviewedRow of="weeks" id={week.id} leadId={week.leadId} value={week.plansReviewed} before={() => goOnWithoutCr(week)} />
     </DocumentRow>
   );
 }

@@ -13442,6 +13442,38 @@ label.plans-reviewed {
   font-size: 13px;
 }
 
+/* the CR before it, on a week (components/PlansCr.tsx) */
+.plans-cr {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.plans-cr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.plans-cr-head > .plans-reviewed-text {
+  flex: 1 1 200px;
+}
+.plans-cr-who {
+  flex: 0 1 220px;
+}
+.plans-cr-hint {
+  flex: 1 1 230px;
+}
+/* above a plan's document: as wide as the document */
+.doc-toolbar + .plans-cr {
+  width: 100%;
+  max-width: 860px;
+  margin-inline: auto;
+}
+.plans-cr-notes {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
 /* ---------------- tracks: a week's bar brings its tasks into view (pages/TracksPage.tsx) ---------------- */
 .track-week-bar {
   width: 100%;

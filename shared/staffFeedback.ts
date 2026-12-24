@@ -1,6 +1,7 @@
 // The company commander's feedback on a staff member at the middle or the end of the cycle (משוב מ"פ על מפק"צ),
-// as the course's form has it, word for word: the instructions and the scale, the staff member's details, the
-// evaluation by axes (each sub-measure scored 0-5 with a word), and the summary of the feedback talk.
+// as the course's form has it: the instructions and the scale, the staff member's details, the evaluation by axes
+// (each sub-measure scored 0-5 with a word), and the summary of the feedback talk. A מפק"צ leads a team, so the
+// form says צוות wherever the original said סגל - on the screen, in print and in Word alike.
 
 export const FEEDBACK_TITLE = 'משוב מ״פ על מפק״צ';
 export const FEEDBACK_INSTRUCTIONS_HEADING = 'הוראות למילוי';
@@ -38,7 +39,7 @@ export const PERIOD_LABELS: Record<FeedbackPeriod, string> = { mid: 'אמצע מ
 export const FORM_HEADING = 'משוב אמצע או סוף מחזור';
 export const periodHeading = (p: FeedbackPeriod) => `משוב ${PERIOD_LABELS[p]}`;
 
-export const DETAILS_HEADING = '1. פרטי איש הסגל';
+export const DETAILS_HEADING = '1. פרטי איש הצוות';
 export interface FeedbackStaff {
   name: string;
   number: string;
@@ -67,15 +68,15 @@ export const FEEDBACK_AXES: FeedbackAxis[] = [
   {
     key: 'lead',
     title: 'מנהיגות',
-    items: ['מעורר מוטיבציה בקרב סגלו.', 'יוצר קשר חיובי עם סגלו.', 'מגלה מאמצים לגיבוש הסגל.', 'נותן מענה לצורכי הסגל.', 'מייצג באופן ראוי את המערכת.', 'מהווה דוגמה אישית לסגל שתחתיו.'],
+    items: ['מעורר מוטיבציה בקרב צוותו.', 'יוצר קשר חיובי עם צוותו.', 'מגלה מאמצים לגיבוש הצוות.', 'נותן מענה לצורכי הצוות.', 'מייצג באופן ראוי את המערכת.', 'מהווה דוגמה אישית לצוות שתחתיו.'],
   },
   {
     key: 'pro',
     title: 'מקצועיות — הדרכה ומקצוע יחידתי',
     items: [
       'מגלה בקיאות בחומר המועבר בקורס.',
-      'חולק את ניסיונו האישי והמקצועי עם סגלו.',
-      'חונך את סגלו על משימותיהם באופן מלא.',
+      'חולק את ניסיונו האישי והמקצועי עם צוותו.',
+      'חונך את צוותו על משימותיהם באופן מלא.',
       'נותן משוב יעיל.',
       'מתעדכן בשינויים מקצועיים ביחידה שרלוונטיים לקורס ופועל בהתאם.',
       'מקדם פיתוח ועדכון של חומרי הקורס מיוזמתו.',

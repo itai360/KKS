@@ -75,6 +75,9 @@ describe('a course beside the current one', () => {
   it('only the commander opens one; it starts with what was chosen, its weeks at the same point of it', async () => {
     await fillCourse();
     expect((await c.s1.post('/api/courses/parallel', { name: 'מחזור 2' })).status).toBe(403);
+    // its plans were gone over here: in the new course they are gone over again
+    await c.cmd.put(`/api/weeks/${(await weeks(c.cmd))[0].id}/plans-cr`, { reviewerId: c.ids.s2, notes: 'הערה', done: true });
+    await c.cmd.put(`/api/weeks/${(await weeks(c.cmd))[0].id}/plans-reviewed`, { done: true });
     const course = await openBeside({ take: ['weeks', 'templates', 'recurring', 'teams'] });
     expect(course).toMatchObject({ name: 'קורס בדיקה - מחזור 2', startDate: '2027-03-07', stats: { tasks: 0, weeks: 1 } });
     expect((await c.cmd.get('/api/courses/parallel')).body).toMatchObject({ courses: [{ id: course.id }], in: null });
@@ -85,6 +88,7 @@ describe('a course beside the current one', () => {
     expect(me.settings.courseName).toBe('קורס בדיקה - מחזור 2');
     expect(me.parallel).toMatchObject({ slot: { id: course.id, name: 'קורס בדיקה - מחזור 2' } });
     expect((await weeks(c.cmd)).map((w) => [w.name, w.startDate, w.endDate, w.status])).toEqual([['שבוע שטח', '2027-03-28', '2027-04-01', 'planning']]);
+    expect((await weeks(c.cmd)).map((w) => [w.plansReviewed, w.plansCr])).toEqual([[null, null]]);
     expect(await titles(c.cmd)).toEqual([]);
     expect((await c.cmd.get('/api/cadets')).body).toEqual([]);
     expect(((await c.cmd.get('/api/templates')).body as { name: string }[]).map((t) => t.name)).toEqual(['תבנית שבוע שטח']);

@@ -26,7 +26,7 @@ export function PlansReviewedBadge({ value }: { value: PlansReviewed | null }) {
 }
 
 /** on a week's or a track's page: the row with its switch */
-export function PlansReviewedRow({ of, id, leadId, value }: { of: 'weeks' | 'tracks'; id: number; leadId: number | null; value: PlansReviewed | null }) {
+export function PlansReviewedRow({ of, id, leadId, value, before }: { of: 'weeks' | 'tracks'; id: number; leadId: number | null; value: PlansReviewed | null; /** asked before it is marked: whether to go on */ before?: () => Promise<boolean> }) {
   const { isCommander, can, user, readOnly } = useSession();
   const toast = useToast();
   // the switch moves at once; the page catches up when the save comes back
@@ -34,6 +34,7 @@ export function PlansReviewedRow({ of, id, leadId, value }: { of: 'weeks' | 'tra
   const mayMark = !readOnly && (isCommander || can('plans') || (leadId !== null && leadId === user.id));
   const done = pending ?? !!value;
   const flip = async (next: boolean) => {
+    if (next && before && !(await before())) return;
     setPending(next);
     try {
       await api.put(`/api/${of}/${id}/plans-reviewed`, { done: next });

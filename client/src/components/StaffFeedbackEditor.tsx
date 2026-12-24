@@ -1,5 +1,5 @@
 // The company commander's feedback on a staff member at the middle or the end of the cycle (משוב מ"פ על
-// מפק"צ, shared/staffFeedback.ts): the course's form word for word, filled in on the screen - each sub-measure
+// מפק"צ, shared/staffFeedback.ts): the course's form, filled in on the screen - each sub-measure
 // scored 0-5 with a word, at most five 5s and ten 4s - kept, and to Word or print.
 
 import { useState } from 'react';
@@ -87,13 +87,13 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
     if (dirty && !(await ask({ title: 'לצאת בלי לשמור?', body: 'השינויים במשוב לא נשמרו.', confirm: 'יציאה בלי שמירה', danger: true }))) return;
     onClose();
   };
-  const title = `${FEEDBACK_TITLE} - ${periodHeading(form.period)} - ${form.staff.name || 'איש סגל'}${form.date ? ` - ${fmtDateIL(form.date)}` : ''}`;
+  const title = `${FEEDBACK_TITLE} - ${periodHeading(form.period)} - ${form.staff.name || 'איש צוות'}${form.date ? ` - ${fmtDateIL(form.date)}` : ''}`;
 
   return (
     <div className="col gap-12">
       <div className="doc-toolbar no-print row wrap gap-8">
         <button className="btn" onClick={() => void close()}>
-          <Icon name="chevronRight" /> חזרה לסגל
+          <Icon name="chevronRight" /> חזרה לרשימה
         </button>
         <Seg value={form.period} onChange={(p) => set('period', p)} options={FEEDBACK_PERIODS.map((p) => ({ value: p, label: PERIOD_LABELS[p] }))} />
         <span className="grow" />

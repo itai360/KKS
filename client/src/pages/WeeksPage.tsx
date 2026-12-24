@@ -25,6 +25,7 @@ import { useSession } from '../lib/session';
 import { prefetch, useApi } from '../lib/useApi';
 import '../week-detail.css';
 import { WeekPlanningSections } from '../components/WeekPlanningSections';
+import { goOnWithoutCr, PlansCrBadge } from '../components/PlansCr';
 import { PlansReviewedBadge } from '../components/PlansReviewed';
 
 export function WeeksPage() {
@@ -240,6 +241,7 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                     {current && <span className="badge t-orange">השבוע</span>}
                     <span className={`badge${w.status === 'closed' ? ' t-green' : w.status === 'open' ? ' t-blue' : ''}`}>{WEEK_STATUS_LABELS[w.status]}</span>
                     {w.approvedAt && <span className="badge t-green">אושר</span>}
+                    <PlansCrBadge week={w} />
                     <PlansReviewedBadge value={w.plansReviewed} />
                     {w.staffPrep && <PrepBadge prep={w.staffPrep} />}
                   </div>
@@ -696,6 +698,7 @@ function WeekWorkspace({ id }: { id: number }) {
   const next = index >= 0 ? timeline[index + 1] : undefined;
   const weekPath = (weekId: number) => `/weeks/${weekId}${section === 'overview' ? '' : `?section=${section}`}`;
   const approve = async () => {
+    if (!w.approvedAt && !(await goOnWithoutCr(w))) return;
     try {
       await api.post(`/api/weeks/${w.id}/approve`);
       toast({ title: `${w.name} אושר`, tone: 'green' });
@@ -957,7 +960,7 @@ function LeadWorkflow({ week }: { week: Week }) {
   const until = diffDays(week.startDate, today);
   const phases = [
     { key: 'two', label: 'שבועיים לפני', items: ['קבלת אחריות', 'לקחי המחזור הקודם', 'פתיחת תבנית השבוע', 'בניית משימות', 'תיאומים ראשוניים'], active: until <= 14 && until > 7 },
-    { key: 'one', label: 'שבוע לפני', items: ['סגירת לו"ז', 'סגירת מדריכים', 'סגירת שטחים', 'וידוא לוגיסטיקה'], active: until <= 7 && until > 2 },
+    { key: 'one', label: 'שבוע לפני', items: ['סגירת לו"ז', 'סגירת מדריכים', 'סגירת שטחים', 'וידוא לוגיסטיקה', 'CR של מפק"צ עם ניסיון', 'אישור תוכניות עם המ"פ'], active: until <= 7 && until > 2 },
     { key: '48', label: '48 שעות לפני', items: ['וידוא אחרון', 'טיפול בפערים', 'תדרוך הסגל'], active: until <= 2 && until > 0 },
     { key: 'during', label: 'בזמן השבוע', items: ['ניהול ביצוע', 'עדכון חריגות', 'טיפול בשינויים'], active: until <= 0 && week.endDate >= today },
     { key: 'end', label: 'בסוף השבוע', items: ['סגירת משימות', 'תחקיר שבועי', 'לקחים להמשך ולמחזור הבא', 'העברת משימות המשך'], active: diffDays(week.endDate, today) <= 1 && week.endDate >= today },

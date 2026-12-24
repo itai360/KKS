@@ -478,6 +478,9 @@ function replaceRows(from: Db, to: Db, table: string): void {
 
 const shiftDate = (d: unknown, days: number) => (typeof d === 'string' && isDateKey(d) && days ? addDays(d, days) : d);
 
+/** a week copied to another course: its plans are gone over there again */
+const PLANS_NOT_REVIEWED = { plans_reviewed_at: null, plans_reviewed_by: null, plans_cr_reviewer: null, plans_cr_at: null, plans_cr_notes: '' };
+
 function copyWhole(area: CopyArea, from: Db, to: Db, shift: number, take: CopyArea[]): void {
   switch (area) {
     case 'weeks': {
@@ -495,6 +498,7 @@ function copyWhole(area: CopyArea, from: Db, to: Db, shift: number, take: CopyAr
           status: 'planning',
           approved_at: null,
           approved_by: null,
+          ...PLANS_NOT_REVIEWED,
           closed_at: null,
           closed_by: null,
           calendar_uid: null,
@@ -666,6 +670,7 @@ function insertOne(area: CopyArea, from: Db, to: Db, r: Record<string, unknown>,
         lead_id: userThere(to, r.lead_id),
         approved_at: null,
         approved_by: null,
+        ...PLANS_NOT_REVIEWED,
         closed_at: null,
         closed_by: null,
         calendar_uid: null,

@@ -5,7 +5,7 @@ import { courseWeeksWithin } from '../../shared/sort';
 import { CARRY_ACTIONS, isOpenStatus, LESSON_KINDS } from '../../shared/constants';
 import { addDays, isDateKey, localDateKey, localTime, zonedIso } from '../../shared/dates';
 import { readinessPct } from '../../shared/taskLogic';
-import type { CloseCheck, DomainReadiness, Lesson, WeekRenumber, Week, WeekDetail } from '../../shared/types';
+import type { CloseCheck, DomainReadiness, Lesson, PlansCr, WeekRenumber, Week, WeekDetail } from '../../shared/types';
 import { commanderIds, getUserRow, type UserRow } from './auth';
 import { badRequest, clock, forbidden, getSettings, notFound, nowIso, patchSchema, tz, updateSettings } from './core';
 import { currentSlot, db, homeDb } from './db';
@@ -38,6 +38,10 @@ interface WeekRow {
   approved_by_name: string | null;
   plans_reviewed_at: string | null;
   plans_reviewed_by_name: string | null;
+  plans_cr_reviewer: number | null;
+  plans_cr_reviewer_name: string | null;
+  plans_cr_at: string | null;
+  plans_cr_notes: string;
   closed_at: string | null;
   total_tasks: number;
   done_tasks: number;
@@ -46,7 +50,7 @@ interface WeekRow {
 
 // Readiness counts preparation tasks; routine recurring tasks are excluded.
 const WEEK_BASE = `
-SELECT w.*, u.display_name AS lead_name, a.display_name AS approved_by_name, pr.display_name AS plans_reviewed_by_name,
+SELECT w.*, u.display_name AS lead_name, a.display_name AS approved_by_name, pr.display_name AS plans_reviewed_by_name, cr.display_name AS plans_cr_reviewer_name,
   (SELECT count(*) FROM tasks t WHERE t.week_id = w.id AND t.status <> 'cancelled' AND t.recurring_rule_id IS NULL) AS total_tasks,
   (SELECT count(*) FROM tasks t WHERE t.week_id = w.id AND t.status = 'done' AND t.recurring_rule_id IS NULL) AS done_tasks,
   (SELECT count(*) FROM tasks t WHERE t.week_id = w.id AND t.status NOT IN ('done', 'cancelled') AND t.deadline < ?) AS overdue_tasks
@@ -54,7 +58,17 @@ FROM weeks w
 LEFT JOIN users u ON u.id = w.lead_id
 LEFT JOIN users a ON a.id = w.approved_by
 LEFT JOIN users pr ON pr.id = w.plans_reviewed_by
+LEFT JOIN users cr ON cr.id = w.plans_cr_reviewer
 `;
+
+/** the CR of the week's plans - null before anything of it. No one goes over their own: a reviewer who was made the
+ *  week's lead since is not its reviewer any more */
+function plansCrOf(r: WeekRow): PlansCr | null {
+  const own = !r.plans_cr_at && r.plans_cr_reviewer !== null && r.plans_cr_reviewer === r.lead_id;
+  const reviewerId = own ? null : r.plans_cr_reviewer;
+  if (!reviewerId && !r.plans_cr_at && !r.plans_cr_notes) return null;
+  return { reviewerId, reviewerName: own ? null : r.plans_cr_reviewer_name, at: r.plans_cr_at, notes: r.plans_cr_notes };
+}
 
 function toWeek(r: WeekRow, prep: Map<number, StaffPrep>): Week {
   const p = prep.get(r.id);
@@ -73,6 +87,7 @@ function toWeek(r: WeekRow, prep: Map<number, StaffPrep>): Week {
     approvedAt: r.approved_at,
     approvedByName: r.approved_by_name,
     plansReviewed: r.plans_reviewed_at ? { at: r.plans_reviewed_at, byName: r.plans_reviewed_by_name } : null,
+    plansCr: plansCrOf(r),
     closedAt: r.closed_at,
     totalTasks: r.total_tasks,
     doneTasks: r.done_tasks,

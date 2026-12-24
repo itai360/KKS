@@ -35,7 +35,7 @@ import { currentSlot, db } from './db';
 import { getFile, putFile, removeFile, sendStoredFile, uploadName } from './files';
 import { changed, FINISHED, logActivity, taskChanges, NOTIFICATION_ROWS, notificationsChanged, notify, snoozeNotification, toNotification, unreadCount } from './journal';
 import { deleteRule, listRules, saveRule } from './recurring';
-import { setPlansReviewed } from './plansReviewed';
+import { setPlansCr, setPlansReviewed } from './plansReviewed';
 import { briefing, dashboard, dayEnd, lookAhead, myTasks, search, staffPage, team, weeklyReport } from './reports';
 import { streamHandler } from './realtime';
 import { v3Router } from './api3';
@@ -1039,6 +1039,11 @@ export function apiRouter(): Router {
   });
   r.post('/weeks/:id/approve', requireCommander, (req, res) => {
     approveWeek(me(req), id(req.params.id));
+    res.json(getWeek(id(req.params.id)));
+  });
+  // before the company commander's approval: an experienced מפק"צ's CR of the week's plans
+  r.put('/weeks/:id/plans-cr', (req, res) => {
+    setPlansCr(me(req), id(req.params.id), req.body);
     res.json(getWeek(id(req.params.id)));
   });
   // "בוצע אישור תוכניות עם המ"פ" on a week, and on a track

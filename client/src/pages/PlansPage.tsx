@@ -10,6 +10,7 @@ import type { PlanDocument, PlanSectionKey, PlansOverview, PlanStatus, TrackPlan
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
 import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange as range, EditButton, EditDialog, EmphasesDialog, EmphasesTable, KIND_LABELS, planAreas, PLAN_STATUS as STATUS, Prep, StatusSteps, whenOf as when, Wording, RequestList, VisitLine } from '../components/PlanParts';
+import { goOnWithoutCr, PlansCrBadge, PlansCrRow } from '../components/PlansCr';
 import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
@@ -156,6 +157,7 @@ export function PlansPage() {
                       <span className={`badge ${STATUS[s].tone}`}>{STATUS[s].label}</span>
                       {changed && <span className="badge t-yellow">השתנה מאז האישור</span>}
                       {edited && <span className="badge">נערך</span>}
+                      {s !== 'approved' && <PlansCrBadge week={w} />}
                     </div>
                     <div className="strong mt-8" style={{ fontSize: 20 }}>
                       {w.name}
@@ -414,7 +416,7 @@ export function PlanPage() {
           </button>
         )}
         {canEdit && isCommander && (
-          <button className="btn" onClick={() => setApproving(true)}>
+          <button className="btn" onClick={() => void (async () => (doc.status === 'approved' || (await goOnWithoutCr(w))) && setApproving(true))()}>
             <Icon name="shield" /> {doc.status === 'approved' ? 'עדכון האישור' : 'רישום אישור'}
           </button>
         )}
@@ -425,6 +427,7 @@ export function PlanPage() {
         </button>
       </div>
 
+      {(doc.status !== 'approved' || w.plansCr) && <PlansCrRow week={w} />}
       <div className="prev-debrief-row">
         <WeekPreviousDebriefs weekId={w.id} />
       </div>

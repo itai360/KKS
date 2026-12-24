@@ -158,7 +158,7 @@ export const NOTIFICATIONS_FROM = 'notifications n LEFT JOIN tasks t ON t.id = n
  * is out of the bell, the notifications page and the count of unread: its task done, cancelled, deleted or
  * passed to someone else; a closing waiting for approval approved or sent back; a request decided; a
  * blocker cleared; a call for a decision answered; "overdue" answered or with the deadline moved past it;
- * a closure in the weekly done; a committee decided; the week's debrief summed up; an announcement
+ * a week's CR done, or its plans approved; a closure in the weekly done; a committee decided; the week's debrief summed up; an announcement
  * confirmed; a roll call marked; a week closed; an event cancelled; and the news of something done.
  * Marked (finished_at): the same said again by a newer one (replaceOlder), and an earlier cycle's
  * lessons all decided (debriefs.ts). Nothing is deleted for it: a task opened again brings its
@@ -182,6 +182,10 @@ export const FINISHED = `coalesce((CASE
   WHEN n.ref LIKE 'announcement:%' THEN NOT EXISTS (SELECT 1 FROM announcements a WHERE a.id = ${REF_ID} AND NOT ${ANNOUNCEMENT_DONE})
   WHEN n.type = 'announcement' THEN NOT EXISTS (SELECT 1 FROM announcements a WHERE a.created_at <= n.created_at AND NOT ${ANNOUNCEMENT_DONE})
   WHEN n.ref LIKE 'activity-file:%' AND n.type = 'activity_file' AND n.category = 'action' THEN NOT EXISTS (SELECT 1 FROM activity_files af WHERE af.id = ${REF_ID} AND af.status = 'awaiting')
+  WHEN n.ref LIKE 'plans-cr:%' THEN NOT EXISTS (SELECT 1 FROM weeks w WHERE w.id = ${REF_ID} AND w.status <> 'closed' AND w.plans_reviewed_at IS NULL AND (CASE n.type
+    WHEN 'plans_cr' THEN w.plans_cr_at IS NULL AND w.plans_cr_reviewer = n.user_id AND w.plans_cr_reviewer IS NOT w.lead_id
+    WHEN 'plans_cr_notes' THEN w.plans_cr_at IS NULL AND w.lead_id = n.user_id
+    ELSE w.plans_cr_at IS NOT NULL END))
   WHEN n.ref LIKE 'entry:%' THEN NOT EXISTS (SELECT 1 FROM entry_requests er WHERE er.id = ${REF_ID} AND er.status = 'pending')
   WHEN n.ref LIKE 'weekly-item:%' THEN NOT EXISTS (SELECT 1 FROM weekly_items wi WHERE wi.id = ${REF_ID} AND wi.done = 0 AND wi.owner_id = n.user_id)
   WHEN n.type = 'weekly_closure' THEN NOT EXISTS (SELECT 1 FROM weekly_items wi WHERE wi.kind = 'closure' AND wi.done = 0 AND wi.owner_id = n.user_id AND n.link = '/weekly/' || wi.week_id)
@@ -328,6 +332,7 @@ function replaceOlder(uid: number, n: NotifyInput, id: number, at: string): void
   if (n.taskId && SAID_AGAIN.includes(n.type)) mark('task_id = ? AND type = ?', n.taskId, n.type);
   if (n.taskId && [...REMINDERS, 'overdue'].includes(n.type)) mark(`task_id = ? AND type IN (${quoted(REMINDERS)})`, n.taskId);
   if (n.type === 'brief') mark("type = 'brief'");
+  if (n.ref?.startsWith('plans-cr:')) mark('ref = ? AND type = ?', n.ref, n.type);
   const event = n.type === 'event_changed' ? /&event=(\d+)$/.exec(n.link ?? '')?.[1] : undefined;
   if (event) mark("type = 'event_changed' AND link LIKE ?", `%&event=${event}`);
 }

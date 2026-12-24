@@ -341,6 +341,8 @@ export interface Week {
   status: WeekStatus;
   approvedAt: string | null;
   approvedByName: string | null;
+  /** before it: the CR of an experienced מפק"צ on the plans of the one running the week (null: no one chosen yet) */
+  plansCr: PlansCr | null;
   /** "בוצע אישור תוכניות עם המ"פ": when, by whom (null: not yet) */
   plansReviewed: PlansReviewed | null;
   closedAt: string | null;
@@ -389,6 +391,16 @@ export interface Track {
 export interface PlansReviewed {
   at: string;
   byName: string | null;
+}
+
+/** the CR of a week's plans, before the company commander's approval (server/src/plansReviewed.ts) */
+export interface PlansCr {
+  /** the experienced מפק"צ who goes over them */
+  reviewerId: number | null;
+  reviewerName: string | null;
+  /** when it was done (null: waiting for it) */
+  at: string | null;
+  notes: string;
 }
 
 export interface TrackDetail {
