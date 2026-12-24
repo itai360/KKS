@@ -32,6 +32,10 @@ const requireCommanderActor = (actor: UserRow) => {
 /** The sheets of an uploaded file, empty rows left out; the grade sheet (with a personal number column) first. */
 export function readGradeSheets(actor: UserRow, buf: Buffer): { name: string; rows: string[][] }[] {
   requireCommanderActor(actor);
+  return gradeSheetsOf(buf);
+}
+
+export function gradeSheetsOf(buf: Buffer): { name: string; rows: string[][] }[] {
   const sheets = readSpreadsheet(buf)
     .map((s) => ({ name: s.name, rows: s.rows.filter((r) => r.some((c) => c.trim() !== '')).slice(0, 3000) }))
     .filter((s) => s.rows.length > 0);
@@ -51,7 +55,7 @@ const identityOf = (cell: string) => {
   return IDENTITY.find(([names]) => names.some((n) => searchKey(n) === k))?.[1] ?? null;
 };
 
-interface Header {
+export interface Header {
   row: number;
   pn: number;
   first: number;
@@ -61,7 +65,7 @@ interface Header {
 }
 
 /** the header row: one of the first rows, with a personal number or a name column */
-function headerOf(rows: string[][]): Header | null {
+export function headerOf(rows: string[][]): Header | null {
   for (let r = 0; r < Math.min(rows.length, 20); r++) {
     const kinds = rows[r].map(identityOf);
     const at = (k: string) => kinds.indexOf(k as never);
@@ -102,7 +106,7 @@ export function runTime(raw: string): string | null {
 }
 
 /** a cell for a target: a run's time, a number of push-ups, a grade of 0-100 - or out of range, something else, nothing */
-function cellValue(raw: string | undefined, target: GradeTarget = 'new'): Cell {
+export function cellValue(raw: string | undefined, target: GradeTarget = 'new'): Cell {
   const t = (raw ?? '').trim().replace(',', '.');
   if (!t) return { kind: 'empty' };
   if ((EXAM_TEXT_FIELDS as string[]).includes(target)) {
@@ -116,15 +120,15 @@ function cellValue(raw: string | undefined, target: GradeTarget = 'new'): Cell {
 }
 
 /** a cell that marks a square as done: V (or ✓, כן, בוצע) - an X, or anything else, is not */
-const isMark = (raw: string | undefined) => /^(v|✓|✔|☑|כן|בוצע|נעשה|בוצעה|נעשתה)$/i.test((raw ?? '').trim());
+export const isMark = (raw: string | undefined) => /^(v|✓|✔|☑|כן|בוצע|נעשה|בוצעה|נעשתה)$/i.test((raw ?? '').trim());
 
-interface Parsed {
+export interface Parsed {
   header: Header;
   rows: { line: number; cells: string[]; name: string; personalNumber: string; cadetId: number | null; cadetName: string | null }[];
 }
 
 /** the cadets' rows under the header, each matched to a cadet of the course */
-function parse(table: string[][]): Parsed {
+export function parse(table: string[][]): Parsed {
   const header = headerOf(table);
   if (!header) throw badRequest('לא נמצאה שורת כותרות עם "מספר אישי" או שם הצוער');
   const cadets = db().all<{ id: number; first_name: string; last_name: string; personal_number: string }>('SELECT id, first_name, last_name, personal_number FROM cadets');
@@ -152,10 +156,10 @@ function parse(table: string[][]): Parsed {
 // ---------------- what goes where ----------------
 
 /** the grade now in the file for a target (a score field, or one of the course's grades) */
-const current = (cadetId: number, target: GradeTarget): number | string | null =>
+export const current = (cadetId: number, target: GradeTarget): number | string | null =>
   target.startsWith('item:') ? gradeValue(cadetId, Number(target.slice(5))) : examValue(cadetId, target as ExamKey);
-const same = (a: number | string | null, b: number | string) => a !== null && String(a).trim() === String(b).trim();
-const items = () => db().all<{ id: number; name: string }>('SELECT id, name FROM grade_items ORDER BY id');
+export const same = (a: number | string | null, b: number | string) => a !== null && String(a).trim() === String(b).trim();
+export const items = () => db().all<{ id: number; name: string }>('SELECT id, name FROM grade_items ORDER BY id');
 
 function targetsList(): GradeImportPreview['targets'] {
   return [
@@ -180,7 +184,7 @@ function fitnessSlot(header: string): 0 | 1 | 2 | 3 | 4 | null {
   return null;
 }
 /** a sheet of a fitness test: it has a run or push-ups column */
-const isFitness = (headers: string[]) => headers.some((h) => fitnessSlot(h) === 0 || fitnessSlot(h) === 2);
+export const isFitness = (headers: string[]) => headers.some((h) => fitnessSlot(h) === 0 || fitnessSlot(h) === 2);
 
 /** the fitness test a sheet is likely for: the first whose total no cadet has yet - or the last */
 function nextFitness(): ExamTest {
@@ -192,7 +196,7 @@ function nextFitness(): ExamTest {
 }
 
 /** a column's default: the field its header names, a grade of the same name, a new grade - or nothing, when it holds no numbers */
-function suggest(header: string, numbers: number, fitness: ExamTest | null): GradeTarget {
+export function suggest(header: string, numbers: number, fitness: ExamTest | null): GradeTarget {
   if (fitness) {
     const slot = fitnessSlot(header);
     if (slot !== null) return (EXAM_TESTS[fitness].fields as readonly ExamKey[])[slot];
@@ -263,7 +267,7 @@ function plan(raw: unknown) {
   return { parsed, columns, overwrite, fitness };
 }
 
-const labelOf = (t: GradeTarget) => (t.startsWith('item:') ? (items().find((i) => `item:${i.id}` === t)?.name ?? t) : (EVALUATION_FIELDS[t as ExamKey]?.label ?? t));
+export const labelOf = (t: GradeTarget) => (t.startsWith('item:') ? (items().find((i) => `item:${i.id}` === t)?.name ?? t) : (EVALUATION_FIELDS[t as ExamKey]?.label ?? t));
 
 /** What the sheet would put where - nothing is written. */
 export function previewGrades(actor: UserRow, raw: unknown): GradeImportPreview {
@@ -294,7 +298,7 @@ export function removeGradeItem(actor: UserRow, id: number): void {
  * grade (even with nothing in it to bring yet), and one still empty - a grade to come, shown before it has any.
  * A column of other things (words, a column chosen not to come) is not one of them.
  */
-function sheetColumns(parsed: Parsed, columns: GradeColumn[], went: Map<number, GradeTarget>): GradeSheetColumn[] {
+export function sheetColumns(parsed: Parsed, columns: GradeColumn[], went: Map<number, GradeTarget>): GradeSheetColumn[] {
   const out: GradeSheetColumn[] = [];
   for (const col of columns) {
     const header = col.header.slice(0, 60);
@@ -304,6 +308,29 @@ function sheetColumns(parsed: Parsed, columns: GradeColumn[], went: Map<number, 
     if (target || checkOf(header) || (empty && searchKey(header) !== searchKey('ממוצע'))) out.push({ header, target });
   }
   return out;
+}
+
+/** the columns chosen not to come (לא לייבא) - the sheet read live leaves them out too; one brought in after all comes */
+function rememberSkipped(raw: unknown, parsed: Parsed, columns: GradeColumn[]): void {
+  const mapping = (raw as { mapping?: Record<string, string> }).mapping ?? {};
+  const before = skippedColumns();
+  const skipped = new Set(before);
+  for (const col of columns) {
+    const key = searchKey(col.header);
+    if (col.target !== 'skip') skipped.delete(key);
+    else if (mapping[String(col.index)] === 'skip' && suggest(col.header, parsed.rows.length, null) !== 'skip') skipped.add(key);
+  }
+  if (skipped.size === before.size && [...skipped].every((k) => before.has(k))) return;
+  db().run("INSERT INTO grade_sheet(id, live_skip) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET live_skip = excluded.live_skip", JSON.stringify([...skipped]));
+}
+
+/** the sheet's columns (by their search key) the commander chose not to bring in */
+export function skippedColumns(): Set<string> {
+  try {
+    return new Set(JSON.parse(db().get<{ live_skip: string }>('SELECT live_skip FROM grade_sheet WHERE id = 1')?.live_skip || '[]') as string[]);
+  } catch {
+    return new Set();
+  }
 }
 
 /** Writes the sheet's grades into the cadets' files, each change in the file's history. */
@@ -362,7 +389,10 @@ export function importGrades(actor: UserRow, raw: unknown): GradeImportResult {
     }
     for (const id of new Set([...touchedCadets, ...markedCadets])) touched(actor, id);
     // the grade sheet's columns join the course's, in their place - a fitness test's own sheet is not the grade sheet
-    if (!fitness) addSheetColumns(sheetColumns(parsed, columns, went));
+    if (!fitness) {
+      addSheetColumns(sheetColumns(parsed, columns, went));
+      rememberSkipped(raw, parsed, columns);
+    }
   });
   result.cadets = touchedCadets.size;
   if (result.set || result.checks) {

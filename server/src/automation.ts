@@ -247,6 +247,8 @@ export function startScheduler(intervalMs = 60_000): void {
     }
     // each one's tasks in their Google calendar follow (taskGoogle.ts)
     void import('./taskGoogle').then((m) => m.syncTaskEvents()).catch((e) => console.error('[task calendar]', e));
+    // what was typed into the course's grade sheet since (gradeLive.ts)
+    void import('./gradeLive').then((m) => m.lookAtGradeSheet(45_000)).catch((e) => console.error('[grade sheet live]', e));
     // Friday, the company going out: the hours at the exit (it reads the planning calendar - exitHours.ts)
     void import('./exitHours').then((m) => m.fridayExitHours(clock.now())).catch((e) => console.error('[exit hours]', e));
   };

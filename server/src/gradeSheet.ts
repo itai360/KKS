@@ -71,6 +71,11 @@ export function setGradeSheetLink(link: string): void {
   const t = link.trim();
   const id = t ? fileIdOf(t) : '';
   if (t && !id) throw badRequest('זה לא נראה כמו קישור לגליון ב-Google');
+  // another file: what was read from the one before is not what this one had (gradeLive.ts)
+  if ((row()?.file_id ?? '') !== (id ?? '')) {
+    db().run('DELETE FROM grade_sheet_cells');
+    db().run("UPDATE grade_sheet SET live = 1, live_at = NULL, live_started = '', live_digest = '', live_error = '', live_info = '' WHERE id = 1");
+  }
   db().run(
     `INSERT INTO grade_sheet(id, url, file_id, file_name, last_error) VALUES (1, ?, ?, '', '')
      ON CONFLICT(id) DO UPDATE SET url = excluded.url, file_id = excluded.file_id, file_name = CASE WHEN grade_sheet.file_id = excluded.file_id THEN grade_sheet.file_name ELSE '' END, last_error = ''`,
@@ -264,6 +269,9 @@ async function write(r: SheetRow, who: Who, column: string | readonly string[], 
   return `${done.sheet} ${done.cell}`;
 }
 
+/** the sheet was written into just now: a reading of it that began before does not know that (gradeLive.ts) */
+const wrote = () => db().run('UPDATE grade_sheet SET live_wrote = ? WHERE id = 1', new Date().toISOString());
+
 /** a grade typed in the evaluation file or the grades screen, to go into the sheet */
 export interface SheetGrade {
   cadetId: number;
@@ -340,6 +348,7 @@ export async function writeGradesToSheet(list: SheetGrade[]): Promise<{ written:
       }
     }
     if (out.written && r.last_error) db().run("UPDATE grade_sheet SET last_error = '' WHERE id = 1");
+    if (out.written) wrote();
   } catch (e) {
     out.error = e instanceof SheetError ? e.message : 'לא הצלחנו להגיע ל-Google - אפשר לנסות שוב';
     if (!(e instanceof SheetError)) console.error('[grade sheet] write failed', e);
@@ -379,6 +388,7 @@ export async function writeGradeToSheet(cadetId: number, column: string, value: 
   try {
     const where = await write(r, { pn: c.personal_number, first: c.first_name, last: c.last_name }, sheetNamesOf(column), value);
     if (r.last_error) db().run("UPDATE grade_sheet SET last_error = '' WHERE id = 1");
+    wrote();
     return { state: 'written', note: where };
   } catch (e) {
     const note = e instanceof SheetError ? e.message : 'לא הצלחנו להגיע ל-Google - אפשר לנסות שוב';

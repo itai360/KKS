@@ -162,16 +162,18 @@ function openFile(actor: UserRow, cadetId: number): CadetRow {
 export const isGradeEditor = (actor: Pick<UserRow, 'id'>): boolean => (getSettings().gradeEditors ?? []).includes(actor.id);
 
 /** something in the file changed: who and when, for the file's header */
-export function touched(actor: UserRow, cadetId: number): void {
+/** the file changed - by someone, or (null) by the grade sheet read live */
+export function touched(actor: UserRow | null, cadetId: number): void {
   ensureFile(cadetId);
-  db().run('UPDATE evaluation_files SET updated_at = ?, updated_by = ? WHERE cadet_id = ?', nowIso(), actor.id, cadetId);
+  db().run('UPDATE evaluation_files SET updated_at = ?, updated_by = ? WHERE cadet_id = ?', nowIso(), actor?.id ?? null, cadetId);
 }
 
 const asText = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
 
-function remember(actor: UserRow, cadetId: number, section: EvaluationSection, action: EvaluationChange['action'], field: string, before: unknown, after: unknown, itemId: number | null = null): void {
+/** kept in the file's history: by whom - or (null) that it came from the grade sheet read live */
+function remember(actor: UserRow | null, cadetId: number, section: EvaluationSection, action: EvaluationChange['action'], field: string, before: unknown, after: unknown, itemId: number | null = null): void {
   db().run(
-    'INSERT INTO evaluation_history(cadet_id, section, item_id, action, field, old_value, new_value, user_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO evaluation_history(cadet_id, section, item_id, action, field, old_value, new_value, user_id, at, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     cadetId,
     section,
     itemId,
@@ -179,8 +181,9 @@ function remember(actor: UserRow, cadetId: number, section: EvaluationSection, a
     field,
     asText(before),
     asText(after),
-    actor.id,
+    actor?.id ?? null,
     nowIso(),
+    actor ? null : 'sheet',
   );
 }
 
@@ -537,7 +540,7 @@ export function examValue(cadetId: number, field: keyof EvaluationExams): string
 }
 
 /** sets an exam or fitness field (a grade sheet's number) - kept in the file's history */
-export function setExamValue(actor: UserRow, cadetId: number, field: keyof EvaluationExams, value: number | string | null): boolean {
+export function setExamValue(actor: UserRow | null, cadetId: number, field: keyof EvaluationExams, value: number | string | null): boolean {
   const before = examValue(cadetId, field);
   if (same(before, value)) return false;
   ensureFile(cadetId);
@@ -552,7 +555,7 @@ export function gradeValue(cadetId: number, itemId: number): number | null {
 }
 
 /** one of the course's other grades for a cadet - kept in the file's history */
-export function setGrade(actor: UserRow, cadetId: number, itemId: number, before: number | null, value: number | null): boolean {
+export function setGrade(actor: UserRow | null, cadetId: number, itemId: number, before: number | null, value: number | null): boolean {
   if (same(before, value)) return false;
   if (value === null) db().run('DELETE FROM grade_values WHERE cadet_id = ? AND item_id = ?', cadetId, itemId);
   else
@@ -561,7 +564,7 @@ export function setGrade(actor: UserRow, cadetId: number, itemId: number, before
       cadetId,
       itemId,
       value,
-      actor.id,
+      actor?.id ?? null,
       nowIso(),
     );
   remember(actor, cadetId, 'exams', 'set', `grade:${itemId}`, before, value);
@@ -1054,7 +1057,7 @@ export function evaluationHistory(actor: UserRow, cadetId: number): EvaluationCh
   openFile(actor, cadetId);
   const gradeNames = new Map(db().all<{ id: number; name: string }>('SELECT id, name FROM grade_items').map((g) => [g.id, g.name]));
   return db()
-    .all<{ id: number; at: string; user_name: string | null; section: string; action: EvaluationChange['action']; field: string; old_value: string | null; new_value: string | null; item_id: number | null }>(
+    .all<{ id: number; at: string; user_name: string | null; section: string; action: EvaluationChange['action']; field: string; old_value: string | null; new_value: string | null; item_id: number | null; via: string | null }>(
       'SELECT h.*, u.display_name AS user_name FROM evaluation_history h LEFT JOIN users u ON u.id = h.user_id WHERE h.cadet_id = ? ORDER BY h.id DESC LIMIT 1000',
       cadetId,
     )
@@ -1063,7 +1066,7 @@ export function evaluationHistory(actor: UserRow, cadetId: number): EvaluationCh
       const field = grade ? `ציון: ${gradeNames.get(Number(grade[1])) ?? 'ציון שהוסר'}` : EVALUATION_FIELDS[h.field as EvaluationField]?.label;
       const item = ITEM_LABELS[h.field];
       const label = field ?? `${item ?? EVALUATION_SECTIONS[h.section as EvaluationSection] ?? h.section}${ACTION_WORDS[h.action] ? ` ${ACTION_WORDS[h.action]}` : ''}`;
-      return { id: h.id, at: h.at, userName: h.user_name, section: h.section, action: h.action, label, oldValue: h.old_value, newValue: h.new_value, itemId: h.item_id };
+      return { id: h.id, at: h.at, userName: h.via === 'sheet' ? 'גליון הציונים' : h.user_name, section: h.section, action: h.action, label, oldValue: h.old_value, newValue: h.new_value, itemId: h.item_id };
     });
 }
 

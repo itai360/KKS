@@ -22,6 +22,7 @@ import { createUser, sessionToken, userForToken } from './auth';
 import { runAutomation } from './automation';
 import { syncTaskEvents } from './taskGoogle';
 import { fridayExitHours } from './exitHours';
+import { gradeSheetSettled, holdLiveReadings, lookAtGradeSheet, putLiveReading } from './gradeLive';
 import { clock, config, nowIso } from './core';
 import { db, openDb } from './db';
 import { calendarReadsSettled } from './calendar';
@@ -197,9 +198,15 @@ async function prepare(maxAge: number): Promise<boolean> {
       () => ({ data: readFileSync(dbPath()), version }),
     );
     setSnapshotProvider(snapshots);
+    holdLiveReadings();
     app = createApp();
   }
   const recent = await ensureFresh(maxAge);
+  // the course's grade sheet, read beside the requests since the last one: what was typed into it goes in (one
+  // that could not be saved - someone else saved first - comes again with the next reading)
+  const unsaved = changes();
+  putLiveReading();
+  if (changes() !== unsaved && !(await save())) await ensureFresh(0);
   // deadlines, reminders and recurring tasks: there is no always-on scheduler here
   if (Date.now() - lastAutomation > 60_000) {
     lastAutomation = Date.now();
@@ -213,6 +220,7 @@ async function prepare(maxAge: number): Promise<boolean> {
     // a snapshot of the database every half hour while people work (settings -> backups)
     if (snapshots?.autoDue(clock.now().getTime(), version)) await snapshots.take('auto').catch((e) => console.error('[snapshots]', e));
     if (changes() !== before && !(await save())) await ensureFresh(0);
+    lookAtGradeSheet(45_000);
   }
   return recent;
 }
@@ -370,8 +378,8 @@ export async function handler(req: IncomingMessage, res: ServerResponse): Promis
   else if (total > 1500) console.warn(`[slow] ${req.method} ${req.url} ${res.statusCode} ${total}ms (queued ${started ? started - arrived : total}ms, storage ${storageMs}ms)`);
   try {
     const { waitUntil } = await import('@vercel/functions');
-    // web pushes still going out, and big Google calendars still being read in the background
-    waitUntil(Promise.all([pushesSettled(), calendarReadsSettled()]));
+    // web pushes still going out, big Google calendars and the grade sheet still being read in the background
+    waitUntil(Promise.all([pushesSettled(), calendarReadsSettled(), gradeSheetSettled()]));
   } catch {
     /* not on Vercel */
   }

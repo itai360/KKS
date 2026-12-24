@@ -922,6 +922,28 @@ export interface GradeSheetStatus {
   available: boolean;
 }
 
+/** the grade sheet read live (server/src/gradeLive.ts): what is typed into it comes into the evaluation files */
+export interface GradeLiveStatus {
+  /** there is a sheet, and it is read */
+  on: boolean;
+  fileName: string;
+  /** when something last came from it */
+  updatedAt: string | null;
+  /** when it was last read */
+  checkedAt: string | null;
+  /** why it cannot be read now */
+  error: string;
+  /** sets the link, turns it on and off - what follows is theirs only */
+  canManage: boolean;
+  url: string;
+  /** rows of the sheet that are no cadet of the course */
+  missing: string[];
+  /** cells that are no grade (words, a number over 100): not brought in */
+  unread: { name: string; column: string; text: string }[];
+  /** grades that are not the same here and in the sheet: changed here, or there before it was read live */
+  differs: { cadetId: number; name: string; column: string; here: string | null; sheet: string }[];
+}
+
 export interface StaffChecksBoard {
   teams: StaffChecksTeam[];
   sheet: GradeSheetStatus;
@@ -1472,6 +1494,8 @@ export interface GradesBoard {
   }[];
   /** may type grades in (הזנת ציונים לכולם) */
   canEnter: boolean;
+  /** the grade sheet read live */
+  live?: GradeLiveStatus;
 }
 
 export type GradeTarget = keyof EvaluationExams | `item:${number}` | 'new' | 'skip';

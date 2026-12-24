@@ -19208,3 +19208,21 @@ button.save-state.save-now {
   align-items: center;
   min-height: 24px;
 }
+
+/* the grade sheet read live: its line, and what did not come in (components/GradeLive.tsx) */
+.grade-live > .grow {
+  flex: 1 1 240px;
+}
+.grade-live .link-btn {
+  text-align: start;
+}
+.grade-live-list {
+  max-height: 260px;
+  overflow: auto;
+}
+.grade-live-notes {
+  margin: 0;
+  padding-inline-start: 18px;
+  max-height: 180px;
+  overflow: auto;
+}

@@ -3,7 +3,8 @@
 // the table by it. Under them the table: a cadet a row, a test a column, each grade tinted by its band, a
 // column sorted by a tap on its head. The columns are the course's grade sheet's, in its order and by its
 // names (פ"א מפ, כש"ג פתיחה... ציון סופי) - those with no grades yet too - then anything graded that it has
-// not; the export is that sheet again, team by team, to fill in and upload back. "פירוט" opens each test into
+// not; the export is that sheet again, team by team, to fill in and upload back - and a sheet in Google the
+// commander linked is read live (components/GradeLive.tsx): what is typed into it appears here by itself. "פירוט" opens each test into
 // its own fields (the run and its score, push-ups and their score; the first and the second date). A cadet's
 // name opens their evaluation file.
 
@@ -14,6 +15,7 @@ import { matchesSearch } from '@shared/search';
 import { byTeamAndName } from '@shared/sort';
 import type { EvaluationExams, ExamTest, GradesBoard } from '@shared/types';
 import { ExamSheet } from '../components/ExamSheet';
+import { GradeLiveBar, useGradeLive } from '../components/GradeLive';
 import { GradesImport } from '../components/GradesImport';
 import { Icon } from '../components/Icon';
 import { Empty, ErrorBox, Loading, PageHead, Seg } from '../components/ui';
@@ -177,6 +179,7 @@ type Sort = { key: string; dir: 1 | -1 } | null;
 export function GradesPage() {
   const { can } = useSession();
   const board = useApi<GradesBoard>('/api/grades', ['cadets']);
+  const checkedAt = useGradeLive(board.data?.live, board.reload);
   const [params, setParams] = useSearchParams();
   const team = params.get('team') ?? '';
   const detail = params.get('view') === 'detail';
@@ -266,6 +269,8 @@ export function GradesPage() {
       />
       {params.get('sheet') === '1' && <ExamSheet team={team} onClose={() => set('sheet', '')} />}
       {can('imports') && params.get('import') === '1' && <GradesImport onClose={() => set('import', '')} />}
+
+      {data?.live && <GradeLiveBar live={data.live} checkedAt={checkedAt} reload={board.reload} />}
 
       <ErrorBox error={data ? null : board.error} />
       {!data ? (

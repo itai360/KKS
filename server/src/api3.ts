@@ -43,9 +43,10 @@ import {
   cadetRow,
 } from './cadets';
 import { badRequest, clock, config, notFound, tz } from './core';
-import { writeGradesToSheet } from './gradeSheet';
+import { setGradeSheetLink, writeGradesToSheet } from './gradeSheet';
+import { gradeLiveStatus, lookAtGradeSheet, readGradeSheetNow, setGradeSheetLive, takeFromGradeSheet } from './gradeLive';
 import { createEntry, deleteEntry, listEntries, markEntrySent, updateEntry } from './entries';
-import { db } from './db';
+import { currentSlot, db } from './db';
 import {
   addItem,
   addWeekNote,
@@ -159,6 +160,9 @@ const id = (v: unknown): number => {
 const me = (req: Request): UserRow => req.user!;
 const num = (v: unknown): number | undefined => (v === undefined || v === '' ? undefined : Number(v) || undefined);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.length ? v : undefined);
+
+/** the grades screen open: the sheet is looked at again after this long */
+const LOOK_MS = 12_000;
 
 export function v3Router(): Router {
   const r = Router();
@@ -394,7 +398,32 @@ export function v3Router(): Router {
   r.post('/evaluations/committees/:id/decision', requireCommander, (req, res) => res.json(evaluationFile(me(req), decideCommittee(me(req), id(req.params.id), req.body))));
   r.delete('/evaluations/committees/:id', requireCommander, (req, res) => res.json(evaluationFile(me(req), cancelCommittee(me(req), id(req.params.id)))));
   // one test's grades for every cadet the user may open, typed in together
-  r.get('/grades', (req, res) => res.json(gradesBoard(me(req))));
+  // (and the grade sheet read live - gradeLive.ts: looked at again while this screen is open)
+  r.get('/grades', (req, res) => {
+    lookAtGradeSheet(LOOK_MS);
+    res.json({ ...gradesBoard(me(req)), live: gradeLiveStatus(me(req)) });
+  });
+  r.get('/grades/live', (req, res) => {
+    lookAtGradeSheet(LOOK_MS);
+    res.json(gradeLiveStatus(me(req)));
+  });
+  r.put('/grades/live', requireCommander, async (req, res) => {
+    if (currentSlot()) throw badRequest('גליון הציונים מחובר בקורס הנוכחי');
+    const p = z.object({ url: z.string().max(500).optional(), on: z.boolean().optional() }).parse(req.body);
+    if (p.url !== undefined) setGradeSheetLink(p.url);
+    if (p.on !== undefined) setGradeSheetLive(p.on);
+    await readGradeSheetNow();
+    res.json(gradeLiveStatus(me(req)));
+  });
+  r.post('/grades/live/read', requireCommander, async (req, res) => {
+    await readGradeSheetNow();
+    res.json(gradeLiveStatus(me(req)));
+  });
+  // the grades that are not the same here and in the sheet: the sheet's
+  r.post('/grades/live/take', requireCommander, (req, res) => {
+    const taken = takeFromGradeSheet(me(req));
+    res.json({ taken, live: gradeLiveStatus(me(req)) });
+  });
   r.get('/evaluations/sheet/:test', (req, res) => res.json(examSheet(me(req), req.params.test)));
   r.post('/evaluations/sheet', async (req, res) => {
     const { cadets, toSheet } = saveExamSheet(me(req), req.body);

@@ -222,14 +222,15 @@ export async function markStaffCheck(actor: UserRow, cadetId: number, key: strin
 /**
  * A square marked from the course's grade sheet (its "פ"א מפ" column marked V): marked as done, by the one who
  * uploaded it, with nothing written in its form - only where they may mark the cadet's squares, and only where it is
- * not marked yet (a mark stays as it was; an empty cell clears nothing). Whether it was marked now.
+ * not marked yet (a mark stays as it was; an empty cell clears nothing). No one (null): the sheet read live, which
+ * the commander set. Whether it was marked now.
  */
-export function markFromSheet(actor: UserRow, cadetId: number, key: string): boolean {
+export function markFromSheet(actor: UserRow | null, cadetId: number, key: string): boolean {
   if (!staffCheckItem(key)) return false;
   const c = db().get<{ commander_id: number | null }>("SELECT t.commander_id FROM cadets c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ? AND c.status = 'active'", cadetId);
-  if (!c || !canMark(actor, c.commander_id)) return false;
+  if (!c || (actor && !canMark(actor, c.commander_id))) return false;
   if (db().get('SELECT 1 FROM staff_checks WHERE cadet_id = ? AND item = ?', cadetId, key)) return false;
-  db().run("INSERT INTO staff_checks(cadet_id, item, done_at, done_by, data) VALUES (?, ?, ?, ?, '{}')", cadetId, key, nowIso(), actor.id);
+  db().run("INSERT INTO staff_checks(cadet_id, item, done_at, done_by, data) VALUES (?, ?, ?, ?, '{}')", cadetId, key, nowIso(), actor?.id ?? null);
   return true;
 }
 

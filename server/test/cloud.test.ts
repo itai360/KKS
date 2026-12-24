@@ -268,6 +268,41 @@ describe('serverless storage', () => {
     }
   });
 
+  it('the grade sheet is read beside the requests; the next one puts what was typed into it in, and saves it', async () => {
+    const { resetGradeLive, gradeSheetSettled } = await import('../src/gradeLive');
+    const { setSheetFetcher } = await import('../src/sheets');
+    let grade = '';
+    let release: () => void = () => undefined;
+    let gate: Promise<void> = Promise.resolve();
+    setSheetFetcher(async () => {
+      await gate;
+      return new Response(`מספר אישי,שם פרטי,שם משפחה,ציון מקראות\n5550001,דנה,בדיקה,${grade}`, { headers: { 'content-type': 'text/csv' } });
+    });
+    const cookie = String((await call('POST', '/api/auth/login', { username: 'boss', password: 'secret123' })).headers['set-cookie']).split(';')[0];
+    await call('POST', '/api/cadets', { firstName: 'דנה', lastName: 'בדיקה', personalNumber: '5550001' }, cookie);
+    const linked = await call('PUT', '/api/grades/live', { url: 'https://docs.google.com/spreadsheets/d/CLOUD_SHEET_TEST_012345678/edit' }, cookie);
+    expect(linked.json()).toMatchObject({ on: true, error: '' });
+
+    grade = '91';
+    resetGradeLive();
+    gate = new Promise<void>((r) => (release = r));
+    const version = store.state!.version;
+    const readings = async () => (await call('GET', '/api/grades', undefined, cookie)).json().rows.filter((r: { personalNumber: string }) => r.personalNumber === '5550001').map((r: { exams: { readingsA: number | null } }) => r.exams.readingsA);
+    // Google has not answered yet: the screen does not wait for it
+    expect(await readings()).toEqual([null]);
+    expect(store.state!.version).toBe(version);
+    release();
+    await gradeSheetSettled();
+    expect(store.state!.version).toBe(version);
+    const sync = await call('GET', '/api/sync', undefined, cookie);
+    expect(sync.json().v).toBe(version + 1);
+    expect(store.state!.version).toBe(version + 1);
+    expect(await readings()).toEqual([91]);
+    // turned off for the tests after it
+    await call('PUT', '/api/grades/live', { on: false }, cookie);
+    setSheetFetcher(async () => new Response('', { status: 404 }));
+  });
+
   it('ends a course into storage and reads it back, read only, on the next request', async () => {
     const cookie = String((await call('POST', '/api/auth/login', { username: 'boss', password: 'secret123' })).headers['set-cookie']).split(';')[0];
     await call('POST', '/api/tasks', { title: 'במחזור שהסתיים', ownerIds: [1], deadline: '2026-12-01T16:00:00.000Z' }, cookie);
