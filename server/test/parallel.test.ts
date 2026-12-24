@@ -50,6 +50,28 @@ async function openBeside(body: object = {}): Promise<ParallelCourse> {
 }
 
 describe('a course beside the current one', () => {
+  it("the lessons it takes are in its bank - the debriefs they came from are not among its own", async () => {
+    const { weekId } = await fillCourse();
+    const make = async (title: string) => {
+      const id = (await c.cmd.post('/api/debriefs', { kind: 'weekly', weekId, title, occurredOn: '2026-10-01' })).body.debrief.id;
+      await c.cmd.post(`/api/debriefs/${id}/items`, { kind: 'lesson', horizon: 'next', body: `לקח של ${title}` });
+      return id as number;
+    };
+    await make('תחקיר ראשון');
+    const course = await openBeside({ take: ['lessons'] });
+    const second = await make('תחקיר שני');
+    expect((await c.cmd.post(`/api/courses/parallel/${course.id}/copy`, { area: 'lessons', ids: [second] })).body).toMatchObject({ copied: 1 });
+    await into(c.cmd, course.id);
+    const debriefs = async () => ((await c.cmd.get('/api/debriefs')).body as { title: string }[]).map((d) => d.title);
+    expect(((await c.cmd.get('/api/lessons')).body as { debriefTitle: string }[]).map((l) => l.debriefTitle).sort()).toEqual(['תחקיר ראשון', 'תחקיר שני']);
+    expect(await debriefs()).toEqual([]);
+    await c.cmd.post('/api/debriefs', { title: 'תחקיר הכנה', occurredOn: '2026-10-05' });
+    expect(await debriefs()).toEqual(['תחקיר הכנה']);
+    // the current course still has its own
+    await into(c.cmd, null);
+    expect((await debriefs()).sort()).toEqual(['תחקיר ראשון', 'תחקיר שני']);
+  });
+
   it('only the commander opens one; it starts with what was chosen, its weeks at the same point of it', async () => {
     await fillCourse();
     expect((await c.s1.post('/api/courses/parallel', { name: 'מחזור 2' })).status).toBe(403);

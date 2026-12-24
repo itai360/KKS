@@ -23,7 +23,7 @@ interface Source {
 type Mapping = Record<string, GradeTarget>;
 type Target = GradeImportPreview['targets'][number];
 
-const EMPTY: GradeImportResult = { cadets: 0, set: 0, replaced: 0, kept: 0, unchanged: 0, unmatched: 0 };
+const EMPTY: GradeImportResult = { cadets: 0, set: 0, replaced: 0, kept: 0, unchanged: 0, unmatched: 0, checks: 0 };
 const add = (a: GradeImportResult, b: GradeImportResult): GradeImportResult => ({
   cadets: a.cadets + b.cadets,
   set: a.set + b.set,
@@ -31,6 +31,7 @@ const add = (a: GradeImportResult, b: GradeImportResult): GradeImportResult => (
   kept: a.kept + b.kept,
   unchanged: a.unchanged + b.unchanged,
   unmatched: a.unmatched + b.unmatched,
+  checks: a.checks + b.checks,
 });
 const rowsOf = (s: Source) => s.sheets[s.sheet].rows;
 const firstPending = (list: Source[]) => list.findIndex((s) => s.status === 'pending');
@@ -170,7 +171,9 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
   // what the import would write: grades already in the file as they are in the sheet need nothing
   const changes = importing.reduce((n, c) => n + c.changes, 0);
   const total = importing.reduce((n, c) => n + c.values - c.same, 0) - (overwrite ? 0 : changes);
-  const label = (col: GradeColumn, t: Target) => (t.value === 'new' ? `ציון חדש: ${col.header}` : t.label);
+  // marks (V) of a square of "מעקב על צוערים" (פ"א מפ) that the upload marks there
+  const marks = preview?.columns.reduce((n, c) => n + (c.check?.adds ?? 0), 0) ?? 0;
+  const label = (col: GradeColumn, t: Target) => (t.value === 'new' ? `ציון חדש: ${col.header}` : t.value === 'skip' && col.check ? `מעקב על צוערים: ${col.check.label}` : t.label);
 
   return (
     <Modal
@@ -184,8 +187,11 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
           </button>
         ) : (
           <>
-            <button className="btn btn-primary" disabled={busy || !preview || total === 0} onClick={() => void go()}>
-              <Icon name="upload" /> {preview && total === 0 && importing.length > 0 ? 'אין ציונים חדשים' : `ייבוא ${total} ציונים${pending.length > 1 ? ' והמשך' : ''}`}
+            <button className="btn btn-primary" disabled={busy || !preview || total + marks === 0} onClick={() => void go()}>
+              <Icon name="upload" />{' '}
+              {preview && total + marks === 0 && importing.length > 0
+                ? 'אין ציונים חדשים'
+                : `ייבוא ${total ? `${total} ציונים` : ''}${total && marks ? ' ו-' : ''}${marks ? `${marks} סימונים` : ''}${pending.length > 1 ? ' והמשך' : ''}`}
             </button>
             {pending.length > 1 && (
               <button className="btn" disabled={busy || !preview} onClick={() => void goAll()} title="הקובץ שעל המסך לפי הבחירות שלך, ושאר הקבצים לפי ההצעה">
@@ -198,7 +204,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
               </button>
             )}
             <button className="btn btn-ghost" onClick={onClose}>
-              {totals.set ? 'סגירה' : 'ביטול'}
+              {totals.set || totals.checks ? 'סגירה' : 'ביטול'}
             </button>
           </>
         )
@@ -208,7 +214,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
         {!finished && (
           <>
             <p className="small muted" style={{ margin: 0 }}>
-              מעלים את גליון הציונים - קובץ אחד או כמה יחד, בפורמט של הגליון: צוות, מספר אישי, שם פרטי, שם משפחה ועמודה לכל ציון (את הגליון עם מה שכבר יש אפשר להוריד ב&quot;Sheets / אקסל&quot; במסך הציונים, להשלים ולהעלות שוב). ציונים חדשים והשלמות מתווספים לתיק ההערכה, וציונים שכבר הזנתם נשמרים. עמודה חדשה בגליון מצטרפת לטבלת הציונים במקומה. הצוערים מזוהים לפי מספר אישי (או לפי השם). החלפת ציונים קיימים מתבצעת רק אם מסמנים זאת במפורש.
+              מעלים את גליון הציונים - קובץ אחד או כמה יחד, בפורמט של הגליון: צוות, מספר אישי, שם פרטי, שם משפחה ועמודה לכל ציון (את הגליון עם מה שכבר יש אפשר להוריד ב&quot;Sheets / אקסל&quot; במסך הציונים, להשלים ולהעלות שוב). ציונים חדשים והשלמות מתווספים לתיק ההערכה, וציונים שכבר הזנתם נשמרים. עמודה חדשה בגליון מצטרפת לטבלת הציונים במקומה. V בעמודה פ&quot;א מפ מסמן לצוער את &quot;שיחה אישית - מ&quot;פ&quot; במעקב על צוערים. הצוערים מזוהים לפי מספר אישי (או לפי השם). החלפת ציונים קיימים מתבצעת רק אם מסמנים זאת במפורש.
             </p>
             <div className="row wrap gap-6">
               <label className="btn">
@@ -267,6 +273,7 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
               {totals.replaced > 0 && ` (${totals.replaced} מהם עדכנו ציון קודם)`}.{totals.unchanged > 0 && ` ${totals.unchanged} ציונים כבר היו בתיקים כמו בגליון.`}
               {totals.kept > 0 && ` ${totals.kept} ציונים שכבר הוזנו נשארו כמו שהיו.`}
               {totals.unmatched > 0 && ` ${totals.unmatched} שורות לא זוהו ולא יובאו.`}
+              {totals.checks > 0 && <> סומנו <b>{totals.checks}</b> צוערים במעקב על צוערים (שיחה אישית - מ&quot;פ).</>}
             </div>
             <p className="small muted" style={{ margin: 0 }}>
               כל שינוי נרשם בהיסטוריית השינויים של התיק.
@@ -382,17 +389,20 @@ function GradeRow({
   onRoute: (t: GradeTarget) => void;
 }) {
   const skip = col.target === 'skip';
+  // a column of a square of "מעקב על צוערים": its marks go there
+  const check = skip ? col.check : undefined;
   const notes = [
+    check && (check.marks === 0 ? 'אין סימונים בגליון' : check.adds === 0 ? 'כולם כבר מסומנים במעקב על צוערים' : `${check.adds} יסומנו ב"${check.label}" במעקב על צוערים${check.marks > check.adds ? ` (${check.marks - check.adds} כבר מסומנים)` : ''}`),
     !skip && col.same > 0 && (col.same === col.values ? 'כולם כבר בתיק' : `${col.same} כבר בתיק`),
     !skip && col.other > 0 && `${col.other} תאים שלא נקראו`,
-    skip && col.other > 0 && 'אין לעמודה שדה בתיק',
+    skip && !check && col.other > 0 && 'אין לעמודה שדה בתיק',
     col.outOfRange > 0 && `${col.outOfRange} מחוץ לטווח`,
-    skip && col.values === 0 && col.other === 0 && 'אין עדיין ציונים',
+    skip && !check && col.values === 0 && col.other === 0 && 'אין עדיין ציונים',
   ].filter(Boolean) as string[];
   const showChanges = !skip && col.changes > 0;
   return (
     <>
-      <tr className={skip ? 'muted' : ''}>
+      <tr className={skip && !check?.marks ? 'muted' : ''}>
         <th scope="row">{col.header}</th>
         <td>
           <Select className="select" value={col.target} aria-label={`לאן נכנסת העמודה ${col.header}`} onChange={(e) => onRoute(e.target.value as GradeTarget)} disabled={busy}>
@@ -404,7 +414,12 @@ function GradeRow({
           </Select>
         </td>
         <td className="mono">
-          {skip ? (
+          {check ? (
+            <>
+              {check.marks}
+              <span className="only-mobile small muted"> סימונים</span>
+            </>
+          ) : skip ? (
             '-'
           ) : (
             <>

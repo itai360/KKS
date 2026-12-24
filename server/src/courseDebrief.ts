@@ -59,7 +59,7 @@ export function courseDebrief(raw: unknown): CourseDebriefDoc {
 
   // the debriefs: their items, and their forms' answers
   const debriefs = db().all<{ id: number; kind: DebriefKind; title: string; occurred_on: string; week_id: number | null; track_id: number | null; answers: string }>(
-    'SELECT id, kind, title, occurred_on, week_id, track_id, answers FROM debriefs ORDER BY occurred_on, id',
+    'SELECT id, kind, title, occurred_on, week_id, track_id, answers FROM debriefs WHERE earlier_cycle = 0 ORDER BY occurred_on, id',
   );
   const byId = new Map(debriefs.map((d) => [d.id, d]));
   const source = (d: (typeof debriefs)[number]) => (d.title.includes('תחקיר') ? d.title : `${DEBRIEF_KIND_LABELS[d.kind]} - ${d.title}`);

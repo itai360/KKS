@@ -1492,6 +1492,9 @@ export interface GradeColumn {
   outOfRange: number;
   /** the cadets whose grade would change: what is in the file and what comes from the sheet (the first 200) */
   changed: { cadetId: number; name: string; before: number | string; after: number | string }[];
+  /** a column of a square of "מעקב על צוערים" (פ"א מפ): its marks (V) of cadets found, and of them how many are
+   *  not marked there yet - the upload marks them */
+  check?: { key: string; label: string; marks: number; adds: number };
 }
 
 export interface GradeImportPreview {
@@ -1514,6 +1517,8 @@ export interface GradeImportResult {
   /** grades already in the file just as in the sheet */
   unchanged: number;
   unmatched: number;
+  /** squares of "מעקב על צוערים" the sheet's marks (V) marked (פ"א מפ - the company commander's talk) */
+  checks: number;
 }
 
 /** one change in the file's history */

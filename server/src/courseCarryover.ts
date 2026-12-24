@@ -133,7 +133,7 @@ export function carryDatedCourse(from: Db, to: Db, end: string): number {
     for (const r of rows('debriefs')) {
       const items = rows('debrief_items', `debrief_id = ${r.id}`);
       if (!(r.status === 'draft' && after(r.occurred_on)) && !items.some(i => i.horizon !== 'next' && (i.task_id ? taskDue(i.task_id) : after(i.due_date)))) continue;
-      insert('debriefs', r, { week_id: ['weekly', 'company'].includes(String(r.kind)) ? weekAt(r.occurred_on, true) : weekAt(r.occurred_on), event_id: mapped('events', r.event_id), track_id: named('tracks', r.track_id), answers: noCadets(r.answers) });
+      insert('debriefs', r, { week_id: ['weekly', 'company'].includes(String(r.kind)) ? weekAt(r.occurred_on, true) : weekAt(r.occurred_on), event_id: mapped('events', r.event_id), track_id: named('tracks', r.track_id), answers: noCadets(r.answers), earlier_cycle: after(r.occurred_on) ? r.earlier_cycle : 1 });
     }
     const task = (r: Row): number | null => {
       if (map('tasks').has(r.id)) return mapped('tasks', r.id);

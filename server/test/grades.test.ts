@@ -49,7 +49,8 @@ describe('the grade sheet', () => {
       'ציון סופי': 'new',
     });
     const col = (h: string) => p.columns.find((x: { header: string }) => x.header === h);
-    expect(col('פ"א מפ')).toMatchObject({ values: 0, other: 2 });
+    // not a grade: its marks (V) are of the company commander's talk, in "מעקב על צוערים"
+    expect(col('פ"א מפ')).toMatchObject({ values: 0, other: 0, check: { key: 'company_talk', marks: 2, adds: 2 } });
     expect(col('מבחן 1')).toMatchObject({ values: 0, outOfRange: 1 });
     expect(p.rows.map((r: { cadetId: number | null }) => r.cadetId)).toEqual([a, b, null]);
     // nothing written yet
@@ -258,10 +259,19 @@ describe("the grades screen is the course's grade sheet", () => {
     // unmarked there, unmarked here
     await c.s1.put(`/api/staff-checks/${a}/company_talk`, { done: false });
     expect((await board()).rows.find((r) => r.cadetId === a)!.checks).toEqual({});
-    // a sheet with its marks (V) leaves it where it is, still the talk's - and not a grade
-    const rows = [header, ['צוות 1 - אלון'], ['1', '1000001', 'נועה', 'כהן', 'V', '80', '', '', '', '', '', '']];
-    await c.cmd.post('/api/evaluations/grades/import', { rows });
+    // a sheet with its marks (V): the column stays the talk's, not a grade - and marks the talk in the tracking, once
+    const rows = [header, ['צוות 1 - אלון'], ['1', '1000001', 'נועה', 'כהן', 'V', '80', '', '', '', '', '', ''], ['2', '', 'עידו', 'לוי', 'X', '', '', '', '', '', '', '']];
+    const p = (await c.cmd.post('/api/evaluations/grades/preview', { rows })).body;
+    expect(p.columns[0]).toMatchObject({ header: 'פ"א מפ', target: 'skip', other: 1, check: { key: 'company_talk', label: 'שיחה אישית - מ"פ', marks: 1, adds: 1 } });
+    expect((await c.cmd.post('/api/evaluations/grades/import', { rows })).body).toMatchObject({ set: 1, checks: 1 });
+    expect((await c.cmd.post('/api/evaluations/grades/import', { rows })).body).toMatchObject({ set: 0, checks: 0 });
+    // in the tracking itself: marked by the one who uploaded, nothing written; an X, or an empty cell, marks nothing
+    const tracking = (await c.cmd.get('/api/staff-checks')).body as { teams: { cadets: { id: number; marks: Record<string, unknown> }[] }[] };
+    const marksOf = (id: number) => tracking.teams.flatMap((t) => t.cadets).find((x) => x.id === id)!.marks;
+    expect(marksOf(a).company_talk).toMatchObject({ data: {} });
+    expect(marksOf(b)).not.toHaveProperty('company_talk');
     g = await board();
+    expect(g.rows.find((r) => r.cadetId === a)!.checks.company_talk).toBeDefined();
     expect(g.layout.map((x) => x.header)).toEqual([...GRADE_SHEET_LAYOUT.slice(0, 7), 'מבחן 2', ...GRADE_SHEET_LAYOUT.slice(7)]);
     expect(g.layout[0]).toMatchObject({ header: 'פ"א מפ', check: 'company_talk' });
     expect(g.items).toEqual([]);

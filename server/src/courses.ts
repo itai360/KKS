@@ -102,7 +102,7 @@ function courseStats(): CourseStats {
     weeks: count('SELECT count(*) AS n FROM weeks'),
     events: count('SELECT count(*) AS n FROM events WHERE deleted_at IS NULL'),
     cadets: count('SELECT count(*) AS n FROM cadets'),
-    debriefs: count('SELECT count(*) AS n FROM debriefs'),
+    debriefs: count('SELECT count(*) AS n FROM debriefs WHERE earlier_cycle = 0'),
     lessons: count("SELECT count(*) AS n FROM debrief_items WHERE kind = 'lesson' AND horizon = 'next'"),
   };
 }
@@ -237,7 +237,7 @@ function clearCourse(): void {
   const today = localDateKey(clock.now(), tz());
   // the lessons bank: debriefs with a lesson for the next cycle stay - no longer tied to a week or an event of the course that ended
   d.run("DELETE FROM debriefs WHERE id NOT IN (SELECT debrief_id FROM debrief_items WHERE kind = 'lesson' AND horizon = 'next')");
-  d.run("UPDATE debriefs SET event_id = NULL, week_id = NULL, status = 'final'");
+  d.run("UPDATE debriefs SET event_id = NULL, week_id = NULL, status = 'final', earlier_cycle = 1");
   d.run("DELETE FROM debrief_items WHERE NOT (kind = 'lesson' AND horizon = 'next')");
   d.run('UPDATE debrief_items SET task_id = NULL');
   d.run('DELETE FROM absences WHERE end_date < ?', today);
@@ -654,11 +654,11 @@ export async function previousTrackDebriefs(): Promise<PreviousTrackDebriefs | n
 
 // ---------------- every debrief of the previous course ----------------
 
-/** every debrief of the previous course this person may see there, newest first */
+/** every debrief of the previous course this person may see there, newest first - its own, not those of the cycles before it */
 export async function previousCourseDebriefs(actor: UserRow): Promise<PreviousCourseDebriefs | null> {
   const a = await previousCourse();
   if (!a) return null;
-  const list = withDb(a.d, () => listDebriefs(actor));
+  const list = withDb(a.d, () => listDebriefs(actor, { cycle: 'this' }));
   return {
     archiveName: a.name,
     debriefs: list.map((d) => ({ id: d.id, kind: d.kind, title: d.title, occurredOn: d.occurredOn, status: d.status, lessons: nextLessons(a.d, d.id).length, weekName: d.weekName, trackName: d.trackName })),

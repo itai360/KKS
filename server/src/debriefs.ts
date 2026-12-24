@@ -230,11 +230,13 @@ export function companyDebriefToFill(actor: UserRow, id: number): { broad: Broad
   return { broad: broadStaff(d), size: d.answers.length };
 }
 
-export function listDebriefs(actor: UserRow, f: { weekId?: number; eventId?: number } = {}): Debrief[] {
+/** the debriefs - of a week or an event; of this cycle only; or of an earlier one, with work still open here */
+export function listDebriefs(actor: UserRow, f: { weekId?: number; eventId?: number; cycle?: 'this' | 'earlier-open' } = {}): Debrief[] {
   const where: string[] = [];
   const params: number[] = [];
   if (f.weekId) (where.push('d.week_id = ?'), params.push(f.weekId));
   if (f.eventId) (where.push('d.event_id = ?'), params.push(f.eventId));
+  if (f.cycle) where.push(f.cycle === 'this' ? 'd.earlier_cycle = 0' : "d.earlier_cycle = 1 AND (d.status = 'draft' OR open_tasks > 0)");
   return db()
     .all<DebriefRow>(`${BASE} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY d.occurred_on DESC, d.id DESC`, ...params)
     .map((d) => toDebrief(actor, d));

@@ -539,7 +539,11 @@ export function v3Router(): Router {
 
   // ---------------- debriefs ----------------
 
-  r.get('/debriefs', (req, res) => res.json(listDebriefs(me(req), { weekId: num(req.query.week), eventId: num(req.query.event) })));
+  // this cycle's debriefs; ?week= or ?event=: all of it; ?earlier=open: an earlier cycle's with work still open here
+  r.get('/debriefs', (req, res) => {
+    const of = { weekId: num(req.query.week), eventId: num(req.query.event) };
+    res.json(listDebriefs(me(req), of.weekId || of.eventId ? of : { cycle: req.query.earlier === 'open' ? 'earlier-open' : 'this' }));
+  });
   r.post('/debriefs', (req, res) => res.json(debriefDetail(me(req), createDebrief(me(req), req.body))));
   // who brings the company debrief on a day (the cadet in the broad experience of training officer)
   r.get('/debriefs/presenter', (req, res) => {

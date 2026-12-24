@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CourseArchive, CoursesOverview, PreviousCourseDebriefs, PreviousCycleDebrief, PreviousCycleWeek, PreviousTrackDebriefs, PreviousWeekDebriefs, SnapshotInfo, TrackDetail } from '../../shared/types';
 import { config } from '../src/core';
-import { db } from '../src/db';
+import { Db, db, migrate } from '../src/db';
 import { setSnapshotProvider, toPrune } from '../src/snapshots';
 import { newTask, setup, staffMay, type Ctx } from './helpers';
 
@@ -364,6 +364,49 @@ describe("the previous cycle, for the staff", () => {
     expect(read.status).toBe(403);
     // and the course closes for them: back to the current one
     expect(String(read.headers['set-cookie'])).toMatch(/kks_course=;/);
+  });
+
+  it("the debriefs screen is this cycle's: those left for their lessons, or carried on, are not in it", async () => {
+    await fillCourse();
+    // held in the course that ends, with a lesson to do after its last day: carried on
+    await c.cmd.patch('/api/settings', { endDate: '2026-10-04' });
+    const open = (await c.cmd.post('/api/debriefs', { title: 'תחקיר שנמשך', occurredOn: '2026-10-02' })).body.debrief.id;
+    await c.cmd.post(`/api/debriefs/${open}/items`, { kind: 'lesson', horizon: 'now', body: 'לשפר תיאום', ownerId: c.ids.s1, dueDate: '2026-10-20' });
+    const titles = async (q = '') => ((await c.cmd.get(`/api/debriefs${q}`)).body as { title: string }[]).map((d) => d.title);
+    expect((await titles()).sort()).toEqual(['תחקיר מטווח', 'תחקיר שבועי - שבוע שטח', 'תחקיר שנמשך'].sort());
+    expect((await startNew({ startDate: '2026-10-05' })).status).toBe(200);
+    expect(await titles()).toEqual([]);
+    expect(((await c.cmd.get('/api/courses')).body as CoursesOverview).current.stats).toMatchObject({ debriefs: 0, lessons: 1 });
+    // its lessons are still in the bank, and the one whose work goes on is still in reach
+    expect(((await c.cmd.get('/api/lessons')).body as { debriefTitle: string }[]).map((l) => l.debriefTitle)).toEqual(['תחקיר שבועי - שבוע שטח']);
+    expect(await titles('?earlier=open')).toEqual(['תחקיר שנמשך']);
+    // a new one is this cycle's - and only this cycle's are the previous one's to the course after it
+    await c.cmd.post('/api/debriefs', { title: 'תחקיר של המחזור הזה', occurredOn: '2026-10-06' });
+    expect(await titles()).toEqual(['תחקיר של המחזור הזה']);
+    await startNew({ archiveName: 'מחזור 53', name: 'מחזור 54', startDate: '2027-10-05', endDate: null });
+    expect(((await c.cmd.get('/api/previous-debriefs')).body as PreviousCourseDebriefs).debriefs.map((d) => d.title)).toEqual(['תחקיר של המחזור הזה']);
+  });
+
+  it('those of earlier cycles already here are told by how they came', async () => {
+    const old = new Db(':memory:');
+    migrate(old, 118);
+    old.exec('PRAGMA foreign_keys = OFF');
+    old.run("INSERT INTO course_archives(snapshot_id, name, start_date, end_date, archived_at) VALUES ('s', 'קודם', '2026-03-01', '2026-08-27', '2026-08-30T10:00:00.000Z')");
+    const add = (title: string, day: string, over: { status?: string; week?: number | null; next?: number; now?: number } = {}) => {
+      const id = old.run("INSERT INTO debriefs(title, occurred_on, week_id, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)", title, day, over.week ?? null, over.status ?? 'final', `${day}T12:00:00.000Z`, `${day}T12:00:00.000Z`).id;
+      for (const [horizon, n] of [['next', over.next ?? 0], ['now', over.now ?? 0]] as const)
+        for (let i = 0; i < n; i++) old.run("INSERT INTO debrief_items(debrief_id, kind, body, horizon, created_at) VALUES (?, 'lesson', 'לקח', ?, '2026-08-01T00:00:00.000Z')", id, horizon);
+      return id;
+    };
+    add('הושאר ללקחים', '2026-08-20', { next: 2 });
+    add('נכתב אחרי יום הסיום', '2026-08-29', { next: 1 });
+    const carry = (id: number) => old.run("INSERT INTO course_carryovers VALUES ('u', 'קודם', 'debriefs', ?, 't', ?, '2026-08-30T10:00:00.000Z')", id, id);
+    carry(add('נמשך', '2026-08-10', { status: 'draft', now: 1 }));
+    carry(add('תוכנן למחזור הזה', '2026-09-10', { status: 'draft' }));
+    add('של המחזור, עם לקח למחזור הבא', '2026-10-01', { next: 1 });
+    add('של המחזור', '2026-10-02', { next: 1, now: 1, week: 3 });
+    migrate(old);
+    expect(old.all<{ title: string }>('SELECT title FROM debriefs WHERE earlier_cycle = 1 ORDER BY id').map((d) => d.title)).toEqual(['הושאר ללקחים', 'נכתב אחרי יום הסיום', 'נמשך']);
   });
 
   it('lists every debrief of the previous course, to read as it was', async () => {

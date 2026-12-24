@@ -87,7 +87,9 @@ describe('dated work continuing into the next course', () => {
     const discussions = (await c.cmd.get('/api/discussions')).body;
     expect(discussions[0]).toMatchObject({ title: 'דיון קודם עם המשך', originCourse: 'מחזור כ׳' });
     expect((await c.cmd.get(`/api/discussions/${discussions[0].id}`)).body.actionList[0]).toMatchObject({ dueOn: '2026-10-07', taskId: null });
-    const debriefs = (await c.cmd.get('/api/debriefs')).body;
+    // held in the cycle before: not among this cycle's debriefs - with those whose work goes on here
+    expect((await c.cmd.get('/api/debriefs')).body).toEqual([]);
+    const debriefs = (await c.cmd.get('/api/debriefs?earlier=open')).body;
     expect(debriefs[0].originCourse).toBe('מחזור כ׳');
     expect((await c.cmd.get(`/api/debriefs/${debriefs[0].id}`)).body.items[0]).toMatchObject({ body: 'לשפר תיאום', dueDate: '2026-10-06', taskId: null });
     // its points for discussion come along with it

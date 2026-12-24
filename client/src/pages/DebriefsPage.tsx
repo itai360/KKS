@@ -77,6 +77,8 @@ export function DebriefsPage() {
   const { viewing } = useSession();
   // the previous cycle's debriefs, to read - not while reading a previous cycle itself
   const previous = useApi<PreviousCourseDebriefs | null>(viewing ? null : '/api/previous-debriefs', ['debriefs', 'settings']).data ?? null;
+  // the list is this cycle's own; an earlier cycle's debrief with work still open here is beside the previous cycle's
+  const carried = useApi<Debrief[]>(previous ? '/api/debriefs?earlier=open' : null, ['debriefs', 'tasks', 'settings']).data ?? [];
   const asTab = params.get('tab');
   const tab = asTab === 'bank' ? 'bank' : asTab === 'course' ? 'course' : asTab === 'previous' && previous ? 'previous' : 'list';
   const [kind, setKind] = useState<'all' | DebriefKind>('all');
@@ -153,7 +155,7 @@ export function DebriefsPage() {
       ) : tab === 'course' ? (
         <CourseDebrief />
       ) : tab === 'previous' && previous ? (
-        <PreviousCycleDebriefs previous={previous} />
+        <PreviousCycleDebriefs previous={previous} carried={carried} />
       ) : (
         <>
           <ErrorBox error={error} />
@@ -199,13 +201,36 @@ export function DebriefsPage() {
 }
 
 
-/** every debrief of the previous cycle, to read as it was - by kind, newest first */
-function PreviousCycleDebriefs({ previous }: { previous: PreviousCourseDebriefs }) {
+/** every debrief of the previous cycle, to read as it was - by kind, newest first; over them, those whose work goes on in this one */
+function PreviousCycleDebriefs({ previous, carried }: { previous: PreviousCourseDebriefs; carried: Debrief[] }) {
   const [kind, setKind] = useState<'all' | DebriefKind>('all');
   const [q, setQ] = useState('');
   const shown = previous.debriefs.filter((d) => (kind === 'all' || d.kind === kind) && (!q.trim() || matchesSearch(`${d.title} ${d.weekName ?? ''} ${d.trackName ?? ''}`, q)));
   return (
     <>
+      {carried.length > 0 && (
+        <section className="mb-16" aria-label="תחקירים שהטיפול בהם נמשך במחזור הזה">
+          <h3 className="mb-12">הטיפול נמשך במחזור הזה</h3>
+          <div className="list">
+            {carried.map((d) => (
+              <Link key={d.id} to={`/debriefs/${d.id}`} className="task-row t-gray prev-debrief-row" style={{ gridTemplateColumns: '1fr auto' }}>
+                <div className="task-main">
+                  <div className="task-title">{d.title}</div>
+                  <div className="task-meta dotted">
+                    <span className="mono">{shortDate(d.occurredOn)}</span>
+                    <span className="sep">{contentsOf(d)}</span>
+                  </div>
+                </div>
+                <div className="task-side">
+                  <KindBadge kind={d.kind} />
+                  {d.openTasks > 0 && <span className="badge t-orange">{d.openTasks === 1 ? 'משימה פתוחה' : `${d.openTasks} משימות פתוחות`}</span>}
+                  {d.status === 'draft' && <span className="badge t-yellow">טיוטה</span>}
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
       <p className="small muted mb-12">
         כל התחקירים של <b>{previous.archiveName}</b> - לקריאה בלבד. תחקירי השבועות והצירים מופיעים גם בשבוע ובציר המקבילים במחזור הנוכחי.
       </p>

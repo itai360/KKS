@@ -14,6 +14,8 @@ import type { UserRow } from './auth';
 import { badRequest, forbidden, nowIso } from './core';
 import { db } from './db';
 import { addSheetColumns, checkOf, knownField } from './gradeLayout';
+import { markFromSheet } from './staffChecks';
+import { staffCheckItem } from '../../shared/staffChecks';
 import { examValue, gradeValue, setExamValue, setGrade, touched } from './evaluations';
 import { changed, logActivity } from './journal';
 import { readSpreadsheet } from './sheets';
@@ -112,6 +114,9 @@ function cellValue(raw: string | undefined, target: GradeTarget = 'new'): Cell {
   if ((EXAM_REPS_FIELDS as string[]).includes(target)) return Number.isInteger(n) && n >= 0 && n <= 1000 ? { kind: 'value', value: n } : { kind: 'range' };
   return n < 0 || n > 100 ? { kind: 'range' } : { kind: 'value', value: n };
 }
+
+/** a cell that marks a square as done: V (or ✓, כן, בוצע) - an X, or anything else, is not */
+const isMark = (raw: string | undefined) => /^(v|✓|✔|☑|כן|בוצע|נעשה|בוצעה|נעשתה)$/i.test((raw ?? '').trim());
 
 interface Parsed {
   header: Header;
@@ -222,6 +227,17 @@ function plan(raw: unknown) {
     const cells = parsed.rows.filter((r) => r.cadetId).map((r) => cellValue(r.cells[index], target));
     return { index, header, target, values: 0, changes: 0, same: 0, other: cells.filter((c) => c.kind === 'other').length, outOfRange: cells.filter((c) => c.kind === 'range').length, changed: [] };
   });
+  // a column of a square of "מעקב על צוערים" (פ"א מפ), not sent to a grade: its marks (V) mark the square
+  if (!fitness)
+    for (const col of columns) {
+      const key = col.target === 'skip' ? checkOf(col.header) : null;
+      const item = key ? staffCheckItem(key) : null;
+      if (!key || !item) continue;
+      const marked = parsed.rows.filter((r) => r.cadetId && isMark(r.cells[col.index]));
+      const done = new Set(db().all<{ cadet_id: number }>('SELECT cadet_id FROM staff_checks WHERE item = ?', key).map((x) => x.cadet_id));
+      col.check = { key, label: item.label, marks: marked.length, adds: marked.filter((r) => !done.has(r.cadetId!)).length };
+      col.other -= marked.length;
+    }
   const used = columns.filter((c) => c.target !== 'skip' && c.target !== 'new').map((c) => c.target);
   const twice = used.find((t, i) => used.indexOf(t) !== i);
   if (twice) throw badRequest(`שתי עמודות מכוונות לאותו ציון (${labelOf(twice)}) - בחרו אחת`);
@@ -294,7 +310,7 @@ function sheetColumns(parsed: Parsed, columns: GradeColumn[], went: Map<number, 
 export function importGrades(actor: UserRow, raw: unknown): GradeImportResult {
   requireCommanderActor(actor);
   const { parsed, columns, overwrite, fitness } = plan(raw);
-  const result: GradeImportResult = { cadets: 0, set: 0, replaced: 0, kept: 0, unchanged: 0, unmatched: parsed.rows.filter((r) => !r.cadetId).length };
+  const result: GradeImportResult = { cadets: 0, set: 0, replaced: 0, kept: 0, unchanged: 0, unmatched: parsed.rows.filter((r) => !r.cadetId).length, checks: 0 };
   const touchedCadets = new Set<number>();
   /** where each column's grades went (a new grade: the one made for it) */
   const went = new Map<number, GradeTarget>();
@@ -334,13 +350,24 @@ export function importGrades(actor: UserRow, raw: unknown): GradeImportResult {
         touchedCadets.add(r.cadetId);
       }
     }
-    for (const id of touchedCadets) touched(actor, id);
+    // the marks (V) of a square of "מעקב על צוערים": marked there
+    const markedCadets = new Set<number>();
+    for (const col of columns) {
+      if (!col.check?.adds) continue;
+      for (const r of parsed.rows) {
+        if (!r.cadetId || !isMark(r.cells[col.index]) || !markFromSheet(actor, r.cadetId, col.check.key)) continue;
+        result.checks++;
+        markedCadets.add(r.cadetId);
+      }
+    }
+    for (const id of new Set([...touchedCadets, ...markedCadets])) touched(actor, id);
     // the grade sheet's columns join the course's, in their place - a fitness test's own sheet is not the grade sheet
     if (!fitness) addSheetColumns(sheetColumns(parsed, columns, went));
   });
   result.cadets = touchedCadets.size;
-  if (result.set) {
-    logActivity({ userId: actor.id, action: 'grades_import', text: `${actor.display_name} ייבא ציונים מגליון הציונים: ${result.set} ציונים ל-${result.cadets} צוערים` });
+  if (result.set || result.checks) {
+    const marks = result.checks ? `${result.set ? ', ' : ''}${result.checks} סימונים במעקב על צוערים` : '';
+    logActivity({ userId: actor.id, action: 'grades_import', text: `${actor.display_name} ייבא מגליון הציונים: ${result.set ? `${result.set} ציונים ל-${result.cadets} צוערים` : ''}${marks}` });
     changed('cadets');
   }
   return result;

@@ -219,6 +219,20 @@ export async function markStaffCheck(actor: UserRow, cadetId: number, key: strin
   return { mark: markOf(cadetId, key), filled };
 }
 
+/**
+ * A square marked from the course's grade sheet (its "פ"א מפ" column marked V): marked as done, by the one who
+ * uploaded it, with nothing written in its form - only where they may mark the cadet's squares, and only where it is
+ * not marked yet (a mark stays as it was; an empty cell clears nothing). Whether it was marked now.
+ */
+export function markFromSheet(actor: UserRow, cadetId: number, key: string): boolean {
+  if (!staffCheckItem(key)) return false;
+  const c = db().get<{ commander_id: number | null }>("SELECT t.commander_id FROM cadets c LEFT JOIN teams t ON t.id = c.team_id WHERE c.id = ? AND c.status = 'active'", cadetId);
+  if (!c || !canMark(actor, c.commander_id)) return false;
+  if (db().get('SELECT 1 FROM staff_checks WHERE cadet_id = ? AND item = ?', cadetId, key)) return false;
+  db().run("INSERT INTO staff_checks(cadet_id, item, done_at, done_by, data) VALUES (?, ?, ?, ?, '{}')", cadetId, key, nowIso(), actor.id);
+  return true;
+}
+
 /** a whole text (a talk as written, or its transcript) sorted into a square's fields - by Claude where the server
  * has its key, else by the form's headings in the text - and what it tells of the cadet's file */
 export async function splitStaffCheck(actor: UserRow, cadetId: number, key: string, raw: unknown): Promise<{ data: Record<string, string>; details: Record<string, string> }> {
