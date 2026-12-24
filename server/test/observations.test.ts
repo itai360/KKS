@@ -21,6 +21,10 @@ describe('the form', () => {
     expect(OBSERVATION_PARTS[0].title).toBe('חלק א׳ — מבנה השיעור');
   });
 
+  it('speaks of the team, not of the staff - as the feedback does', async () => {
+    expect(JSON.stringify(await import('../../shared/observation'))).not.toContain('סגל');
+  });
+
   it('averages the scores given 1-5, leaving out 0 (not relevant)', () => {
     expect(scoreAverage({ 'a.1': 5, 'a.2': 4, 'a.3': 0 })).toBe(4.5);
     expect(scoreAverage({ 'a.1': 0 })).toBeNull();

@@ -280,7 +280,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
     if (dirty && !(await ask({ title: 'לצאת בלי לשמור?', body: 'השינויים בתצפית לא נשמרו.', confirm: 'יציאה בלי שמירה', danger: true }))) return;
     onClose();
   };
-  const title = `${OBSERVATION_TITLE} - ${form.staff.name || 'איש סגל'}${form.date ? ` - ${fmtDateIL(form.date)}` : ''}`;
+  const title = `${OBSERVATION_TITLE} - ${form.staff.name || 'איש צוות'}${form.date ? ` - ${fmtDateIL(form.date)}` : ''}`;
 
   const personTable = (who: 'observer' | 'staff') => (
     <table className="doc-table obs-table">
@@ -295,7 +295,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
         <tr>
           {PERSON_FIELDS.map((f) => (
             <td key={f.key}>
-              <input className="input obs-input" aria-label={`${who === 'observer' ? 'המתצפת' : 'איש הסגל'} - ${f.label}`} value={form[who][f.key]} maxLength={f.key === 'number' ? 20 : 120} onChange={(e) => setPerson(who, f.key, e.target.value)} />
+              <input className="input obs-input" aria-label={`${who === 'observer' ? 'המתצפת' : 'איש הצוות'} - ${f.label}`} value={form[who][f.key]} maxLength={f.key === 'number' ? 20 : 120} onChange={(e) => setPerson(who, f.key, e.target.value)} />
             </td>
           ))}
         </tr>
@@ -336,7 +336,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
     <div className="col gap-12">
       <div className="doc-toolbar no-print row wrap gap-8">
         <button className="btn" onClick={() => void close()}>
-          <Icon name="chevronRight" /> חזרה לסגל
+          <Icon name="chevronRight" /> חזרה לרשימה
         </button>
         <span className="grow" />
         <span className="small muted">
