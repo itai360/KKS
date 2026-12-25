@@ -195,15 +195,12 @@ describe('staff contributions to weekly debriefs', () => {
     expect((await c.s1.get(`/api/debriefs/${id}`)).body.debrief.answers.headline).toBeUndefined();
   });
 
-  it('validates empty and malformed submissions and does not accept contributions for nonweekly debriefs', async () => {
+  it('validates empty and malformed submissions', async () => {
     const { id } = await weekly();
     for (const body of [{ answers: {}, lessons: [] }, { answers: { rating: 6 }, lessons: [] }, { answers: {}, lessons: [{ body: 'לקח', horizon: 'now', ownerId: 999999, dueDate: '2026-10-05' }] }]) {
       expect((await c.s2.post(path(id), body)).status).toBeGreaterThanOrEqual(400);
     }
     expect((await c.s1.get(path(id))).body.contributions).toHaveLength(0);
-    const other = await c.s1.post('/api/debriefs', { title: 'תחקיר פעילות', occurredOn: '2026-10-01' });
-    expect(other.status).toBe(200);
-    expect((await c.s2.post(path(other.body.debrief.id), { answers: { headline: 'לא שבועי' }, lessons: [] })).status).toBeGreaterThanOrEqual(400);
   });
   it('prevents alternate lesson conversions before commander approval, and editing after it', async () => {
     const { id, weekId } = await weekly();
@@ -227,4 +224,88 @@ describe('staff contributions to weekly debriefs', () => {
     expect((await c.s1.patch(`/api/debrief-items/${item}`, { body: 'שינוי בטיוטה' })).status).toBe(200);
   });
 
+});
+
+describe('staff contributions to the other debriefs', () => {
+  const open = async (body: object, actor: Agent = c.s1) => {
+    const res = await actor.post('/api/debriefs', { title: 'תחקיר', occurredOn: '2026-10-01', ...body });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.debrief.id as number;
+  };
+  const read = async (id: number, actor: Agent = c.s1) => (await actor.get(`/api/debriefs/${id}`)).body;
+
+  it('a woods event: everyone but whoever opened or runs it adds, and they review - not the week\'s lead', async () => {
+    await c.cmd.post('/api/weeks', { name: 'שבוע שטח', startDate: '2026-09-27', endDate: '2026-10-01', leadId: c.ids.s3 });
+    const id = await open({ kind: 'event', facilitatorId: c.ids.s2 });
+    expect((await read(id, c.s1)).debrief).toMatchObject({ canEdit: true, canContribute: false, canSumUp: true });
+    expect((await read(id, c.s2)).debrief).toMatchObject({ canEdit: true, canContribute: false });
+    expect((await read(id, c.s3)).debrief).toMatchObject({ canEdit: false, canContribute: true });
+    expect((await c.s3.get('/api/debriefs')).body.find((d: { id: number }) => d.id === id).canContribute).toBe(true);
+    const sub = await submit(id, { answers: { command: 'השליטה בשטח עבדה' } }, c.s3);
+    expect((await c.s1.post(path(id), { answers: { command: 'שלי' } })).status).toBe(403);
+    expect((await review(id, [sub.points[0].id], 'accepted', c.s3)).status).toBe(403);
+    // whoever runs it is told
+    const bell = await c.s2.get('/api/notifications');
+    expect(JSON.stringify(bell.body)).toContain('תוספות סגל מחכות לסקירה');
+    expect((await review(id, [sub.points[0].id], 'accepted', c.s2)).body.debrief.answers.command).toBe('השליטה בשטח עבדה');
+  });
+
+  it('a woods event: every kind of question comes in, and what the form already says is kept', async () => {
+    const id = await open({ kind: 'event' });
+    await c.s1.patch(`/api/debriefs/${id}`, { answers: { numbers: { started: 40 }, rating: 4, safetyEvent: false, sustain: ['קיים'] } });
+    const sub = await submit(id, {
+      answers: { numbers: { started: 41, finished: 38 }, rating: 2, safetyEvent: true, safety: 'נקע בקרסול', sustain: ['התדריך'], goals: [{ goal: 'ניווט לילה', status: 'met', note: '' }] },
+      lessons: [{ body: 'עוד חובש', horizon: 'next' }],
+    });
+    expect(sub.points).toHaveLength(7);
+    const res = await review(id, sub.points.map((p) => p.id));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.debrief.answers).toMatchObject({ numbers: { started: 40, finished: 38 }, rating: 4, safetyEvent: true, safety: 'נקע בקרסול', sustain: ['קיים', 'התדריך'], goals: [{ goal: 'ניווט לילה' }] });
+    expect(res.body.debrief.summary).toBe('מפק"צ 2 - צוערים: התחילו 41\nמפק"צ 2 - ציון למופע: 2/5');
+    expect(res.body.items).toMatchObject([{ kind: 'lesson', horizon: 'next', body: 'עוד חובש' }]);
+    // an event that happened is not taken back by someone who did not see it
+    const no = await submit(id, { answers: { safetyEvent: false } }, c.s3);
+    expect((await review(id, no.points.map((p) => p.id))).body.debrief.answers.safetyEvent).toBe(true);
+    for (const answers of [{ numbers: { started: -1 } }, { numbers: { other: 3 } }, { safetyEvent: 'כן' }]) expect((await c.s2.post(path(id), { answers })).status).toBe(400);
+  });
+
+  it('a woods event is summed up once every addition was reviewed, by whoever runs it', async () => {
+    const id = await open({ kind: 'event' });
+    await c.s1.patch(`/api/debriefs/${id}`, { answers: { goals: [{ goal: 'מסע', status: 'met', note: '' }], rating: 4 } });
+    await c.s1.post(`/api/debriefs/${id}/items`, { kind: 'lesson', body: 'לצאת מוקדם', horizon: 'next' });
+    const sub = await submit(id, { answers: { logistics: 'חסרו מים' } });
+    const early = await c.s1.patch(`/api/debriefs/${id}`, { status: 'final' });
+    expect(early.status).toBe(400);
+    expect(early.body.error).toContain('לפני סיכום התחקיר');
+    expect((await review(id, sub.points.map((p) => p.id), 'rejected')).status).toBe(200);
+    expect((await c.s1.patch(`/api/debriefs/${id}`, { status: 'final' })).body.debrief.status).toBe('final');
+    expect((await read(id, c.s2)).debrief.canContribute).toBe(false);
+    expect((await c.s2.post(path(id), { answers: { logistics: 'מאוחר' } })).status).toBe(400);
+  });
+
+  it('an activity: facts, findings, conclusions and lessons, each into its list under its writer', async () => {
+    const id = await open({});
+    const sub = await submit(id, { answers: { fact: ['יצאנו באיחור', 'ירד גשם'], conclusion: ['לא היה גיבוי'], lesson: ['לבדוק תחזית'] } });
+    expect(sub.points.map((p) => p.questionId)).toEqual(['fact', 'fact', 'conclusion', 'lesson']);
+    const [late, rain, why, lesson] = sub.points.map((p) => p.id);
+    expect((await review(id, [rain], 'rejected')).status).toBe(200);
+    const res = await review(id, [late, why, lesson]);
+    expect(res.body.items.map((i: { kind: string; body: string }) => [i.kind, i.body])).toEqual([['fact', 'יצאנו באיחור'], ['conclusion', 'לא היה גיבוי'], ['lesson', 'לבדוק תחזית']]);
+    expect(db().get<{ n: number }>('SELECT count(*) AS n FROM debrief_items WHERE debrief_id = ? AND created_by = ?', id, c.ids.s2)!.n).toBe(3);
+    expect((await c.s2.post(path(id), { answers: { headline: 'אין כזה' } })).status).toBe(400);
+    expect((await c.s2.post(path(id), { lessons: [{ body: 'לקח', horizon: 'next' }] })).status).toBe(400);
+  });
+
+  it('the company debrief: topics with whom they are on; a weekly one: the lesson plans to improve', async () => {
+    const { id: weeklyId, weekId } = await weekly();
+    const id = await open({ kind: 'company', weekId });
+    const owner = { kind: 'user', id: c.ids.s3, name: 'מפק"צ 3' };
+    const sub = await submit(id, { answers: { staffWeek: [{ topic: 'זמני אוכל', proposal: 'להקדים', owners: [owner] }, { topic: '', proposal: '' }], mood: ['עייפות'] } });
+    expect(sub.points).toHaveLength(2);
+    const res = await review(id, sub.points.map((p) => p.id));
+    expect(res.body.debrief.answers).toMatchObject({ staffWeek: [{ topic: 'זמני אוכל', proposal: 'להקדים', owners: [owner] }], mood: ['עייפות'] });
+    expect((await c.s2.post(path(id), { answers: { staffWeek: [{ topic: '', proposal: 'בלי נושא' }] } })).status).toBe(400);
+    const plan = await submit(weeklyId, { answers: { plans: [{ plan: 'ניווטים', improvement: 'עוד תרגול', owner: null }] } });
+    expect((await review(weeklyId, plan.points.map((p) => p.id))).body.debrief.answers.plans).toMatchObject([{ plan: 'ניווטים', improvement: 'עוד תרגול' }]);
+  });
 });

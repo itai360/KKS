@@ -4,6 +4,7 @@
 // cadet who holds the broad experience of training officer (הקה"ד הרוחבי).
 // One definition serves the screen and the server's check before summing up.
 
+import { DEBRIEF_ITEM_KINDS, DEBRIEF_ITEM_LABELS } from './constants';
 import { appendImportedRows, appendImportedText, importTextKey } from './importMerge';
 
 export const DEBRIEF_KINDS = ['general', 'weekly', 'track', 'event', 'company'] as const;
@@ -31,7 +32,7 @@ export const COMPANY_DEBRIEF_ROLE = 'קה"ד';
 /** a debrief about a week (the week is chosen, not read from the date) */
 export const isWeekDebrief = (kind: DebriefKind): boolean => kind === 'weekly' || kind === 'company';
 
-/** The weekly and track forms share staff contributions and commander approval. */
+/** The weekly and track debriefs are summed up by the commander's approval (staff add to a debrief of any kind). */
 export const isStaffDebrief = (kind: DebriefKind): boolean => kind === 'weekly' || kind === 'track';
 
 /** a form made of points (the company debrief) sums up with lessons or without; the others need one */
@@ -460,6 +461,25 @@ export const TRACK_FORM: DebriefSection[] = WEEKLY_FORM.filter((section) => sect
 export function formFor(kind: DebriefKind): DebriefSection[] {
   return kind === 'weekly' ? WEEKLY_FORM : kind === 'track' ? TRACK_FORM : kind === 'event' ? EVENT_FORM : kind === 'company' ? COMPANY_FORM : [];
 }
+
+/** what each part of an activity's debrief is for */
+export const DEBRIEF_ITEM_HINTS: Record<(typeof DEBRIEF_ITEM_KINDS)[number], string> = {
+  fact: 'מה קרה - בלי פרשנות',
+  finding: 'מה זיהינו',
+  conclusion: 'למה זה קרה',
+  lesson: 'מה עושים אחרת מעכשיו',
+};
+
+/** what the staff fill in to add to an activity's debrief, which has no form: a list for each of its four parts */
+const ACTIVITY_ADDITIONS: DebriefSection[] = DEBRIEF_ITEM_KINDS.map((k) => ({
+  id: k,
+  title: DEBRIEF_ITEM_LABELS[k],
+  hint: DEBRIEF_ITEM_HINTS[k],
+  questions: [{ id: k, label: DEBRIEF_ITEM_LABELS[k], type: 'list' }],
+}));
+
+/** what the staff fill in to add to a debrief (תוספות הסגל): its own form, or an activity's four lists */
+export const contributionForm = (kind: DebriefKind): DebriefSection[] => (kind === 'general' ? ACTIVITY_ADDITIONS : formFor(kind));
 
 /**
  * A form of points only (no question must be answered): summing up needs one point at least - a topic, in a

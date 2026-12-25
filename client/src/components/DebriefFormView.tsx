@@ -10,6 +10,7 @@ import { ROLE_LABELS, STATUS_LABELS } from '@shared/constants';
 import { addDays, shortDate } from '@shared/dates';
 import {
   answered,
+  contributionForm,
   DEBRIEF_KIND_HINTS,
   DEBRIEF_KIND_LABELS,
   formFor,
@@ -17,7 +18,6 @@ import {
   groupOf,
   groupOwner,
   isWeekDebrief,
-  isStaffDebrief,
   NEXT_CYCLE_GROUPS,
   OWNER_GROUP_LABELS,
   OWNER_GROUPS,
@@ -204,7 +204,7 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
   const editable = d.canEdit && d.status === 'draft';
   const { isCommander } = useSession();
   const [busy, setBusy] = useState(false);
-  const owners = useOwnerPools(data, editable);
+  const owners = useOwnerPools(data, editable || d.canContribute);
   // the debrief filled in a file (its template, or a company's own document), read into it
   const [importing, setImporting] = useState(false);
 
@@ -466,15 +466,12 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
             )}
           </div>
 
-          {!archived && isStaffDebrief(d.kind) && <DebriefContributions
-            data={data} setData={setData} beforeReview={flush} sections={sections}
-            renderSection={(section, n, answers, onChange) => <Section key={section.id} section={{ ...section, questions: section.questions.map((q) => ({ ...q, required: false })) }} n={n + 1} answers={answers} editable onChange={onChange} onDone={() => {}} idPrefix="contribution-" />}
-            renderPoint={(point) => {
-              const q = sections.flatMap((s) => s.questions).find((q) => q.id === point.questionId);
-              if (!q) return <p className="prewrap">{typeof point.value === 'string' ? point.value : ''}</p>;
-              return <Question hideLabel q={{ ...q, required: false }} value={q.type === 'list' || q.type === 'goals' ? [point.value] : point.value} editable={false} onChange={() => {}} onDone={() => {}} alert={false} idPrefix={`contribution-point-${point.id}-`} />;
-            }}
-          />}
+          {/* a topic of the company debrief added by the staff is put on the same people and groups */}
+          {!archived && (
+            <OwnersContext.Provider value={owners}>
+              <DebriefAdditions data={data} setData={setData} beforeReview={flush} />
+            </OwnersContext.Provider>
+          )}
 
           <SectionRail label="סעיפי הטופס" items={parts} />
 
@@ -545,6 +542,30 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
         </div>
       )}
     </div>
+  );
+}
+
+/** a point of these holds one row of its question's list */
+const ROW_TYPES: DebriefQuestion['type'][] = ['list', 'goals', 'proposals', 'plans'];
+
+/** what the rest of the staff add to a debrief of any kind, in its own questions, and the review of it (תוספות הסגל) */
+export function DebriefAdditions({ data, setData, beforeReview }: { data: DebriefDetail; setData: (d: DebriefDetail) => void; beforeReview: () => Promise<boolean> }) {
+  const sections = contributionForm(data.debrief.kind);
+  return (
+    <DebriefContributions
+      data={data}
+      setData={setData}
+      beforeReview={beforeReview}
+      sections={sections}
+      renderSection={(section, n, answers, onChange) => (
+        <Section key={section.id} section={{ ...section, questions: section.questions.map((q) => ({ ...q, required: false })) }} n={n + 1} answers={answers} editable onChange={onChange} onDone={() => {}} idPrefix="contribution-" />
+      )}
+      renderPoint={(point) => {
+        const q = sections.flatMap((s) => s.questions).find((x) => x.id === point.questionId);
+        if (!q) return <p className="prewrap">{typeof point.value === 'string' ? point.value : ''}</p>;
+        return <Question hideLabel q={{ ...q, required: false }} value={ROW_TYPES.includes(q.type) ? [point.value] : point.value} editable={false} onChange={() => {}} onDone={() => {}} alert={false} idPrefix={`contribution-point-${point.id}-`} />;
+      }}
+    />
   );
 }
 

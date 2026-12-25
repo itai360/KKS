@@ -190,7 +190,7 @@ export function carryDatedCourse(from: Db, to: Db, end: string): number {
     child('debrief_topics', 'debriefs', 'debrief_id', r => ({ task_id: mapped('tasks', r.task_id) }));
     child('debrief_submissions', 'debriefs', 'debrief_id');
     child('debrief_submission_points', 'debrief_submissions', 'submission_id', r => {
-      if (!r.lesson) return {};
+      if (!r.lesson) return { value: noCadets(r.value) };
       const lesson = JSON.parse(String(r.lesson));
       return { lesson: JSON.stringify({ ...lesson, trackId: named('tracks', lesson.trackId) }) };
     });

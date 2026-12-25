@@ -8,12 +8,12 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DEBRIEF_ITEM_KINDS, DEBRIEF_ITEM_LABELS, PRIORITIES, PRIORITY_LABELS, STATUS_LABELS, WEEKDAY_NAMES, type DebriefItemKind, type Priority } from '@shared/constants';
 import { sortHe } from '@shared/sort';
 import { addDays, daysWord, shortDate } from '@shared/dates';
-import { answered, DEBRIEF_KIND_HINTS, DEBRIEF_KIND_LABELS, DEBRIEF_KINDS, formFor, isWeekDebrief, proposalRows, type DebriefKind } from '@shared/debriefForms';
+import { answered, DEBRIEF_ITEM_HINTS, DEBRIEF_KIND_HINTS, DEBRIEF_KIND_LABELS, DEBRIEF_KINDS, formFor, isWeekDebrief, proposalRows, type DebriefKind } from '@shared/debriefForms';
 import { matchesSearch } from '@shared/search';
 import type { BankLesson, Cadet, Debrief, PreviousCourseDebriefs, DebriefDetail, DebriefItem, EventDetail, ExternalEvent, ScheduleEvent, Template, Week } from '@shared/types';
 import { BulkCheck, BulkRow, BulkScope, BulkToggle } from '../components/Bulk';
 import { KIND_TONES, KindBadge } from '../components/DebriefBits';
-import { DebriefFormView } from '../components/DebriefFormView';
+import { DebriefAdditions, DebriefFormView } from '../components/DebriefFormView';
 import { DebriefTopics } from '../components/DebriefTopics';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
@@ -39,13 +39,6 @@ const ADD_PLACEHOLDER: Record<DebriefItemKind, string> = {
   finding: 'הוספת ממצא...',
   conclusion: 'הוספת מסקנה...',
   lesson: 'הוספת לקח...',
-};
-
-const KIND_HINT: Record<DebriefItemKind, string> = {
-  fact: 'מה קרה - בלי פרשנות',
-  finding: 'מה זיהינו',
-  conclusion: 'למה זה קרה',
-  lesson: 'מה עושים אחרת מעכשיו',
 };
 
 const KIND_ICONS: Record<DebriefKind, string> = { weekly: 'calendar', track: 'route', company: 'cap', event: 'zap', general: 'lightbulb' };
@@ -701,6 +694,7 @@ export function DebriefPage() {
         sub={[shortDate(d.occurredOn), d.eventTitle, d.weekName, d.facilitatorName && `מנחה: ${d.facilitatorName}`, d.status === 'final' ? 'סוכם' : 'טיוטה'].filter(Boolean).join(' · ')}
         actions={
           <>
+            {d.canContribute && <Link className="btn btn-primary" to={`/debriefs/${d.id}?contribute=1`}><Icon name="plus" /> הוספת התחקיר שלי</Link>}
             <WordButton title={d.title} target=".debrief-page" />
             {d.canEdit && d.status === 'draft' && (
               <>
@@ -739,7 +733,8 @@ export function DebriefPage() {
           {d.participants && <div className="tiny muted mt-8">משתתפים: {d.participants}</div>}
         </div>
       )}
-      <div className="grid-2">
+      <DebriefAdditions data={data} setData={setData} beforeReview={async () => true} />
+      <div className="grid-2 mt-16">
         {DEBRIEF_ITEM_KINDS.map((k, idx) => (
           <ItemColumn
             key={k}
@@ -817,7 +812,7 @@ function ItemColumn({
       <div className="card-head">
         <span className="mono tiny muted">{step}</span>
         <h3 className="grow">{DEBRIEF_ITEM_LABELS[kind]}</h3>
-        <span className="tiny muted">{KIND_HINT[kind]}</span>
+        <span className="tiny muted">{DEBRIEF_ITEM_HINTS[kind]}</span>
       </div>
       <div className="card-body col gap-6">
         {items.length === 0 && !canEdit && <p className="small muted">-</p>}

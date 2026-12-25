@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { LESSON_HORIZON_LABELS, type DebriefAnswers, type DebriefSection } from '@shared/debriefForms';
+import { isStaffDebrief, LESSON_HORIZON_LABELS, type DebriefAnswers, type DebriefSection } from '@shared/debriefForms';
 import type { DebriefContributions as Contributions, DebriefContributionLesson, DebriefContributionPoint, DebriefDetail } from '@shared/types';
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
@@ -39,6 +39,8 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
   const toast = useToast();
   const pending = collection?.contributions.flatMap((c) => c.points.filter((p) => p.status === 'pending')) ?? [];
   const selectedPending = pending.filter((p) => selected.includes(p.id)).map((p) => p.id);
+  // a weekly or track debrief is summed up by the commander's approval; the others by whoever runs them
+  const approved = isStaffDebrief(data.debrief.kind);
   const canReview = collection?.canReview && data.debrief.status === 'draft';
 
   const review = async (pointIds: number[], decision: 'accepted' | 'rejected') => {
@@ -51,7 +53,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
       setSelected([]);
       await reload();
       emitLocalChange('debriefs');
-      toast({ title: decision === 'accepted' ? 'התוספות שולבו בטיוטה. האישור הסופי נשאר אצל מפקד הקורס.' : 'התוספות סומנו כלא לשילוב', tone: 'green' });
+      toast({ title: decision === 'accepted' ? (approved ? 'התוספות שולבו בטיוטה. האישור הסופי נשאר אצל מפקד הקורס.' : 'התוספות שולבו בתחקיר') : 'התוספות סומנו כלא לשילוב', tone: 'green' });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -68,14 +70,18 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
         {collection?.canContribute && data.debrief.status === 'draft' && <button className="btn btn-primary btn-sm" onClick={() => setEditing(true)}><Icon name="plus" /> הוספת התחקיר שלי</button>}
       </div>
       <div className="card-body col gap-12">
-        <p className="small muted">מרגע פתיחת התחקיר אפשר להוסיף מהזווית שלך באותו טופס, גם לפני שליחתו לאישור המפקד. אחראי התחקיר בוחר מה לשלב, ולאחר מכן מפקד הקורס מאשר את התחקיר.</p>
+        <p className="small muted">{approved
+          ? 'מרגע פתיחת התחקיר אפשר להוסיף מהזווית שלך באותו טופס, גם לפני שליחתו לאישור המפקד. אחראי התחקיר בוחר מה לשלב, ולאחר מכן מפקד הקורס מאשר את התחקיר.'
+          : 'מרגע פתיחת התחקיר ועד הסיכום שלו כל אחד מהסגל יכול להוסיף מהזווית שלו. אחראי התחקיר בוחר מה לשלב.'}</p>
         <ErrorBox error={loadError || error} />
         {loadError && <button className="btn btn-sm" onClick={() => void reload()}>ניסיון נוסף</button>}
         {!collection && !loadError && <p role="status" className="muted">טוען תוספות…</p>}
         {collection && !collection.contributions.length && <p className="muted small">עדיין לא נשלחו תוספות מהסגל.</p>}
         {canReview && pending.length > 0 && (
           <div className="contribution-actions col gap-8">
-            <p className="small">יש לעבור על כל התוספות לפני שליחת התחקיר לאישור. הציון שכבר מולא יישמר; ציוני הסגל יתווספו כתצפיות בתמונה הכללית.</p>
+            <p className="small">{approved
+              ? 'יש לעבור על כל התוספות לפני שליחת התחקיר לאישור. הציון שכבר מולא יישמר; ציוני הסגל יתווספו כתצפיות בתמונה הכללית.'
+              : `יש לעבור על כל התוספות לפני סיכום התחקיר.${data.debrief.kind === 'event' ? ' ציון ומספרים שכבר מולאו יישמרו; אם הסגל כתב אחרת, זה יתווסף ברקע שבראש התחקיר.' : ''}`}</p>
             {data.debrief.submittedAt && <p className="small t-orange">שילוב תוספות יחזיר את התחקיר להכנה לשליחה מחדש למפקד הקורס.</p>}
             <div className="row wrap gap-8">
               <label className="check"><input type="checkbox" disabled={busy} checked={selectedPending.length === pending.length} onChange={(e) => setSelected(e.target.checked ? pending.map((p) => p.id) : [])} /> סימון הכול</label>
@@ -122,6 +128,7 @@ function LessonPreview({ lesson }: { lesson: DebriefContributionLesson }) {
 
 function ContributionEditor({ data, sections, renderSection, onClose, onSubmitted }: Pick<Props, 'data' | 'sections' | 'renderSection'> & { onClose: () => void; onSubmitted: (data: Contributions) => void }) {
   const { users, tracks } = useSession();
+  const kind = data.debrief.kind;
   const [draft, setDraft] = useDraft(`debrief-contribution:${data.debrief.id}`);
   let stored: { answers?: DebriefAnswers; lessons?: DebriefContributionLesson[] } = {};
   try { stored = JSON.parse(draft || '{}'); } catch { /* an old draft starts empty */ }
@@ -141,15 +148,16 @@ function ContributionEditor({ data, sections, renderSection, onClose, onSubmitte
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  return <Modal title={`התחקיר שלי — תוספות לאחראי ${data.debrief.kind === 'track' ? 'הציר' : 'השבוע'}`} wide onClose={onClose} closable={!busy} footer={<div className="col gap-8"><ErrorBox error={error} /><div className="row wrap gap-8"><span className="small muted grow">יישלח לבדיקה לפני שילוב בתחקיר</span><button className="btn btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'שולח…' : 'שליחה לאחראי התחקיר'}</button></div></div>}>
+  return <Modal title={`התחקיר שלי - תוספות לאחראי ${kind === 'track' ? 'הציר' : kind === 'weekly' ? 'השבוע' : 'התחקיר'}`} wide onClose={onClose} closable={!busy} footer={<div className="col gap-8"><ErrorBox error={error} /><div className="row wrap gap-8"><span className="small muted grow">יישלח לבדיקה לפני שילוב בתחקיר</span><button className="btn btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'שולח…' : 'שליחה לאחראי התחקיר'}</button></div></div>}>
     <div className="col gap-16">
-      <p className="info-box small">{data.debrief.title} — ממלאים רק את הסעיפים שרוצים להוסיף. הטיוטה נשמרת בלשונית הזאת עד השליחה.</p>
+      <p className="info-box small">{data.debrief.title} - ממלאים רק את הסעיפים שרוצים להוסיף. הטיוטה נשמרת בלשונית הזאת עד השליחה.</p>
       <fieldset className="contribution-fields col gap-16" disabled={busy}>
         {sections.map((section, n) => renderSection(section, n, answers, (key, value) => save({ answers: { ...answers, [key]: value } })))}
-        {(['now', 'next'] as const).map((horizon) => <section className="card" key={horizon}>
-          <div className="card-head"><h2>{LESSON_HORIZON_LABELS[data.debrief.kind][horizon].title}</h2></div>
+        {/* an activity's lessons are one of its lists */}
+        {kind !== 'general' && (['now', 'next'] as const).map((horizon) => <section className="card" key={horizon}>
+          <div className="card-head"><h2>{LESSON_HORIZON_LABELS[kind][horizon].title}</h2></div>
           <div className="card-body col gap-12">
-            <p className="small muted">{LESSON_HORIZON_LABELS[data.debrief.kind][horizon].hint}</p>
+            <p className="small muted">{LESSON_HORIZON_LABELS[kind][horizon].hint}</p>
             {lessons.map((lesson, i) => lesson.horizon !== horizon ? null : <div className="contribution-point col gap-8" key={i}>
               <label className="field"><span>הלקח</span><textarea className="textarea" value={lesson.body} maxLength={3000} onChange={(e) => patchLesson(i, { body: e.target.value })} /></label>
               <label className="field"><span>אחראי ללקח</span><Select className="select" value={lesson.ownerId ?? ''} onChange={(e) => patchLesson(i, { ownerId: e.target.value ? Number(e.target.value) : null })}><option value="">בחירת אחראי</option>{users.map((u) => <option key={u.id} value={u.id}>{u.displayName}</option>)}</Select></label>

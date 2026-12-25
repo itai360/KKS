@@ -17112,6 +17112,8 @@ html:has(.subtask-fold) {
 /* Staff contributions keep the same form fields, with a separate review queue. */
 .contribution-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
 .contribution-panel { scroll-margin-top: 80px; }
+/* on a phone the button goes under the title, not the title into a narrow column */
+.contribution-panel > .card-head > h2 { flex: 1 0 auto; }
 .contribution-group { border-top: 1px solid var(--line); padding-block: 12px; }
 .contribution-group > summary { cursor: pointer; padding-block: 8px; }
 .contribution-point { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px; overflow-wrap: anywhere; }

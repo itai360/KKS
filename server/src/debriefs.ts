@@ -9,6 +9,7 @@ import { addDays, isDateKey, localDateKey, localTime, zonedIso } from '../../sha
 import {
   answered,
   COMPANY_DEBRIEF_ROLE,
+  contributionForm,
   DEBRIEF_KINDS,
   DEBRIEF_KIND_LABELS,
   formFor,
@@ -20,6 +21,8 @@ import {
   NEXT_CYCLE_GROUPS,
   ownerNames,
   ownersOf,
+  planRows,
+  proposalRows,
   type ProposalOwner,
   LESSON_DECISIONS,
   LESSON_HORIZONS,
@@ -91,13 +94,18 @@ LEFT JOIN users sb ON sb.id = d.submitted_by
 /** the weekly debrief is summed up - approved - by the commander; its lead sends it for approval */
 const needsApproval = (actor: UserRow, d: Pick<DebriefRow, 'kind'>) => isStaffDebrief(d.kind) && !isCommander(actor);
 
-function debriefLead(d: Pick<DebriefRow, 'facilitator_id' | 'week_id' | 'track_id' | 'created_by'>): number {
+function debriefLead(d: Pick<DebriefRow, 'kind' | 'facilitator_id' | 'week_id' | 'track_id' | 'created_by'>): number {
+  // of an event, an activity or the company: whoever runs it, or opened it - not its week's lead
+  if (!isStaffDebrief(d.kind)) return d.facilitator_id ?? d.created_by;
   return d.facilitator_id ?? (d.track_id ? db().get<{ lead_id: number | null }>('SELECT lead_id FROM tracks WHERE id = ?', d.track_id)?.lead_id : null) ?? (d.week_id ? db().get<{ lead_id: number | null }>('SELECT lead_id FROM weeks WHERE id = ?', d.week_id)?.lead_id : null) ?? d.created_by;
 }
-const canEditDebrief = (actor: UserRow, d: Pick<DebriefRow, 'kind' | 'created_by' | 'facilitator_id' | 'week_id' | 'track_id'>) =>
-  isCommander(actor) || (isStaffDebrief(d.kind) ? debriefLead(d) === actor.id : d.created_by === actor.id || d.facilitator_id === actor.id);
+type DebriefHolders = Pick<DebriefRow, 'kind' | 'created_by' | 'facilitator_id' | 'week_id' | 'track_id'>;
+/** the debrief is theirs to fill in: its lead's - and one of an event, an activity or the company, whoever opened it too */
+const holdsDebrief = (actor: UserRow, d: DebriefHolders) => debriefLead(d) === actor.id || (!isStaffDebrief(d.kind) && d.created_by === actor.id);
+const canEditDebrief = (actor: UserRow, d: DebriefHolders) => isCommander(actor) || holdsDebrief(actor, d);
 
-const canContribute = (actor: UserRow, d: DebriefRow) => !!actor.active && isStaffDebrief(d.kind) && d.status === 'draft' && debriefLead(d) !== actor.id;
+/** adding to a debrief of any kind (תוספות הסגל): everyone else on the staff, while it is a draft */
+const canContribute = (actor: UserRow, d: DebriefRow) => !!actor.active && d.status === 'draft' && !holdsDebrief(actor, d);
 
 function counts(debriefId: number): Record<DebriefItemKind, number> {
   const out = { fact: 0, finding: 0, conclusion: 0, lesson: 0 } as Record<DebriefItemKind, number>;
@@ -338,7 +346,7 @@ export function updateDebrief(actor: UserRow, id: number, raw: Partial<z.input<t
   // taking the approval of a weekly debrief back is the commander's, as giving it is
   if (p.status === 'draft' && cur.status === 'final' && needsApproval(actor, cur)) throw forbidden('את אישור התחקיר מבטל מפקד הקורס');
   const asked = p.status === 'final' && cur.status !== 'final';
-  if (asked && pendingContributionPoints(id)) throw badRequest('לפני שליחה או אישור התחקיר יש לעבור על כל תוספות הסגל ולשלב או לדחות אותן');
+  if (asked && pendingContributionPoints(id)) throw badRequest(`לפני ${isStaffDebrief(cur.kind) ? 'שליחה או אישור' : 'סיכום'} התחקיר יש לעבור על כל תוספות הסגל ולשלב או לדחות אותן`);
   // the lead of a weekly debrief sends it to the commander, whose approval sums it up
   const sending = asked && needsApproval(actor, cur);
   const summingUp = asked && !sending;
@@ -1196,7 +1204,7 @@ export function debriefDetail(actor: UserRow, id: number): DebriefDetail {
   };
 }
 
-// ---------------- staff contributions, reviewed before entering the weekly debrief ----------------
+// ---------------- staff contributions, reviewed before entering the debrief ----------------
 
 interface ContributionPointRow {
   id: number;
@@ -1221,8 +1229,8 @@ function pendingContributionPoints(id: number): number {
 
 function contributionDebrief(id: number, draft = false): DebriefRow {
   const d = debriefRow(id);
-  if (!isStaffDebrief(d.kind)) throw badRequest('תוספות סגל זמינות בתחקיר שבועי ובתחקיר ציר');
-  if (draft && d.status !== 'draft') throw badRequest('התחקיר כבר אושר. מפקד הקורס צריך להחזיר אותו לטיוטה לפני הוספה או סקירה');
+  if (draft && d.status !== 'draft')
+    throw badRequest(isStaffDebrief(d.kind) ? 'התחקיר כבר אושר. מפקד הקורס צריך להחזיר אותו לטיוטה לפני הוספה או סקירה' : 'התחקיר כבר סוכם. צריך להחזיר אותו לטיוטה לפני הוספה או סקירה');
   return d;
 }
 
@@ -1232,7 +1240,7 @@ export function debriefContributions(actor: UserRow, id: number): DebriefContrib
   const submissions = db().all<{ id: number; author_id: number | null; author_name: string; created_at: string }>('SELECT * FROM debrief_submissions WHERE debrief_id = ? ORDER BY id', id);
   return {
     canContribute: canContribute(actor, d),
-    canReview: !!actor.active && d.status === 'draft' && (isCommander(actor) || debriefLead(d) === actor.id),
+    canReview: !!actor.active && d.status === 'draft' && canEditDebrief(actor, d),
     contributions: submissions.map((s) => ({
       id: s.id, authorId: s.author_id, authorName: s.author_name, createdAt: s.created_at,
       points: rows.filter((p) => p.submission_id === s.id).map((p) => ({
@@ -1258,9 +1266,16 @@ export const contributionSchema = z.object({
 
 type NewContributionPoint = Pick<DebriefContributionPoint, 'questionId' | 'label' | 'value' | 'lesson'>;
 
-/** Validate the same weekly question shapes, allowing a contributor to fill only relevant sections. */
-function contributionPoints(answers: DebriefAnswers, lessons: DebriefContributionLesson[], kind: DebriefKind = 'weekly'): NewContributionPoint[] {
-  const questions = formFor(kind).flatMap((s) => s.questions);
+/** a section's rows, each in its known shape; one that says nothing is left out, one missing its name is asked for */
+function namedRows<T>(raw: unknown, read: (v: unknown) => T[], name: (row: T) => string, rest: (row: T) => string, missing: string): T[] {
+  const rows = read(z.array(z.unknown()).max(100).parse(raw)).filter((r) => name(r).trim() || rest(r).trim());
+  if (rows.some((r) => !name(r).trim())) throw badRequest(missing);
+  return rows;
+}
+
+/** Validate the debrief's own question shapes, allowing a contributor to fill only relevant sections. */
+function contributionPoints(answers: DebriefAnswers, lessons: DebriefContributionLesson[], kind: DebriefKind): NewContributionPoint[] {
+  const questions = contributionForm(kind).flatMap((s) => s.questions);
   if (Object.keys(answers).some((key) => !questions.some((q) => q.id === key))) throw badRequest('סעיף לא מוכר בטופס התחקיר');
   const points: NewContributionPoint[] = [];
   for (const q of questions) {
@@ -1274,11 +1289,23 @@ function contributionPoints(answers: DebriefAnswers, lessons: DebriefContributio
     } else if (q.type === 'goals') {
       const goals = z.array(z.object({ goal: z.string().trim().max(3000), status: z.enum(['', 'met', 'partial', 'missed']), note: z.string().trim().max(3000) }).strict()).max(100).parse(raw);
       for (const g of goals) if (g.goal) push(g);
+    } else if (q.type === 'proposals') {
+      for (const r of namedRows(raw, proposalRows, (r) => r.topic, (r) => r.proposal + (r.progress ?? ''), `${q.label}: כתבו את הנושא של כל הצעה`)) push(r);
+    } else if (q.type === 'plans') {
+      for (const r of namedRows(raw, planRows, (r) => r.plan, (r) => r.improvement, `${q.label}: בחרו את המערך של כל שורה`)) push(r);
+    } else if (q.type === 'numbers') {
+      const given = z.record(z.string(), z.number().int().min(0).max(9999)).parse(raw);
+      if (Object.keys(given).some((key) => !q.fields?.some((f) => f.id === key))) throw badRequest('סעיף לא מוכר בטופס התחקיר');
+      if (Object.keys(given).length) push(given);
+    } else if (q.type === 'flag') {
+      push(z.boolean().parse(raw));
     } else {
       const v = z.string().trim().max(10000).parse(raw);
       if (v) push(v);
     }
   }
+  // an activity's lessons are one of its four lists
+  if (kind === 'general' && lessons.length) throw badRequest('בתחקיר פעילות הלקחים נכתבים ברשימת הלקחים');
   for (const lesson of lessons) {
     checkTrack(lesson.trackId);
     if (lesson.ownerId && !getUserRow(lesson.ownerId)?.active) throw badRequest('האחראי שנבחר אינו פעיל');
@@ -1300,7 +1327,7 @@ export function submitDebriefContribution(actor: UserRow, id: number, raw: z.inp
   const input = contributionSchema.parse(raw);
   db().tx(() => {
     const d = contributionDebrief(id, true);
-    if (!actor.active || debriefLead(d) === actor.id) throw forbidden('אחראי התחקיר ממלא את הטופס הראשי');
+    if (!canContribute(actor, d)) throw forbidden('אחראי התחקיר ממלא את הטופס הראשי');
     const lessons = input.lessons.map((lesson, i) => ({ ...lesson, trackId: raw.lessons?.[i]?.trackId === undefined ? d.track_id : lesson.trackId }));
     const points = contributionPoints(input.answers, lessons, d.kind);
     insertContribution(d, { id: actor.id, name: actor.display_name }, points);
@@ -1318,7 +1345,7 @@ export function reviewDebriefContributions(actor: UserRow, id: number, raw: z.in
   const p = contributionReviewSchema.parse(raw);
   db().tx(() => {
     const d = contributionDebrief(id, true);
-    if (!actor.active || (!isCommander(actor) && debriefLead(d) !== actor.id)) throw forbidden('רק אחראי התחקיר או מפקד הקורס יכולים לסקור תוספות');
+    if (!actor.active || !canEditDebrief(actor, d)) throw forbidden('רק אחראי התחקיר או מפקד הקורס יכולים לסקור תוספות');
     const wanted = new Set(p.pointIds);
     const rows = db().all<ContributionPointRow>(CONTRIBUTION_POINTS, id).filter((point) => wanted.has(point.id));
     if (rows.length !== wanted.size) throw badRequest('אחת הנקודות לא שייכת לתחקיר הזה');
@@ -1328,6 +1355,14 @@ export function reviewDebriefContributions(actor: UserRow, id: number, raw: z.in
     const pending = rows.filter((point) => point.status === 'pending');
     if (!pending.length) return;
     const answers = parseAnswers(d.answers);
+    let summary = d.summary;
+    // what differs from what the form already says stays beside it, by whoever wrote it: in the form's
+    // sentence about the whole, or - in a form without one - in the debrief's background
+    const beside = (point: ContributionPointRow, label: string, text: string) => {
+      const line = `${point.author_name} - ${label}: ${text}`;
+      if (formFor(d.kind).some((s) => s.questions.some((q) => q.id === 'headline'))) answers.headline = [answers.headline, line].filter(Boolean).join('\n\n');
+      else summary = [summary, line].filter(Boolean).join('\n');
+    };
     for (const point of pending) {
       if (p.decision === 'accepted') {
         if (point.lesson) {
@@ -1337,20 +1372,36 @@ export function reviewDebriefContributions(actor: UserRow, id: number, raw: z.in
           insertItem(d, { kind: 'lesson', ...lesson }, point.author_id, point.created_at);
         } else if (point.question_id) {
           const value: unknown = JSON.parse(point.value);
-          const question = formFor(d.kind).flatMap((s) => s.questions).find((q) => q.id === point.question_id)!;
+          const question = contributionForm(d.kind).flatMap((s) => s.questions).find((q) => q.id === point.question_id)!;
           const key = question.id;
-          if (question.type === 'list' || question.type === 'goals') answers[key] = [...(Array.isArray(answers[key]) ? answers[key] as unknown[] : []), value];
+          if (d.kind === 'general') insertItem(d, { kind: key as DebriefItemKind, body: String(value), horizon: null, ownerId: null, dueDate: null }, point.author_id, point.created_at);
+          else if (question.type === 'list' || question.type === 'goals' || question.type === 'proposals' || question.type === 'plans') answers[key] = [...(Array.isArray(answers[key]) ? answers[key] as unknown[] : []), value];
           else if (question.type === 'rating') {
             if (typeof answers[key] !== 'number') answers[key] = value;
-            else answers.headline = [answers.headline, `${point.author_name} — ${question.label}: ${String(value)}/5`].filter(Boolean).join('\n\n');
+            else beside(point, question.label, `${String(value)}/5`);
+          } else if (question.type === 'numbers') {
+            const have = { ...(answers[key] && typeof answers[key] === 'object' ? (answers[key] as Record<string, number>) : {}) };
+            const other: string[] = [];
+            for (const f of question.fields ?? []) {
+              const n = (value as Record<string, number>)[f.id];
+              if (typeof n !== 'number' || have[f.id] === n) continue;
+              if (typeof have[f.id] === 'number') other.push(`${f.label} ${n}`);
+              else have[f.id] = n;
+            }
+            answers[key] = have;
+            if (other.length) beside(point, question.label, other.join(', '));
+          } else if (question.type === 'flag') {
+            // something that happened (a safety event) is not taken back by whoever did not see it
+            if (value === true || typeof answers[key] !== 'boolean') answers[key] = value;
+            else if (answers[key] !== value) beside(point, question.label, 'לא');
           } else answers[key] = [answers[key], String(value)].filter(Boolean).join('\n\n');
         }
       }
       db().run('UPDATE debrief_submission_points SET status = ?, reviewed_by = ?, reviewed_by_name = ?, reviewed_at = ? WHERE id = ?', p.decision, actor.id, actor.display_name, nowIso(), point.id);
     }
-    if (JSON.stringify(answers).length > 40000) throw badRequest('התחקיר ארוך מדי. יש לקצר את הטופס לפני שילוב הנקודות');
+    if (JSON.stringify(answers).length > 40000 || summary.length > 10000) throw badRequest('התחקיר ארוך מדי. יש לקצר את הטופס לפני שילוב הנקודות');
     if (p.decision === 'accepted') {
-      db().run('UPDATE debriefs SET answers = ?, submitted_at = NULL, submitted_by = NULL, updated_at = ? WHERE id = ?', JSON.stringify(answers), nowIso(), id);
+      db().run('UPDATE debriefs SET answers = ?, summary = ?, submitted_at = NULL, submitted_by = NULL, updated_at = ? WHERE id = ?', JSON.stringify(answers), summary, nowIso(), id);
       finishNotifications(true, 'ref = ?', `debrief-approval:${id}`);
     }
     if (!pendingContributionPoints(id)) finishNotifications(true, 'ref = ?', `debrief-contributions:${id}`);
