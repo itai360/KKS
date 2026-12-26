@@ -23,6 +23,23 @@ export function NotesBadge({ count }: { count: number }) {
 // the dialog lives with the cadet screens and loads when first opened
 const QuickDiscipline = lazy(() => import('../pages/CadetsPage').then((m) => ({ default: m.QuickDiscipline })));
 
+/** "רישום": a discipline record without opening the cadet's file - the dialog comes once asked for. */
+export function RecordDiscipline() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="btn btn-sm" aria-label="רישום משמעת" onClick={() => setOpen(true)}>
+        <Icon name="plus" size={14} /> משמעת
+      </button>
+      {open && (
+        <Suspense fallback={null}>
+          <QuickDiscipline onClose={() => setOpen(false)} />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 /** The home screens: this week's discipline, who has notes, and recording without opening the cadet file. */
 export function DisciplineCard() {
   const overview = useApi<DisciplineOverview>('/api/discipline/overview', ['cadets']);

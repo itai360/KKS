@@ -36,6 +36,7 @@ import { getFile, putFile, removeFile, sendStoredFile, uploadName } from './file
 import { changed, FINISHED, logActivity, taskChanges, NOTIFICATION_ROWS, notificationsChanged, notify, snoozeNotification, toNotification, unreadCount } from './journal';
 import { deleteRule, listRules, saveRule } from './recurring';
 import { setPlansCr, setPlansReviewed } from './plansReviewed';
+import { panelAhead, panelData } from './panel';
 import { briefing, dashboard, dayEnd, lookAhead, myTasks, search, staffPage, team, weeklyReport } from './reports';
 import { streamHandler } from './realtime';
 import { v3Router } from './api3';
@@ -1283,6 +1284,9 @@ export function apiRouter(): Router {
 
   // the commander's overview is the course's; anyone else's is their own (reports.ts)
   r.get('/dashboard', (req, res) => res.json(dashboard(me(req))));
+  // the commander's control panel, beside it (panel.ts): what is here at once, and the main events ahead apart
+  r.get('/panel', requireCommander, (req, res) => res.json(panelData(me(req))));
+  r.get('/panel/ahead', requireCommander, async (_req, res) => res.json(await panelAhead()));
   r.get('/my', (req, res) => res.json(myTasks(me(req))));
   r.get('/team', requireCommander, (req, res) => res.json(team(me(req))));
   r.get('/team/:id', (req, res) => res.json(staffPage(me(req), id(req.params.id))));

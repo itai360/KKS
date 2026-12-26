@@ -1208,6 +1208,20 @@ export async function threeWeekPlan(startWeekId: number | null): Promise<ThreeWe
   };
 }
 
+/**
+ * The course's main events in the days ahead - what the plans call milestones, exams and committees to exercises and
+ * navigations - for the commander's control panel (panel.ts). `loading`: a calendar Google has not sent yet.
+ */
+export async function milestonesBetween(from: string, to: string): Promise<{ events: PlanEvent[]; loading: boolean }> {
+  const { events, reads } = await readBetween(from, to);
+  return { events: byDate(events.filter((e) => e.endDate >= from && isKey(e) && (e.weight >= MILESTONE_WEIGHT || e.main))), loading: reads.some((r) => r.loading) };
+}
+
+/** where the plan of a week stands, and of the four weeks from it - without reading any calendar */
+export function planStatuses(weekId: number | null, windowWeekId: number | null): { plan: PlanStatus | null; window: PlanStatus | null } {
+  return { plan: weekId ? (docRow(weekId)?.status ?? 'draft') : null, window: windowWeekId ? (windowRow(windowWeekId)?.status ?? 'draft') : null };
+}
+
 const windowSchema = z.object({
   bluf: z.string().trim().min(1).max(1500).nullable().optional(),
   status: z.enum(['draft', 'ready']).optional(),

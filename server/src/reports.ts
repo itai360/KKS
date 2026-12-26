@@ -81,6 +81,16 @@ function staffStatus(u: UserRow, tasks: Task[], c: ReturnType<typeof ctx>): Staf
   };
 }
 
+const debriefsToApprove = () =>
+  db().all<{ id: number; title: string; byName: string | null }>(
+    `SELECT d.id, d.title, u.display_name AS byName FROM debriefs d LEFT JOIN users u ON u.id = d.submitted_by
+     WHERE d.status = 'draft' AND d.submitted_at IS NOT NULL AND d.earlier_cycle = 0 ORDER BY d.submitted_at`,
+  );
+const filesToApprove = () =>
+  db().all<{ id: number; title: string; weekId: number; weekName: string }>(
+    `SELECT f.id, f.title, w.id AS weekId, w.name AS weekName FROM activity_files f JOIN weeks w ON w.id = f.week_id WHERE f.status = 'awaiting' ORDER BY w.start_date, f.id`,
+  );
+
 /**
  * The overview. The commander's is the whole course; anyone else's is their own: their tasks, what waits
  * for them to decide (closing a task they gave, a request), and of the course only the weeks they lead.
@@ -156,6 +166,15 @@ export function dashboard(actor: UserRow): DashboardData {
   for (const t of approvable.filter((t) => t.status === 'pending_approval').sort(byDeadline)) {
     const row = getTaskRow(t.id);
     if (row && canApprove(actor, row)) push(t, { kind: 'approval', tone: 'blue', subtitle: `${t.ownerName} ביקש לסגור את המשימה` });
+  }
+  // and what waits for the course commander alone: a debrief its lead sent, an activity file at its approval
+  if (whole) {
+    for (const d of debriefsToApprove()) {
+      attention.push({ kind: 'approval', tone: 'blue', title: d.title, subtitle: `תחקיר שנשלח לאישורך${d.byName ? ` - ${d.byName}` : ''}`, link: `/debriefs/${d.id}` });
+    }
+    for (const f of filesToApprove()) {
+      attention.push({ kind: 'approval', tone: 'blue', title: `תיק פעילות: ${f.title}`, subtitle: `ממתין לאישור מ"פ · ${f.weekName}`, weekId: f.weekId, link: '/activity-files' });
+    }
   }
   const requests = pendingRequestsFor(actor).filter((r) => r.requestedBy !== actor.id);
   for (const r of requests) {

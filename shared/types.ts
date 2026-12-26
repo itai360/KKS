@@ -1082,6 +1082,86 @@ export interface DashboardData {
   pendingRequests: number;
 }
 
+/**
+ * The commander's control panel (server/src/panel.ts), beside the overview's own numbers: the cadets, each team, how
+ * ready the coming week is, and what waits on other screens - a line each, leading to where it is taken care of.
+ */
+export interface PanelData {
+  /** where the course stands: which of its weeks this is (null: between weeks, or outside the course) */
+  course: { index: number | null; total: number; daysLeft: number | null };
+  cadets: PanelCadets;
+  teams: PanelTeam[];
+  /** the week being prepared: the next one, or - on the last week - the one now */
+  prep: PanelPrep | null;
+  /** the course's schedule tomorrow, by the hour */
+  tomorrow: { date: string; events: { id: number; title: string; startTime: string; allDay: boolean }[] };
+  /** what waits on other screens - only those with something in them */
+  waiting: { key: 'contributions' | 'entries' | 'alignment' | 'announcements' | 'joining'; label: string; n: number; link: string }[];
+}
+
+export interface PanelCadets {
+  active: number;
+  /** absent today, by the absences written */
+  away: { cadetId: number; name: string; teamName: string | null; until: string; reason: string }[];
+  /** with an exemption in force */
+  exempt: number;
+  /** their evaluation file says so */
+  watch: number;
+  risk: number;
+  /** waiting for the committee's decision, the nearest first */
+  committees: { id: number; name: string; meetingDate: string | null }[];
+  /** one discipline note away from the limit, or at it */
+  nearLimit: { cadetId: number; name: string; notes: number }[];
+  /** discipline notes whose talk is not marked as held */
+  noteTalks: number;
+  /** this week's reports, and the discipline notes among them */
+  week: { events: number; notes: number };
+  /** (upcoming: starting within a week) - as the experiences' screen has them, the company roles aside */
+  experiences: { active: number; upcoming: number; awaitingFeedback: number };
+  /** the company roles (ס' מ"פ, קב"ט), followed on the company commander's page */
+  company: { active: number; awaitingFeedback: number };
+  /** the company commander's own talk with each cadet */
+  talks: { done: number; total: number };
+}
+
+export interface PanelTeam {
+  /** null: cadets with no team */
+  id: number | null;
+  name: string;
+  commanderId: number | null;
+  commanderName: string | null;
+  cadets: number;
+  away: number;
+  /** discipline notes of its cadets */
+  notes: number;
+  /** "מעקב על צוערים": squares marked, of all of the team's (the company commander's talk aside) */
+  checks: { done: number; total: number };
+}
+
+export interface PanelPrep {
+  weekId: number;
+  name: string;
+  startDate: string;
+  /** the week's plan document, and the three-week plan from the week now */
+  plan: PlanStatus | null;
+  window: PlanStatus | null;
+  /** the week the three-week plan starts at */
+  windowWeekId: number | null;
+  /** "בוצע אישור תוכניות עם המ"פ" */
+  reviewed: boolean;
+  /** the CR of its plans: no one chosen, waiting for who was, done */
+  cr: { reviewerName: string | null; done: boolean };
+  /** its activity files: approved by the company commander or past it, of all */
+  files: { ready: number; total: number };
+}
+
+/** the main events ahead, on the panel: read apart, as they come from Google's calendars too */
+export interface PanelAhead {
+  events: { key: string; title: string; date: string; endDate: string; startTime: string | null; kind: PlanEventKind; prep: { done: number; total: number } | null }[];
+  /** a calendar Google has not sent yet */
+  loading: boolean;
+}
+
 export interface MyTasksData {
   overdue: Task[];
   today: Task[];

@@ -1546,7 +1546,6 @@ input::-webkit-date-and-time-value {
 
 .dashboard-attention { grid-area: attention; }
 .dashboard-schedule { grid-area: schedule; }
-.dashboard-weeks { grid-area: weeks; }
 
 .dashboard-attention .card-head {
   padding: 18px;
@@ -1637,31 +1636,10 @@ input::-webkit-date-and-time-value {
   justify-content: center;
 }
 
-.dashboard-support {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 18px;
-}
-
-.week-summary {
-  gap: 16px;
-  padding: 16px 18px;
-}
-
 @media (hover: hover) {
-.week-summary:hover,
 .dashboard-event:hover {
   background: var(--card-2);
 }
-}
-
-.week-readiness {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
 }
 
 .dashboard-event {
@@ -1797,7 +1775,6 @@ input::-webkit-date-and-time-value {
     grid-column: 1 / -1;
     min-height: 44px;
   }
-  .dashboard-support,
   .more-sections {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -10938,7 +10915,9 @@ html {
   .event-row:active,
   .kind-card:active,
   .weekly-step:active,
-  .week-summary:active,
+  .panel-line:active,
+  .panel-event:active,
+  .panel-week:active,
   .dashboard-event:active,
   .table tr.click:active td {
     background: var(--hover);
@@ -10953,11 +10932,11 @@ html {
   .staff-card,
   .event-row,
   .weekly-step,
-  .week-summary,
+  .panel-week,
   .dashboard-event {
     transition: transform 0.34s var(--spring), background 0.15s, box-shadow 0.12s, border-color 0.12s;
   }
-  :is(.task-row, .board-card, .week-card, .health, .stat, .attn-item, .staff-card, .event-row, .weekly-step, .week-summary, .dashboard-event):active:not(:has(button:active, a:active, input:active)) {
+  :is(.task-row, .board-card, .week-card, .health, .stat, .attn-item, .staff-card, .event-row, .weekly-step, .panel-week, .dashboard-event):active:not(:has(button:active, a:active, input:active)) {
     transform: scale(0.985);
     transition-duration: 0.1s;
   }
@@ -12086,7 +12065,7 @@ html {
     background-image: linear-gradient(var(--hover), var(--hover));
   }
 }
-:where([role='link'], a.row, .attention-link, summary, label.check, .un-row, .search-palette, .select-button, .status-pill, .date-input-pick, .health, .dashboard-event, .weekly-step, .week-card, .staff-card, .task-row, .event-row, .stat, .week-summary, .side-week, .agenda-week):active {
+:where([role='link'], a.row, .attention-link, summary, label.check, .un-row, .search-palette, .select-button, .status-pill, .date-input-pick, .health, .dashboard-event, .weekly-step, .week-card, .staff-card, .task-row, .event-row, .stat, .panel-line, .panel-event, .panel-week, .side-week, .agenda-week):active {
   background-image: linear-gradient(var(--hover-2), var(--hover-2));
 }
 label.check {
@@ -19259,4 +19238,494 @@ button.save-state.save-now {
   padding-inline-start: 18px;
   max-height: 180px;
   overflow: auto;
+}
+
+/* ---------------- the commander's control panel (pages/DashboardPage.tsx, components/ControlPanel.tsx) ----------------
+   Dense on purpose: the whole course at one look. A light says how each thing stands, its number is at the line's
+   end in one column, and what is quiet is dim - so the eye stops only where it is needed. */
+.control-panel .page-head {
+  margin-bottom: 16px;
+}
+.control-panel .page-title {
+  font-size: 26px;
+}
+.control-panel .card-head {
+  min-height: 50px;
+  padding: 8px 16px;
+}
+.control-panel .card-head h3 {
+  min-width: min-content;
+}
+.control-panel .card-head .btn-ghost {
+  margin-inline-end: -8px;
+}
+.control-panel .col > * {
+  min-width: 0;
+}
+
+.panel-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.panel-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s ease-out;
+}
+.panel-tile:active {
+  transform: scale(0.98);
+}
+.panel-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.panel-tile-head > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.panel-tile-head > span,
+.panel-tile-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-tile-n {
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.panel-tile .bar {
+  height: 5px;
+}
+.panel-tile-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.panel-tile.is-red {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line));
+  background: var(--red-bg);
+}
+.panel-tile.is-red :is(.panel-tile-head, .panel-tile-head > svg, .panel-tile-n, .panel-tile-hint) {
+  color: var(--red-ink);
+}
+.panel-tile.is-blue {
+  border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
+  background: var(--blue-bg);
+}
+.panel-tile.is-blue :is(.panel-tile-head, .panel-tile-head > svg, .panel-tile-n, .panel-tile-hint) {
+  color: var(--blue);
+}
+
+/* three columns, each as long as the others: the last card of a column takes what is left */
+.panel-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.panel-grid > .panel-teams {
+  grid-column: span 2;
+}
+.panel-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+/* (not beside the whole list of what needs the commander: that column is as long as it is) */
+.panel-grid:not(:has(.attention-more[aria-expanded='true'])) > .panel-col > :last-child {
+  flex-grow: 1;
+}
+.panel-attention {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  scroll-margin-top: calc(var(--top-h) + 12px);
+}
+.panel-attention > .card {
+  flex-grow: 1;
+}
+.panel-words {
+  padding-top: 16px;
+}
+.panel-words .dashboard-command {
+  padding-bottom: 12px;
+}
+
+/* what needs the commander, in brief: two lines an item */
+.dashboard-attention.is-brief {
+  display: flex;
+  flex-direction: column;
+}
+.dashboard-attention.is-brief .card-head {
+  padding: 8px 16px;
+}
+.dashboard-attention.is-brief h2 {
+  font-size: 15px;
+}
+.is-brief .dashboard-section-icon {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.is-brief .attention-filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 8px 16px;
+  scrollbar-width: none;
+}
+.is-brief .attention-filters::-webkit-scrollbar {
+  display: none;
+}
+.is-brief .attention-filters .chip {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 4px 9px;
+}
+.is-brief .attention-link {
+  gap: 10px;
+  padding: 9px 16px;
+}
+.is-brief .attention-link > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+}
+.is-brief .attn-title {
+  flex: 1 0 100%;
+  order: -1;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-brief .attn-kind {
+  flex-shrink: 0;
+}
+.is-brief .attn-sub {
+  flex: 1 1 0;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-brief .attention-actions {
+  flex-wrap: nowrap;
+}
+/* no headings between the lanes here: a line, as between the rows of a lane */
+.is-brief #attention-results > div + div > .attn {
+  border-top: 1px solid var(--line);
+}
+.is-brief > .attention-more {
+  align-self: center;
+  margin: auto 14px 6px;
+}
+
+/* today */
+.control-panel .dashboard-event {
+  padding: 9px 16px;
+}
+.dashboard-all-day,
+.dashboard-tomorrow {
+  display: flex;
+  gap: 8px;
+  padding: 9px 16px;
+}
+.dashboard-all-day {
+  background: var(--card-2);
+}
+.dashboard-tomorrow {
+  border-top: 1px solid var(--line);
+}
+.dashboard-tomorrow > .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the gauges */
+.panel-line,
+.panel-event,
+.panel-week {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 7px 16px;
+  color: inherit;
+}
+.panel-lines > .panel-line + .panel-line,
+.panel-event + .panel-event,
+.panel-week + .panel-week,
+.panel-lines-title {
+  border-top: 1px solid var(--line);
+}
+.panel-lines-title {
+  padding: 10px 16px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.panel-line-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.panel-line-label {
+  font-size: 14px;
+}
+.panel-line-detail {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-line-main .bar {
+  height: 5px;
+  margin-top: 3px;
+}
+.panel-line-value {
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.panel-line.is-quiet :is(.panel-line-label, .panel-line-value) {
+  color: var(--muted);
+  font-weight: 400;
+}
+.panel-week {
+  padding: 10px 16px;
+}
+.panel-week > .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.panel-event-day {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 46px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+.panel-event-day > span {
+  color: var(--muted);
+}
+.panel-event .panel-line-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-more {
+  display: flex;
+  margin: 2px auto 6px;
+}
+.panel-wait {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+}
+.panel-wait .skeleton {
+  height: 26px;
+}
+@media (hover: hover) {
+  .panel-tile:hover {
+    border-color: var(--line-2);
+  }
+  .panel-line:hover,
+  .panel-event:hover,
+  .panel-week:hover,
+  .dashboard-tomorrow:hover,
+  .panel-table tr.is-link:hover {
+    background: var(--card-2);
+  }
+}
+
+/* the teams: a row each */
+.panel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.panel-table :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+.panel-table thead th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.panel-table tr > :first-child {
+  padding-inline-start: 16px;
+  text-align: start;
+}
+.panel-table tr > :last-child {
+  padding-inline-end: 16px;
+}
+.panel-table tbody th {
+  font-weight: 700;
+}
+.panel-table tr.is-link {
+  cursor: pointer;
+}
+.panel-table-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.panel-table-sub.text-orange {
+  color: var(--orange-ink);
+}
+.panel-count {
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.panel-count.t-red {
+  background: var(--red-bg);
+  color: var(--red-ink);
+}
+.panel-count.t-orange {
+  background: var(--orange-bg);
+  color: var(--orange-ink);
+}
+.panel-table .is-meter {
+  width: 30%;
+}
+.panel-meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+}
+.panel-table-note {
+  margin: 0;
+  padding: 10px 16px 12px;
+}
+.panel-table-note a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 1100px) {
+  .panel-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .panel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .panel-col.is-wide {
+    display: grid;
+    grid-column: span 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .panel-grid > .panel-teams {
+    grid-column: auto;
+  }
+  .panel-table .is-wide {
+    display: none;
+  }
+  .panel-table .is-meter {
+    width: auto;
+  }
+  .panel-table .panel-meter {
+    display: block;
+  }
+  .panel-table .panel-meter .bar {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .control-panel .page-title {
+    font-size: 22px;
+  }
+  .panel-tiles {
+    gap: 8px;
+  }
+  .panel-tile {
+    gap: 2px;
+    padding: 10px;
+  }
+  .panel-tile-head {
+    font-size: 12px;
+  }
+  .panel-tile-head > svg {
+    display: none;
+  }
+  .panel-tile-n {
+    font-size: 26px;
+  }
+  /* one column, by what is needed first */
+  .panel-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel-grid > .panel-col {
+    display: contents;
+  }
+  .panel-grid .panel-attention,
+  .panel-grid .panel-waiting,
+  .panel-grid .dashboard-schedule {
+    order: -1;
+  }
+  .panel-grid .panel-prep {
+    order: 0;
+  }
+  .panel-grid > .panel-cadets {
+    order: 1;
+  }
+  .panel-grid > .panel-teams {
+    order: 2;
+  }
+  .panel-grid .panel-ahead {
+    order: 3;
+  }
+  .panel-grid .panel-col > :not(.panel-attention, .panel-waiting, .dashboard-schedule, .panel-prep, .panel-ahead) {
+    order: 4;
+  }
+  .panel-line,
+  .panel-event {
+    min-height: 44px;
+  }
+  .is-brief .attention-filters .chip {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-tile:active {
+    transform: none;
+  }
 }

@@ -11,7 +11,7 @@ import { addDays, diffDays, shortDate, weekdayName } from '@shared/dates';
 import type { PlanEvent, PlanLessonMark, PreviousWeekDebriefs, ThreeWeekPlan, ThreeWeekWeek, Week } from '@shared/types';
 import { DocPager, ShareButton, useDocNav, type DocLink, WordButton } from '../components/DocNav';
 import { FoldTitle, useFolds, wholeForWord } from '../components/DocFold';
-import { PlanCalendars, useReloadWhileLoading } from '../components/GoogleCalendar';
+import { PlanCalendars } from '../components/GoogleCalendar';
 import { Icon } from '../components/Icon';
 import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { ApproveDialog, LessonMarkControl, RisksDialog, RisksTable, SignOff, dateRange, EditButton, EditDialog, KIND_LABELS, PLAN_STATUS, Prep, StatusSteps, whenOf, Wording, RequestList, VisitLine } from '../components/PlanParts';
@@ -24,6 +24,7 @@ import { haptic } from '../lib/haptics';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { usePageTitle } from '../lib/title';
+import { useReloadWhileLoading } from '../lib/reloadWhileLoading';
 import { useApi } from '../lib/useApi';
 import { SearchInput } from '../components/SearchInput';
 
