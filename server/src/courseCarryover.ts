@@ -133,7 +133,11 @@ export function carryDatedCourse(from: Db, to: Db, end: string): number {
     for (const r of rows('debriefs')) {
       const items = rows('debrief_items', `debrief_id = ${r.id}`);
       if (!(r.status === 'draft' && after(r.occurred_on)) && !items.some(i => i.horizon !== 'next' && (i.task_id ? taskDue(i.task_id) : after(i.due_date)))) continue;
-      insert('debriefs', r, { week_id: ['weekly', 'company'].includes(String(r.kind)) ? weekAt(r.occurred_on, true) : weekAt(r.occurred_on), event_id: mapped('events', r.event_id), track_id: named('tracks', r.track_id), answers: noCadets(r.answers), earlier_cycle: after(r.occurred_on) ? r.earlier_cycle : 1 });
+      // summed up there, it is that cycle's whatever its date (the last ones are often held after its last day):
+      // of no week here, and only its work goes on. A draft dated later was opened for this one.
+      const closed = r.status === 'final';
+      const weekId = closed ? null : weekAt(r.occurred_on, ['weekly', 'company'].includes(String(r.kind)));
+      insert('debriefs', r, { week_id: weekId, event_id: mapped('events', r.event_id), track_id: named('tracks', r.track_id), answers: noCadets(r.answers), earlier_cycle: closed || !after(r.occurred_on) ? 1 : r.earlier_cycle });
     }
     const task = (r: Row): number | null => {
       if (map('tasks').has(r.id)) return mapped('tasks', r.id);

@@ -387,6 +387,26 @@ describe("the previous cycle, for the staff", () => {
     expect(((await c.cmd.get('/api/previous-debriefs')).body as PreviousCourseDebriefs).debriefs.map((d) => d.title)).toEqual(['תחקיר של המחזור הזה']);
   });
 
+  it('one summed up in the cycle that ended is that cycle\'s, also when it was held after its last day', async () => {
+    await fillCourse();
+    await c.cmd.patch('/api/settings', { endDate: '2026-09-30' });
+    // the last ones, held once the course was over; one of them only opened
+    const late = async (title: string, final: boolean) => {
+      const id = (await c.cmd.post('/api/debriefs', { title, occurredOn: '2026-10-01' })).body.debrief.id as number;
+      expect((await c.cmd.post(`/api/debriefs/${id}/items`, { kind: 'lesson', horizon: 'now', body: 'לשפר תיאום', ownerId: c.ids.s1, dueDate: '2026-10-20' })).status).toBe(200);
+      if (final) expect((await c.cmd.patch(`/api/debriefs/${id}`, { status: 'final' })).status).toBe(200);
+    };
+    await late('תחקיר מסכם', true);
+    await late('תחקיר שנפתח', false);
+    expect((await startNew({ startDate: '2026-10-01' })).status).toBe(200);
+    const titles = async () => ((await c.cmd.get('/api/debriefs')).body as { title: string }[]).map((d) => d.title);
+    expect(await titles()).toContain('תחקיר שנפתח');
+    expect(await titles()).not.toContain('תחקיר מסכם');
+    expect(db().get<{ week_id: number | null; earlier_cycle: number }>("SELECT week_id, earlier_cycle FROM debriefs WHERE title = 'תחקיר מסכם'")).toEqual({ week_id: null, earlier_cycle: 1 });
+    // it is read with the previous cycle's
+    expect(((await c.cmd.get('/api/previous-debriefs')).body as PreviousCourseDebriefs).debriefs.map((d) => d.title)).toContain('תחקיר מסכם');
+  });
+
   it('those of earlier cycles already here are told by how they came', async () => {
     const old = new Db(':memory:');
     migrate(old, 118);
@@ -403,10 +423,13 @@ describe("the previous cycle, for the staff", () => {
     const carry = (id: number) => old.run("INSERT INTO course_carryovers VALUES ('u', 'קודם', 'debriefs', ?, 't', ?, '2026-08-30T10:00:00.000Z')", id, id);
     carry(add('נמשך', '2026-08-10', { status: 'draft', now: 1 }));
     carry(add('תוכנן למחזור הזה', '2026-09-10', { status: 'draft' }));
+    carry(add('סוכם אחרי יום הסיום', '2026-08-28', { now: 1, week: 5 }));
     add('של המחזור, עם לקח למחזור הבא', '2026-10-01', { next: 1 });
     add('של המחזור', '2026-10-02', { next: 1, now: 1, week: 3 });
     migrate(old);
-    expect(old.all<{ title: string }>('SELECT title FROM debriefs WHERE earlier_cycle = 1 ORDER BY id').map((d) => d.title)).toEqual(['הושאר ללקחים', 'נכתב אחרי יום הסיום', 'נמשך']);
+    expect(old.all<{ title: string }>('SELECT title FROM debriefs WHERE earlier_cycle = 1 ORDER BY id').map((d) => d.title)).toEqual(['הושאר ללקחים', 'נכתב אחרי יום הסיום', 'נמשך', 'סוכם אחרי יום הסיום']);
+    expect(old.get<{ week_id: number | null }>("SELECT week_id FROM debriefs WHERE title = 'סוכם אחרי יום הסיום'")!.week_id).toBeNull();
+    expect(old.get<{ week_id: number | null }>("SELECT week_id FROM debriefs WHERE title = 'של המחזור'")!.week_id).toBe(3);
   });
 
   it('lists every debrief of the previous course, to read as it was', async () => {
