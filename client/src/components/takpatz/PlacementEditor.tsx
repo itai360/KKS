@@ -11,6 +11,7 @@ import {
   halfOfWeek,
   halfSpan,
   isHalfRole,
+  isHalfSlot,
   TAKPATZ_CATEGORIES,
   TAKPATZ_HALVES,
   type TakpatzBoard,
@@ -82,7 +83,7 @@ export function PlacementEditor({ view, draft, onClose, onSaved }: { view: Takpa
   };
   const pickRole = (r: string) => {
     setLabel(r);
-    if (isHalfRole(r)) spanHalf(chosen ? HALF_WEEKS[chosen.half] : halfSpan(weekFrom));
+    if (isHalfRole(r) || roles.some((x) => x.name === r && isHalfSlot(x))) spanHalf(chosen ? HALF_WEEKS[chosen.half] : halfSpan(weekFrom));
   };
   const typeLabel = (v: string) => {
     setLabel(v);

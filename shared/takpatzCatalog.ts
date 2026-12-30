@@ -17,7 +17,7 @@ export const DEFAULT_TAKPATZ_CATALOG: { half: TakpatzHalf; kind: CatalogKind; na
   ...of(2, 'broad_team', ['קה"ד', 'א. סימולציות', 'קחו"ם']),
   ...of(2, 'command_team', ['ממ"ש מנהיגות', 'ממ"ש זהות', 'ממ"ש סד"ח', 'ממ"ש סיום', 'מ"כ ניווטים']),
   ...of(2, 'instruct_team', ['סיור קריית הלאום', 'סיור הר הרצל', 'סיור הרובע היהודי']),
-  ...of(2, 'role', ['סמפ ב', 'קלג ב', 'קאח ב', 'קהד ב', 'ק. אקדמיה', 'קחום ב', 'קבט ב', 'ק ניווטים', 'ק סק"מ']),
+  ...of(2, 'role', ['סמפ ב', 'קלג ב', 'קאח ב', 'קהד ב', 'ק. אקדמיה', 'קחום ב', 'קבט ב', 'ק ניווטים', 'ק סק"מ', 'תרגיל סוף']),
 ];
 
 /** the catalog a course started with before (V84 in server/src/db.ts brings it to the one above) */

@@ -1,6 +1,6 @@
 // The takpatz (תקפ"צ) of a team (server/src/takpatz.ts): the team commander's work tool for the whole
 // course - goals, the plans week by week, the tracking of each experience, the team's planning by
-// halves and the thirds - and the course commander's view of every team. Everything is kept as it is
+// halves and the thirds - and the view of every team, for the course commander and whoever runs it for them. Everything is kept as it is
 // written; the spreadsheet is made from it on the way out ("ייצוא לאקסל"), or saved to Google Drive. Or the
 // takpatz is kept in a spreadsheet in Google, and read from it (components/takpatz/Source.tsx).
 
@@ -16,6 +16,7 @@ import { CategoryDot, SaveState } from '../components/takpatz/common';
 import { PlacementEditor, type PlacementDraft } from '../components/takpatz/PlacementEditor';
 import { PlanBoard } from '../components/takpatz/PlanBoard';
 import { SourceBar, SourceDialog, useTakpatzBreathing } from '../components/takpatz/Source';
+import { TakpatzManagersLine } from '../components/takpatz/Managers';
 import { Thirds } from '../components/takpatz/Thirds';
 import { Tracking, type TrackFilter } from '../components/takpatz/Tracking';
 import { useToast } from '../components/Toasts';
@@ -62,9 +63,10 @@ function Metrics({ m, onOpen }: { m: TakpatzMetrics; onOpen: (tab: Tab, filter?:
   );
 }
 
-// ---------------- the company (the commander's) ----------------
+// ---------------- the company (for whoever runs the takpatz) ----------------
 
 export function TakpatzHome() {
+  const { isCommander } = useSession();
   const { data, error, loading, status } = useApi<TakpatzOverview>('/api/takpatz', ['takpatz', 'cadets']);
   const navigate = useNavigate();
   if (loading && !data)
@@ -86,8 +88,9 @@ export function TakpatzHome() {
         title="תקפ״צ"
         sub={data.scope === 'all' ? 'התקפ״צ של כל הצוותים: התנסויות, ביצוע, משובים, יעדים ושלישים - צוות לצוות.' : 'התקפ״צ של הצוותים שלך.'}
       />
+      {isCommander && <TakpatzManagersLine />}
       {data.scope === 'none' ? (
-        <Empty icon="board" title="אין צוות שבאחריותך" text="התקפ״צ פתוח למפקד הקורס ולכל מפקד צוות - לצוות שלו בלבד." />
+        <Empty icon="board" title="אין צוות שבאחריותך" text="התקפ״צ פתוח למפקד הקורס, למי שהוא בחר לנהל את התקפ״צים, ולכל מפקד צוות - לצוות שלו בלבד." />
       ) : !data.teams.length ? (
         <Empty icon="board" title="עוד אין צוותים" text="אחרי שמוסיפים צוותים ומפקדים בדף הצוערים, התקפ״צ של כל צוות נפתח כאן." />
       ) : (
@@ -155,14 +158,16 @@ const DRIVE_RESULTS: Record<string, { title: string; tone: 'green' | 'red' | 'gr
 export function TakpatzTeamPage() {
   const { teamId } = useParams();
   const id = Number(teamId);
-  const { isCommander } = useSession();
+  const { isCommander, user, settings } = useSession();
+  // every team's takpatz: the commander, and whoever the commander chose to run it
+  const runsAll = isCommander || (user.role === 'staff' && (settings.takpatzManagers ?? []).includes(user.id));
   const toast = useToast();
   const navigate = useNavigate();
   const phone = useMedia(BOTTOM_BAR_MEDIA);
   const [params, setParams] = useSearchParams();
   const url = `/api/takpatz/teams/${id}`;
   const { data: view, error, loading, status, reload } = useApi<TakpatzTeamView>(url, ['takpatz', 'cadets']);
-  const overview = useApi<TakpatzOverview>(isCommander ? '/api/takpatz' : null, ['takpatz']);
+  const overview = useApi<TakpatzOverview>(runsAll ? '/api/takpatz' : null, ['takpatz']);
   // an old link to the planning by halves: the board, where it is now
   const tab = ((params.get('tab') === 'planning' ? 'board' : params.get('tab')) as Tab) || 'board';
   const board = (params.get('board') as TakpatzBoard) || 'main';
@@ -293,7 +298,7 @@ export function TakpatzTeamPage() {
         }
         actions={
           <>
-            {isCommander && teams.length > 1 && (
+            {runsAll && teams.length > 1 && (
               <Select value={id} onChange={(e) => navigate(`/takpatz/${e.target.value}`)} aria-label="צוות" fit data-keep>
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -302,7 +307,7 @@ export function TakpatzTeamPage() {
                 ))}
               </Select>
             )}
-            {isCommander && (
+            {runsAll && (
               <Link className="btn btn-ghost" to="/takpatz">
                 <Icon name="chart" /> כל הצוותים
               </Link>

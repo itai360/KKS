@@ -75,6 +75,7 @@ const DEFAULT_SETTINGS: CourseSettings = {
   experienceTrackers: [],
   activityFileOwners: [],
   gradeEditors: [],
+  takpatzManagers: [],
 };
 
 let settingsCache: CourseSettings | null = null;

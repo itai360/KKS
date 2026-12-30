@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { ROLE_LABELS, type Role } from '@shared/constants';
 import { GradeEditorsLine } from '../components/GradeEditors';
+import { TakpatzManagersLine } from '../components/takpatz/Managers';
 import { ABILITY_GROUPS, COMMANDER_ONLY, staffMay, type AbilityInfo, type StaffAbility } from '@shared/permissions';
 import type { CourseSettings, RecurringRule, SnapshotInfo, GoogleRequest, SnapshotLabel, Template, User } from '@shared/types';
 import { BulkCheck, bulkClick, BulkScope, BulkToggle, useBulk } from '../components/Bulk';
@@ -867,6 +868,10 @@ function PermissionsCard() {
         <div className="perm-group">
           <span className="label-caps">ציונים</span>
           <GradeEditorsLine className="" />
+        </div>
+        <div className="perm-group">
+          <span className="label-caps">תקפ״צ</span>
+          <TakpatzManagersLine className="" />
         </div>
         <div className="perm-locked">
           <span className="label-caps">

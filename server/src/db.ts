@@ -8,7 +8,8 @@ import { broadName, spanDates } from '../../shared/experiences';
 import { byHe } from '../../shared/sort';
 import { DEFAULT_TAKPATZ_CATALOG, EARLIER_TAKPATZ_CATALOG } from '../../shared/takpatzCatalog';
 import { syncPlacementExperiences, syncSlotWeeks } from './takpatzWeeks';
-import { titleSays } from '../../shared/search';
+import { nameKey, titleSays } from '../../shared/search';
+import { setOnce, TAKPATZ_ORDER } from './takpatzOnce';
 import { ladderCaseOf, procedureOffense, WEAPON_LEFT_WORDS } from '../../shared/procedures';
 import type { DisciplineOffense } from '../../shared/types';
 import { DEFAULT_THIRD_OPTIONS, HALF_WEEKS, isHalfRole, weekOfSlot, type CatalogKind } from '../../shared/takpatz';
@@ -2726,7 +2727,50 @@ function V122_CLOSED_CARRIED_DEBRIEFS(db: Db): void {
     AND EXISTS (SELECT 1 FROM course_carryovers c WHERE c.entity = 'debriefs' AND c.target_id = debriefs.id AND debriefs.updated_at <= c.copied_at)`);
 }
 
-const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON, V95_TAKPATZ_WEEKS_AND_HALVES, V96_TAKPATZ_WEEKS_FROM_COURSE, V97_THRESHOLD_WEEK_UNPUNISHED, V98_TAKPATZ_WEEK_SPANS, SCHEMA_V99, V100_STAFF_FEEDBACK, SCHEMA_V101, V102_WEAPON_LEFT_FIRST_NO_NOTE, V103_PLAN_VISIT_NOTE, V104_HQ_ROLE, V105_FEEDBACK_RECORD, V106_TAKPATZ_PRAT_AND_NAVIGATION_HALVES, V107_BROAD_HALVES_BY_WEEKS, V108_STAFF_CHECK_DATA, V109_WEAPON_LEFT_FIRST_NO_NOTE_ANY_RECORD, V110_TAKPATZ_FINAL_EXPERIENCES, V111_TAKPATZ_BROAD_EXPERIENCES, V112_DISCIPLINE_NOTE_TALK, V113_WEAPON_LEFT_ANY_WORDS, V114_BROAD_EXPERIENCE_NAMES, V115_WEEKEND_IN, V116_TRACKING_OF_EXPERIENCE, V117_ABSENCE_KIND, V118_GRADE_SHEET_COLUMNS, V119_DEBRIEFS_OF_EARLIER_CYCLES, V120_GRADE_SHEET_LIVE, V121_PLANS_CR, V122_CLOSED_CARRIED_DEBRIEFS];
+/**
+ * The second half's broad roles have the closing exercise's officer ("תרגיל סוף"), and - where it was taken out - the
+ * קא"ח. A broad role is its half's by whatever name it was added: cadets placed in one with no weeks are over its half
+ * now. And the experiences by the list's own names, which has these two (shared/experiences.ts).
+ */
+function V123_TAKPATZ_BROAD_ROLES(db: Db): void {
+  if (!db.get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'takpatz_catalog'")) return;
+  const roles = () => db.all<{ id: number; half: number; name: string; week: number | null }>("SELECT id, half, name, week FROM takpatz_catalog WHERE kind = 'role'");
+  const add = (name: string, there: RegExp) => {
+    if (roles().some((r) => r.half === 2 && there.test(nameKey(r.name)))) return;
+    const sort = db.get<{ s: number | null }>("SELECT max(sort) AS s FROM takpatz_catalog WHERE half = 2 AND kind = 'role'")?.s ?? 0;
+    db.run("INSERT INTO takpatz_catalog(half, kind, name, sort, week, created_at) VALUES (2, 'role', ?, ?, NULL, ?)", name, sort + 1, new Date().toISOString());
+  };
+  add('קאח ב', /^קאח( |$)/);
+  add('תרגיל סוף', /(^| )תרגיל סופ( |$)/);
+  for (const r of roles().filter((x) => x.week === null)) {
+    const [from, to] = HALF_WEEKS[r.half === 2 ? 2 : 1];
+    db.run('UPDATE takpatz_tracking SET week = ? WHERE placement_id IN (SELECT id FROM takpatz_placements WHERE catalog_id = ? AND week_from IS NULL)', from, r.id);
+    db.run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = ? WHERE catalog_id = ? AND week_from IS NULL', from, to, to - from + 1, r.id);
+  }
+  for (const x of db.all<{ id: number; role: string }>("SELECT id, role FROM experiences WHERE kind = 'broad'")) {
+    const name = broadName(x.role);
+    if (name !== x.role) db.run('UPDATE experiences SET role = ? WHERE id = ?', name, x.id);
+  }
+  syncPlacementExperiences(db);
+}
+
+/** what the commander asked to have set in this course's takpatz (takpatzOnce.ts) - not in a course that is over */
+function V124_TAKPATZ_ORDER(db: Db): void {
+  const key = (process.env.KKS_ONCE_KEY ?? '').trim();
+  if (!key) return;
+  let end: unknown = null;
+  try {
+    end = JSON.parse(db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'endDate'")?.value ?? 'null');
+  } catch {
+    /* no date */
+  }
+  if (typeof end === 'string' && diffDays(new Date().toISOString().slice(0, 10), end) > 30) return;
+  const done = setOnce(db, key, TAKPATZ_ORDER);
+  syncPlacementExperiences(db);
+  console.log(`[takpatz order] ${done.join(' · ')}`);
+}
+
+const MIGRATIONS: (string | ((db: Db) => void))[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8, SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, V19_DOMAINS, V20_WEEK_NUMBERS, SCHEMA_V21, SCHEMA_V22, SCHEMA_V23, SCHEMA_V24, SCHEMA_V25, SCHEMA_V26, SCHEMA_V27, V28_EVALUATION_FILE, SCHEMA_V29, SCHEMA_V30, SCHEMA_V31, V32_TRACKS, SCHEMA_V33, SCHEMA_V34, SCHEMA_V35, SCHEMA_V36, SCHEMA_V37, V38_MANPOWER, SCHEMA_V39, SCHEMA_V40, SCHEMA_V41, SCHEMA_V42, SCHEMA_V43, V44_TRAINING_TRACKS, SCHEMA_V45, SCHEMA_V46, V47_TAKPATZ, SCHEMA_V48, SCHEMA_V49, SCHEMA_V50, V51_GOOGLE_EVENTS, SCHEMA_V52, SCHEMA_V53, SCHEMA_V54, SCHEMA_V55, SCHEMA_V56, SCHEMA_V57, SCHEMA_V58, SCHEMA_V59, SCHEMA_V60, SCHEMA_V61, SCHEMA_V62, SCHEMA_V63, V64_STAFF_CHECKS, V65_TEAM_NUMBERS, SCHEMA_V66, SCHEMA_V67, SCHEMA_V68, V69_CARRYOVER, V70_WEEK_YEAR_BOUNDARY, V71_WEEK_CHRONOLOGY, V72_REMOVE_WEEK_48, SCHEMA_V73, SCHEMA_V74, SCHEMA_V75, V76_PT_SHORTHAND, V77_TRACK_KEYWORDS, SCHEMA_V78, SCHEMA_V79, SCHEMA_V80, V81_PLAN_SIGNOFF, V82_CADET_EMERGENCY, SCHEMA_V83, V84_TAKPATZ_DOCUMENT, V85_ACTIVITY_COMPANY_APPROVED, V86_PLAN_RISKS_AND_LESSONS, SCHEMA_V87, V88_TAKPATZ_BOARD, V89_PLANS_REVIEWED, V90_TAKPATZ_UNDO, V91_TASK_START_DATE, SCHEMA_V92, V93_THREE_WEEK_REQUESTS, V94_CADET_STATUS_REASON, V95_TAKPATZ_WEEKS_AND_HALVES, V96_TAKPATZ_WEEKS_FROM_COURSE, V97_THRESHOLD_WEEK_UNPUNISHED, V98_TAKPATZ_WEEK_SPANS, SCHEMA_V99, V100_STAFF_FEEDBACK, SCHEMA_V101, V102_WEAPON_LEFT_FIRST_NO_NOTE, V103_PLAN_VISIT_NOTE, V104_HQ_ROLE, V105_FEEDBACK_RECORD, V106_TAKPATZ_PRAT_AND_NAVIGATION_HALVES, V107_BROAD_HALVES_BY_WEEKS, V108_STAFF_CHECK_DATA, V109_WEAPON_LEFT_FIRST_NO_NOTE_ANY_RECORD, V110_TAKPATZ_FINAL_EXPERIENCES, V111_TAKPATZ_BROAD_EXPERIENCES, V112_DISCIPLINE_NOTE_TALK, V113_WEAPON_LEFT_ANY_WORDS, V114_BROAD_EXPERIENCE_NAMES, V115_WEEKEND_IN, V116_TRACKING_OF_EXPERIENCE, V117_ABSENCE_KIND, V118_GRADE_SHEET_COLUMNS, V119_DEBRIEFS_OF_EARLIER_CYCLES, V120_GRADE_SHEET_LIVE, V121_PLANS_CR, V122_CLOSED_CARRIED_DEBRIEFS, V123_TAKPATZ_BROAD_ROLES, V124_TAKPATZ_ORDER];
 
 /** Brings a database to the current schema (tests may stop at an earlier version). */
 export function migrate(db: Db, upTo = MIGRATIONS.length): void {

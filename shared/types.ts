@@ -99,6 +99,8 @@ export interface CourseSettings {
   activityFileOwners: number[];
   /** who types in exam and fitness grades for every cadet (e.g. the training officer, קה"ד) - the commander chooses */
   gradeEditors: number[];
+  /** who keeps the takpatz of every team, as the commander does (e.g. the training officer) - the commander chooses */
+  takpatzManagers: number[];
 }
 
 /** a reservist in the contacts (מילואים): someone who comes to the course from time to time */

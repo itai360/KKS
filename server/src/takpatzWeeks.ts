@@ -105,7 +105,8 @@ export function syncPlacementExperiences(d: Db): boolean {
   let changed = false;
   for (const p of finals) {
     const start = weeks.get(p.week_from)?.startDate;
-    const end = weeks.get(p.week_to)?.endDate;
+    // a broad one to the plan's last week, in a course whose weeks are not all on the weeks screen: to its last day
+    const end = weeks.get(p.week_to)?.endDate ?? (p.category.startsWith('broad') && p.week_to === HALF_WEEKS[2][1] ? setting(d, 'endDate') : null);
     if (!start || !end || end < start) continue;
     // a broad one (רוחב פלוגתי / צוותי) is a broad experience - over the half its weeks are in, or the whole course -
     // by the list's name ("סמפ א" is ס' מ"פ)

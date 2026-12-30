@@ -80,7 +80,7 @@ export function takpatzRouter(): Router {
   r.put('/takpatz/placements/:id/slot', (req, res) => res.json(moveToSlot(me(req), id(req.params.id), req.body)));
   r.put('/takpatz/placements/:id/status', (req, res) => res.json(setPlacementStatus(me(req), id(req.params.id), req.body)));
   r.put('/takpatz/teams/:id/slot-notes/:catalogId', (req, res) => res.json(setSlotNote(me(req), id(req.params.id), id(req.params.catalogId), req.body)));
-  // the thirds' options (the commander's)
+  // the thirds' options (whoever runs the takpatz)
   r.put('/takpatz/options/third', (req, res) => res.json(setColumnOptions(me(req), req.body)));
   r.get('/takpatz/options/third/use', (req, res) => res.json(optionUse(me(req))));
   r.delete('/takpatz/placements/:id', (req, res) => {

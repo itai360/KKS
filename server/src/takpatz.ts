@@ -1,5 +1,6 @@
 // The takpatz (תקפ"צ) of each team (shared/takpatz.ts): a team commander keeps their own team's, the
-// course commander sees and keeps every team's - and nobody else, in any read, change or export: each
+// course commander - and whoever on the staff they chose to run the takpatz (settings.takpatzManagers, e.g. the
+// training officer) - sees and keeps every team's, and nobody else, in any read, change or export: each
 // one is checked here against the team of the cadet it touches, whatever the screen shows. The cadets
 // are the course's own (one list); what the takpatz adds to each is theirs by the cadet's id.
 
@@ -68,10 +69,14 @@ interface TeamRow {
 }
 
 const TEAM_BASE = 'SELECT t.id, t.name, t.commander_id, u.display_name AS commander_name FROM teams t LEFT JOIN users u ON u.id = t.commander_id';
-export const NO_ACCESS = 'התקפ"צ של צוות פתוח למפקד הצוות ולמפקד הקורס בלבד';
+export const NO_ACCESS = 'התקפ"צ של צוות פתוח למפקד הצוות, למפקד הקורס ולמי שהוא בחר לנהל את התקפ"צים';
 
-/** the course commander every team's; a team commander their own team's - nobody else */
-export const canKeepTeam = (actor: Pick<UserRow, 'id' | 'role'>, commanderId: number | null): boolean => isCommander(actor) || (commanderId !== null && commanderId === actor.id);
+/** runs the takpatz of the whole course: every team's, the catalog of experiences and the thirds' options - the
+ * commander, and whoever on the staff the commander chose for it */
+export const runsTakpatz = (actor: Pick<UserRow, 'id' | 'role'>): boolean => isCommander(actor) || (actor.role === 'staff' && (getSettings().takpatzManagers ?? []).includes(actor.id));
+
+/** whoever runs the takpatz every team's; a team commander their own team's - nobody else */
+export const canKeepTeam = (actor: Pick<UserRow, 'id' | 'role'>, commanderId: number | null): boolean => (commanderId !== null && commanderId === actor.id) || runsTakpatz(actor);
 
 function teamRow(id: number): TeamRow {
   const t = db().get<TeamRow>(`${TEAM_BASE} WHERE t.id = ?`, id);
@@ -102,7 +107,7 @@ function requireCadet(actor: UserRow, cadetId: number): CadetRef {
     cadetId,
   );
   if (!c) throw notFound('הצוער לא נמצא');
-  if (c.team_id === null) throw isCommander(actor) ? badRequest('הצוער אינו משויך לצוות') : forbidden(NO_ACCESS);
+  if (c.team_id === null) throw runsTakpatz(actor) ? badRequest('הצוער אינו משויך לצוות') : forbidden(NO_ACCESS);
   if (!canKeepTeam(actor, c.commander_id)) throw forbidden(NO_ACCESS);
   requireKeptHere(c.team_id);
   return c;
@@ -344,7 +349,7 @@ export function teamView(actor: UserRow, teamId: number): TakpatzTeamView {
     metrics: takpatzMetrics(cadets, placements, teamOwnTracking(tracking), columnOptions()),
     history,
     updatedAt: history[0]?.at ?? null,
-    canManageCatalog: isCommander(actor),
+    canManageCatalog: runsTakpatz(actor),
     thirdOptions: columnOptions(),
     slotNotes: slotNotes(t.id),
     driveAvailable: driveAvailable(),
@@ -368,13 +373,13 @@ export function companyRoleTracking(actor: UserRow): TakpatzCompanyRow[] {
     });
 }
 
-/** the teams the actor keeps, each with its numbers - the commander's view of the whole company */
+/** the teams the actor keeps, each with its numbers - for whoever runs the takpatz, the whole company */
 export function overview(actor: UserRow): TakpatzOverview {
   const teams = db()
     .all<TeamRow>(`${TEAM_BASE} ORDER BY t.sort, t.name`)
     .filter((t) => canKeepTeam(actor, t.commander_id));
   return {
-    scope: isCommander(actor) ? 'all' : teams.length ? 'team' : 'none',
+    scope: runsTakpatz(actor) ? 'all' : teams.length ? 'team' : 'none',
     teams: teams.map((t) => {
       const cadets = teamCadets(t.id);
       const placements = teamPlacements(t.id);
@@ -918,11 +923,11 @@ const optionsSchema = z
   .strict();
 
 /**
- * The options of "שליש" and "שליש עדכני" - the commander's, for the whole course: their words, colors and order.
+ * The options of "שליש" and "שליש עדכני" - kept by whoever runs the takpatz, for the whole course: their words, colors and order.
  * A cadet whose third was an option taken out is back to none.
  */
 export function setColumnOptions(actor: UserRow, raw: unknown): TakpatzOption[] {
-  if (!isCommander(actor)) throw forbidden('את אפשרויות השלישים קובע מפקד הקורס');
+  if (!runsTakpatz(actor)) throw forbidden('את אפשרויות השלישים קובע מפקד הקורס, או מי שהוא בחר לנהל את התקפ"צים');
   const x = optionsSchema.parse(raw);
   const labels = x.options.map((o) => o.label);
   if (new Set(labels).size !== labels.length) throw badRequest('יש שתי אפשרויות באותו שם');
@@ -943,9 +948,9 @@ export function setColumnOptions(actor: UserRow, raw: unknown): TakpatzOption[] 
   return columnOptions();
 }
 
-/** how many cadets of the course hold each option (for the commander, before taking one out) */
+/** how many cadets of the course hold each option (before taking one out) */
 export function optionUse(actor: UserRow): Record<string, number> {
-  if (!isCommander(actor)) throw forbidden('את אפשרויות השלישים קובע מפקד הקורס');
+  if (!runsTakpatz(actor)) throw forbidden('את אפשרויות השלישים קובע מפקד הקורס, או מי שהוא בחר לנהל את התקפ"צים');
   const out: Record<string, number> = {};
   for (const r of db().all<{ k: string }>('SELECT third AS k FROM takpatz_profiles WHERE third IS NOT NULL UNION ALL SELECT first_third FROM takpatz_profiles WHERE first_third IS NOT NULL')) out[r.k] = (out[r.k] ?? 0) + 1;
   return out;
@@ -1205,7 +1210,7 @@ export function deleteTracking(actor: UserRow, id: number): void {
   });
 }
 
-// ---------------- the catalog (the course commander's) ----------------
+// ---------------- the catalog (kept by whoever runs the takpatz) ----------------
 
 const catalogSchema = z
   .object({
@@ -1217,7 +1222,7 @@ const catalogSchema = z
   .strict();
 
 function requireCatalogKeeper(actor: UserRow): void {
-  if (!isCommander(actor)) throw forbidden('את מאגר ההתנסויות מתחזק מפקד הקורס');
+  if (!runsTakpatz(actor)) throw forbidden('את מאגר ההתנסויות מתחזק מפקד הקורס, או מי שהוא בחר לנהל את התקפ"צים');
 }
 
 export function addCatalogItem(actor: UserRow, raw: unknown): TakpatzCatalogItem[] {
@@ -1251,7 +1256,7 @@ export function updateCatalogItem(actor: UserRow, id: number, raw: unknown): Tak
     if (x.week !== undefined) db().run('UPDATE takpatz_catalog SET week_set = 1 WHERE id = ?', id);
     // its weeks moved: those placed in it move with it, in every team (one record each, no copies)
     if (week !== cur.week || weekTo !== cur.weekTo) {
-      const [from, to] = slotWeeks({ half: cur.half, name: x.name ?? cur.name, week, weekTo });
+      const [from, to] = slotWeeks({ half: cur.half, kind: cur.kind, name: x.name ?? cur.name, week, weekTo });
       db().run('UPDATE takpatz_placements SET week_from = ?, week_to = ?, span = ? WHERE catalog_id = ?', from, to, from === null ? 1 : to! - from + 1, id);
       db().run('UPDATE takpatz_tracking SET week = ? WHERE placement_id IN (SELECT id FROM takpatz_placements WHERE catalog_id = ?)', from, id);
     }

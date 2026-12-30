@@ -347,15 +347,19 @@ const WEEK_WORDS: [RegExp, number][] = [
 
 /** the roles that last a whole half (ס' מ"פ, קל"ג, קה"ד, קחו"ם, the officers of a field) - every other
  * experience is a week's, or a few weeks' */
-const HALF_ROLES: RegExp[] = [/^ס ?מפ(?: |$)/, /^קלג(?: |$)/, /^קהד(?: |$)/, /^קחום(?: |$)/, /^קבט(?: |$)/, /^קאח(?: |$)/, /^(?:ק|קצין) ?(?:שטח|ניווטים|ניווט|פרט|אקדמיה|סקמ)(?: |$)/];
+const HALF_ROLES: RegExp[] = [/^ס ?מפ(?: |$)/, /^קלג(?: |$)/, /^קהד(?: |$)/, /^קחום(?: |$)/, /^קבט(?: |$)/, /^קאח(?: |$)/, /^(?:ק|קצין) ?(?:שטח|ניווטים|ניווט|פרט|אקדמיה|סקמ)(?: |$)/, /^(?:ק |קצין )?תרגיל סוף(?: |$)/];
 export function isHalfRole(name: string): boolean {
   const n = flatWords(name).replace(/\./g, ' ').replace(/\s+/g, ' ').trim();
   return HALF_ROLES.some((re) => re.test(n));
 }
 
+/** a slot of a whole half: a role that lasts one - and any role in the list of the half's broad ones ("רוחב חציון ב'"),
+ * by whatever name it was added */
+export const isHalfSlot = (slot: { kind?: CatalogKind; name: string; week: number | null }): boolean => isHalfRole(slot.name) || (slot.kind === 'role' && slot.week === null);
+
 /** the weeks a cadet placed in a slot is planned in: a half role - its whole half; another - the week its name says */
-export function slotWeeks(slot: { half: number; name: string; week: number | null; weekTo?: number | null }): [number | null, number | null] {
-  if (isHalfRole(slot.name)) return HALF_WEEKS[slot.half === 2 ? 2 : 1];
+export function slotWeeks(slot: { half: number; kind?: CatalogKind; name: string; week: number | null; weekTo?: number | null }): [number | null, number | null] {
+  if (isHalfSlot(slot)) return HALF_WEEKS[slot.half === 2 ? 2 : 1];
   return [slot.week, slot.week === null ? null : Math.max(slot.week, slot.weekTo ?? slot.week)];
 }
 

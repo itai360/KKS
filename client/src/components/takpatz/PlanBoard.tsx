@@ -14,6 +14,7 @@ import {
   halfOfWeek,
   halfSpan,
   isHalfRole,
+  isHalfSlot,
   LAST_WEEK,
   PLACEMENT_STATUSES,
   slotCategory,
@@ -765,17 +766,17 @@ export function PlanBoard({
     const last = view.weeks[view.weeks.length - 1].n;
     let from: number;
     let to: number;
-    if (isHalfRole(p.label)) [from, to] = halfSpan(week);
+    const slot = p.catalogId ? view.catalog.find((x) => x.id === p.catalogId) : undefined;
+    if (isHalfRole(p.label) || (slot && isHalfSlot(slot))) [from, to] = halfSpan(week);
     else {
       const len = p.weekFrom !== null ? p.weekTo! - p.weekFrom : 0;
       from = Math.min(week, last - len);
       to = from + len;
     }
     const halfNow = halfOfWeek(from);
-    const slot = p.catalogId ? view.catalog.find((x) => x.id === p.catalogId) : undefined;
     // "סמפ א" dropped in the second half: "סמפ ב"
     const twin =
-      slot && isHalfRole(slot.name) && halfNow && slot.half !== halfNow
+      slot && isHalfSlot(slot) && halfNow && slot.half !== halfNow
         ? view.catalog.find((x) => x.half === halfNow && x.kind === slot.kind && baseName(x.name) === baseName(slot.name))
         : undefined;
     if (from === p.weekFrom && to === p.weekTo && cadetId === p.cadetId) return;

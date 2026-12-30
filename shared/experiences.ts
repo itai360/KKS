@@ -9,7 +9,7 @@ export type ExperienceKind = (typeof EXPERIENCE_KINDS)[number];
 export const EXPERIENCE_KIND_LABELS: Record<ExperienceKind, string> = { role: 'התנסות בתפקיד', broad: 'התנסות רוחב' };
 
 /** the broad experiences, in alphabetical order */
-export const BROAD_EXPERIENCES: readonly string[] = sortHe(['ס\' מ"פ', 'קה"ד', 'קב"ט', 'קל"ג', 'קחו"ם', 'א"ג', 'שטח', 'ניווטים', 'אקדמיה', 'פרט']);
+export const BROAD_EXPERIENCES: readonly string[] = sortHe(['ס\' מ"פ', 'קה"ד', 'קב"ט', 'קל"ג', 'קחו"ם', 'קא"ח', 'א"ג', 'שטח', 'ניווטים', 'אקדמיה', 'פרט', 'תרגיל סוף']);
 
 /** a broad experience by the list's own name, as the takpatz may write it - without its quotes, with a team's
  * letter or number after it, "רוחב" before it: "סמפ א" is ס' מ"פ, "קבט א" is קב"ט. Not one of the list: as written */
