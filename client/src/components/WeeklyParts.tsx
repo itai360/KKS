@@ -1,5 +1,6 @@
-// Two parts of the weekly (pages/WeeklyPage.tsx) that read what the course already has:
-// - the week's schedule by its main blocks and goals - as the week's plan has them (server/src/plans.ts), and
+// Parts of the weekly (pages/WeeklyPage.tsx) that read what the course already has:
+// - the week's goals, first of all, and its main blocks, in the schedule - as the week's plan has them
+//   (server/src/plans.ts), and
 // - enforcing the procedures: the cadets reported for not keeping one since the weekly before, and which, and
 // - the cadets' status: who was absent (חיסורים, shared/absences.ts) on those days and the days of the week.
 
@@ -21,61 +22,71 @@ import { ErrorBox, Modal } from './ui';
 const when = (e: PlanEvent) =>
   e.endDate !== e.date ? `${weekdayName(e.date)}-${weekdayName(e.endDate)} ${shortDate(e.date)}-${shortDate(e.endDate)}` : `${weekdayName(e.date)} ${shortDate(e.date)}`;
 
-/** the week's main blocks, by day, and its goals - the first part, before the days one by one */
-export function WeekBriefPart({ brief, error, weekId, canPlans }: { brief: WeeklyBrief | null; error: string | null; weekId: number; canPlans: boolean }) {
-  const today = todayKey();
-  if (!brief)
-    return error ? (
-      <p className="small muted">לא הצלחנו לקרוא את הלבנות והמטרות של השבוע: {error}</p>
-    ) : (
-      <div className="wbrief" aria-busy="true">
-        <div className="skeleton" style={{ height: 120 }} />
-        <div className="skeleton" style={{ height: 120 }} />
-      </div>
-    );
+/** the week's goals: a card of its own, before the parts of the meeting - always open */
+export function WeekGoalsCard({ brief, error, weekId, canPlans }: { brief: WeeklyBrief | null; error: string | null; weekId: number; canPlans: boolean }) {
   return (
-    <div className="wbrief">
-      <div className="wbrief-col">
-        <div className="wbrief-head">
-          <Icon name="layers" size={16} />
-          <h3 className="grow">הלבנות הגדולות</h3>
-          <span className="count-pill">{brief.key.length}</span>
-        </div>
-        {brief.key.length ? (
-          <ol className="wbrief-blocks">
-            {brief.key.map((e) => (
-              <li key={e.key} className={`wbrief-block${e.endDate < today ? ' is-past' : e.date <= today ? ' is-now' : ''}`}>
-                <span className="wbrief-when">
-                  <b>{when(e)}</b>
-                  {e.startTime && e.endDate === e.date && <span className="mono">{e.startTime}</span>}
-                </span>
-                <span className="wbrief-title">{e.title}</span>
-                <span className="wbrief-kind">{KIND_LABELS[e.kind]}</span>
-              </li>
+    <section className="card weekly-goals" id="weekly-goals" aria-labelledby="weekly-goals-h">
+      <div className="card-head">
+        <Icon name="target" />
+        <h2 className="grow weekly-section-title" id="weekly-goals-h">
+          מטרות השבוע
+          {brief?.topic && <span className="weekly-section-sub">{brief.topic}</span>}
+        </h2>
+        {brief && canPlans && (
+          <Link to={`/plans/${weekId}`} className="btn btn-ghost btn-sm">
+            {brief.goalsEdited ? 'באישור התוכנית' : 'טיוטה - לעריכה'}
+            <Icon name="chevronLeft" size={14} />
+          </Link>
+        )}
+      </div>
+      <div className="card-body">
+        {!brief ? (
+          error ? (
+            <p className="small muted">לא הצלחנו לקרוא את מטרות השבוע: {error}</p>
+          ) : (
+            <div className="skeleton" style={{ height: 96 }} aria-busy="true" />
+          )
+        ) : brief.goals.length ? (
+          <ol className="wbrief-goals">
+            {brief.goals.map((g, i) => (
+              <li key={i}>{g}</li>
             ))}
           </ol>
         ) : (
-          <p className="small muted">אין עדיין לבנות גדולות בלו"ז של השבוע - מבחנים, תרגילים, שטח, טקסים.</p>
+          <p className="small muted">אין עדיין מטרות לשבוע הזה.</p>
         )}
       </div>
-      <div className="wbrief-col">
-        <div className="wbrief-head">
-          <Icon name="target" size={16} />
-          <h3 className="grow">מטרות השבוע</h3>
-          {canPlans && (
-            <Link to={`/plans/${weekId}`} className="btn btn-ghost btn-sm">
-              {brief.goalsEdited ? 'באישור התוכנית' : 'טיוטה - לעריכה'}
-              <Icon name="chevronLeft" size={14} />
-            </Link>
-          )}
-        </div>
-        {brief.topic && <p className="small wbrief-topic">{brief.topic}</p>}
-        <ol className="wbrief-goals">
-          {brief.goals.map((g, i) => (
-            <li key={i}>{g}</li>
+    </section>
+  );
+}
+
+/** the week's main blocks, by day - the head of the schedule, before the days one by one */
+export function WeekBlocks({ brief, error }: { brief: WeeklyBrief | null; error: string | null }) {
+  const today = todayKey();
+  if (!brief) return error ? <p className="small muted">לא הצלחנו לקרוא את הלבנות הגדולות של השבוע: {error}</p> : <div className="skeleton" style={{ height: 120 }} aria-busy="true" />;
+  return (
+    <div className="wbrief">
+      <div className="wbrief-head">
+        <Icon name="layers" size={16} />
+        <h3 className="grow">הלבנות הגדולות</h3>
+        <span className="count-pill">{brief.key.length}</span>
+      </div>
+      {brief.key.length ? (
+        <ol className="wbrief-blocks">
+          {brief.key.map((e) => (
+            <li key={e.key} className={`wbrief-block${e.endDate < today ? ' is-past' : e.date <= today ? ' is-now' : ''}`}>
+              <span className="wbrief-when">
+                <b>{when(e)}</b>
+                {e.startTime && e.endDate === e.date && <span className="mono">{e.startTime}</span>}
+              </span>
+              <span className="wbrief-title">{e.title}</span>
+              <span className="wbrief-kind">{KIND_LABELS[e.kind]}</span>
+            </li>
           ))}
         </ol>
-      </div>
+      ) : (
+        <p className="small muted">אין עדיין לבנות גדולות בלו"ז של השבוע - מבחנים, תרגילים, שטח, טקסים.</p>
+      )}
     </div>
   );
 }

@@ -18065,13 +18065,8 @@ span.mclock-part {
   }
 }
 
-/* the weekly's first part: the week's main blocks, and its goals */
+/* the weekly: the week's goals (a card of their own), and its main blocks at the head of the schedule */
 .wbrief {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 12px;
-}
-.wbrief-col {
   min-width: 0;
   padding: 12px 14px;
   border: 1px solid var(--line);
@@ -18132,10 +18127,6 @@ span.mclock-part {
   color: var(--muted);
   white-space: nowrap;
 }
-.wbrief-topic {
-  margin: 0 0 6px;
-  font-weight: 600;
-}
 .wbrief-goals {
   margin: 0;
   padding-inline-start: 20px;
@@ -18150,10 +18141,16 @@ span.mclock-part {
   font-weight: 700;
   color: var(--muted);
 }
-@media (max-width: 760px) {
-  .wbrief {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 420px) {
+  /* the link to the plan under the heading, not beside it */
+  .weekly-goals > .card-head {
+    flex-wrap: wrap;
   }
+  .weekly-goals > .card-head > .weekly-section-title {
+    flex: 1 1 200px;
+  }
+}
+@media (max-width: 760px) {
   .wbrief-block {
     grid-template-columns: 78px minmax(0, 1fr);
   }

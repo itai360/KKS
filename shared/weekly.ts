@@ -1,5 +1,5 @@
-// The weekly (שבועי): the staff's meeting of a course week, an hour in five parts - the week's schedule by
-// its main blocks and goals, enforcing the procedures (who did not keep which), the points for discussion,
+// The weekly (שבועי): the staff's meeting of a course week - the week's goals, then an hour in five parts: the
+// week's schedule by its main blocks, enforcing the procedures (who did not keep which), the points for discussion,
 // the professional closures for the week after, and at the end the company commander's points.
 // One per course week (server/src/weekly.ts).
 
@@ -83,7 +83,7 @@ export interface WeeklyView {
   next: { id: number; name: string } | null;
 }
 
-/** the weekly's first part: the week's main blocks and its goals, as the week's plan has them (server/src/plans.ts) */
+/** the weekly's head: the week's goals and its main blocks, as the week's plan has them (server/src/plans.ts) */
 export interface WeeklyBrief {
   topic: string;
   goals: string[];

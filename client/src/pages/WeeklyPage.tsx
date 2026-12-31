@@ -1,8 +1,9 @@
 import { CourseOrigin } from '../components/CourseOrigin';
 // The weekly (שבועי): the staff's meeting of a course week - an hour, in the order it runs, each part with
-// its minutes: the week's schedule by its main blocks and goals (5), enforcing the procedures (5), the points
+// its minutes: the week's schedule by its main blocks (5), enforcing the procedures (5), the points
 // for discussion (30), the professional closures for the week after (10) and the company commander's points at
-// the end (10). From the moment the screen opens a clock counts the hour down (components/MeetingClock.tsx).
+// the end (10). The week's goals come before them all, in a card of their own. From the moment the screen
+// opens a clock counts the hour down (components/MeetingClock.tsx).
 // What comes up during the week is added here or from the bottom bar's "+"; holding it sends the summary
 // to the staff and moves what was left open to the next week's weekly (server/src/weekly.ts).
 
@@ -19,7 +20,7 @@ import { useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { MeetingClockCard, PartTime, goToPart, useMeetingClock, type ClockPart, type MeetingClock, type StepState } from '../components/MeetingClock';
-import { CadetStatusPart, PunishmentsTable, WeekBriefPart } from '../components/WeeklyParts';
+import { CadetStatusPart, PunishmentsTable, WeekBlocks, WeekGoalsCard } from '../components/WeeklyParts';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useNewTask } from '../components/NewTask';
 import { usePhonePicker } from '../components/pickers';
@@ -68,7 +69,7 @@ export function WeeklyHome() {
 type PartKey = WeeklyKind | 'procedures';
 /** short: in the steps, the strip and the small clock */
 const SECTIONS: { key: PartKey; id: string; title: string; short: string; sub?: string; icon: string; minutes: number }[] = [
-  { key: 'schedule', id: 'weekly-schedule', title: 'לו"ז השבוע', short: 'לו"ז השבוע', sub: 'לפי הלבנות הגדולות ומטרות השבוע', icon: 'calendar', minutes: 5 },
+  { key: 'schedule', id: 'weekly-schedule', title: 'לו"ז השבוע', short: 'לו"ז השבוע', sub: 'הלבנות הגדולות, ואז יום אחרי יום', icon: 'calendar', minutes: 5 },
   { key: 'procedures', id: 'weekly-procedures', title: 'אכיפת נהלים', short: 'אכיפת נהלים', icon: 'shield', minutes: 5 },
   { key: 'topic', id: 'weekly-topics', title: 'נקודות לשיח', short: 'נקודות לשיח', icon: 'hand', minutes: 30 },
   { key: 'closure', id: 'weekly-closures', title: 'סגירות מקצועיות לשבוע הבא', short: 'סגירות מקצועיות', icon: 'check', minutes: 10 },
@@ -166,7 +167,9 @@ export function WeeklyPage() {
     const base = { n: i + 1, id: x.id, title: x.short, minutes: x.minutes, progress: null as number | null };
     if (key === 'schedule') {
       const b = brief.data;
-      return { ...base, text: b ? `${b.key.length === 1 ? 'לבנה אחת' : `${b.key.length} לבנות`} · ${b.goals.length === 1 ? 'מטרה אחת' : `${b.goals.length} מטרות`}` : 'לבנות ומטרות' };
+      const events = data.events.filter((e) => !e.cancelled).length + (external.data?.length ?? 0);
+      const blocks = b ? `${b.key.length === 1 ? 'לבנה אחת' : `${b.key.length} לבנות`} · ` : '';
+      return { ...base, text: `${blocks}${events === 1 ? 'אירוע אחד' : `${events} אירועים`}` };
     }
     if (key === 'procedures') {
       if (!reported) return { ...base, text: 'מי עבר על איזה נוהל' };
@@ -316,14 +319,16 @@ export function WeeklyPage() {
       />
 
       <div className="col gap-16">
+        {/* the week's goals before the parts of the meeting: not in the schedule, and not closed with it */}
+        <WeekGoalsCard brief={brief.data ?? null} error={brief.error} weekId={w.id} canPlans={can('plans')} />
         <Section
           n={1}
           {...SECTIONS[0]}
           clock={clock}
           fold={{ open: scheduleOpen, set: setScheduleOpen, holds: stepOf('schedule').text, notes: of('schedule').filter((i) => !i.done).length }}
-          hint="קודם התמונה הגדולה - הלבנות הגדולות של השבוע ומטרותיו; אחר כך הלו״ז יום אחרי יום. הערה על אירוע - בכפתור שליד האירוע."
+          hint="קודם התמונה הגדולה - הלבנות הגדולות של השבוע; אחר כך הלו״ז יום אחרי יום. הערה על אירוע - בכפתור שליד האירוע."
         >
-          <WeekBriefPart brief={brief.data ?? null} error={brief.error} weekId={w.id} canPlans={can('plans')} />
+          <WeekBlocks brief={brief.data ?? null} error={brief.error} />
           <ScheduleDays view={data} external={external.data ?? []} canAdd={canAdd} onEdit={setEditing} />
         </Section>
 
