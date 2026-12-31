@@ -90,6 +90,7 @@ export function WeeklyPage() {
   const toast = useToast();
   const [editing, setEditing] = useState<WeeklyItem | null>(null);
   const [holding, setHolding] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useScheduleOpen(Number(weekId));
   // the weekly before and the one after: the arrow keys turn to them, and they are fetched ahead
   const weeks = data?.weeks ?? [];
   const at = weeks.findIndex((x) => x.id === Number(weekId));
@@ -178,6 +179,12 @@ export function WeeklyPage() {
     if (!items.length) return { ...base, text: 'אין עדיין' };
     if (key === 'point') return { ...base, text: items.length === 1 ? 'דגש אחד' : `${items.length} דגשים` };
     return { ...base, progress: (items.length - open) / items.length, text: `${items.length} · ${open ? `${open} פתוחים` : `כולם ${key === 'closure' ? 'נסגרו' : 'נדונו'}`}` };
+  };
+
+  /** to a part of the meeting: the schedule, closed to its heading, opens */
+  const go = (id: string) => {
+    if (id === SECTIONS[0].id) setScheduleOpen(true);
+    goToPart(id);
   };
 
   const copy = async () => {
@@ -288,17 +295,18 @@ export function WeeklyPage() {
       )}
 
       {clock ? (
-        <MeetingClockCard c={clock} steps={(p, st) => (SECTIONS[p.n - 1].key === 'point' && data.pointsHidden ? null : <AgendaStep key={p.id} {...stepOf(SECTIONS[p.n - 1].key)} clock={st} />)} />
+        <MeetingClockCard c={clock} onGo={go} steps={(p, st) => (SECTIONS[p.n - 1].key === 'point' && data.pointsHidden ? null : <AgendaStep key={p.id} {...stepOf(SECTIONS[p.n - 1].key)} clock={st} onGo={go} />)} />
       ) : (
         <nav className="weekly-agenda" aria-label="סדר השבועי">
           {shown.map((x) => (
-            <AgendaStep key={x.id} {...stepOf(x.key)} />
+            <AgendaStep key={x.id} {...stepOf(x.key)} onGo={go} />
           ))}
         </nav>
       )}
       <SectionRail
         label="השלב בשבועי"
         wide
+        onGo={(id) => id === SECTIONS[0].id && setScheduleOpen(true)}
         items={shown.map((x, i) => {
           const items = x.key === 'procedures' ? [] : of(x.key);
           const open = items.filter((y) => !y.done).length;
@@ -308,7 +316,13 @@ export function WeeklyPage() {
       />
 
       <div className="col gap-16">
-        <Section n={1} {...SECTIONS[0]} clock={clock} hint="קודם התמונה הגדולה - הלבנות הגדולות של השבוע ומטרותיו; אחר כך הלו״ז יום אחרי יום. הערה על אירוע - בכפתור שליד האירוע.">
+        <Section
+          n={1}
+          {...SECTIONS[0]}
+          clock={clock}
+          fold={{ open: scheduleOpen, set: setScheduleOpen, holds: stepOf('schedule').text, notes: of('schedule').filter((i) => !i.done).length }}
+          hint="קודם התמונה הגדולה - הלבנות הגדולות של השבוע ומטרותיו; אחר כך הלו״ז יום אחרי יום. הערה על אירוע - בכפתור שליד האירוע."
+        >
           <WeekBriefPart brief={brief.data ?? null} error={brief.error} weekId={w.id} canPlans={can('plans')} />
           <ScheduleDays view={data} external={external.data ?? []} canAdd={canAdd} onEdit={setEditing} />
         </Section>
@@ -356,7 +370,7 @@ export function WeeklyPage() {
  * points for discussion) a thin bar fills as they are; once all are, its number turns to a check - with a pop
  * when that happens here. While the clock runs, the part on now is lit, and those it has passed are quieter.
  */
-function AgendaStep({ n, id, title, text, progress, minutes, clock }: { n: number; id: string; title: string; text: string; progress: number | null; minutes: number; clock?: StepState }) {
+function AgendaStep({ n, id, title, text, progress, minutes, clock, onGo }: { n: number; id: string; title: string; text: string; progress: number | null; minutes: number; clock?: StepState; onGo: (id: string) => void }) {
   const now = clock?.now;
   const past = clock?.past;
   const all = progress === 1;
@@ -376,7 +390,7 @@ function AgendaStep({ n, id, title, text, progress, minutes, clock }: { n: numbe
       aria-current={now ? 'step' : undefined}
       onClick={(e) => {
         e.preventDefault();
-        goToPart(id);
+        onGo(id);
       }}
     >
       <span className="weekly-step-n" aria-hidden="true">
@@ -439,6 +453,39 @@ function WeekTasks({ tasks, weekId }: { tasks: Task[]; weekId: number }) {
 /** of a part's items, how many are settled (closed, discussed) - none to show while it has none */
 const settled = (items: WeeklyItem[]) => (items.length ? { done: items.filter((i) => i.done).length, total: items.length } : undefined);
 
+// the week's schedule is closed to its heading until it is opened; opened, it stays so for this tab (back from an
+// event, it is as it was)
+const scheduleKey = (weekId: number) => `kks-weekly-schedule-${weekId}`;
+function useScheduleOpen(weekId: number): [boolean, (open: boolean) => void] {
+  const [set, setSet] = useState<Record<number, boolean>>({});
+  const kept = useMemo(() => {
+    try {
+      return sessionStorage.getItem(scheduleKey(weekId)) === '1';
+    } catch {
+      return false;
+    }
+  }, [weekId]);
+  return [
+    set[weekId] ?? kept,
+    (open) => {
+      setSet((s) => ({ ...s, [weekId]: open }));
+      try {
+        sessionStorage.setItem(scheduleKey(weekId), open ? '1' : '0');
+      } catch {
+        /* this visit only */
+      }
+    },
+  ];
+}
+
+/** a part that closes to its heading: closed, the heading says what it holds and how many notes are open in it */
+interface PartFold {
+  open: boolean;
+  set: (open: boolean) => void;
+  holds: string;
+  notes: number;
+}
+
 function Section({
   n,
   id,
@@ -449,6 +496,7 @@ function Section({
   clock,
   hint,
   progress,
+  fold,
   children,
 }: {
   n: number;
@@ -460,19 +508,42 @@ function Section({
   clock: MeetingClock | null;
   hint?: string;
   progress?: { done: number; total: number };
+  fold?: PartFold;
   children: ReactNode;
 }) {
   const all = !!progress && progress.done === progress.total;
+  const closed = !!fold && !fold.open;
+  const under = closed ? fold.holds : sub;
+  const body = (
+    <div className="card-body col gap-12">
+      {hint && <p className="tiny muted weekly-hint">{hint}</p>}
+      {children}
+    </div>
+  );
   return (
-    <section className="card weekly-section" id={id} aria-labelledby={`${id}-h`}>
-      <div className="card-head">
+    <section className={`card weekly-section${fold ? ' weekly-fold' : ''}${fold?.open ? ' is-open' : ''}`} id={id} aria-labelledby={`${id}-h`}>
+      {/* the heading is tapped as a whole; the arrow is the button, for a keyboard and a screen reader */}
+      <div
+        className="card-head"
+        onClick={
+          fold &&
+          ((ev) => {
+            if (!(ev.target as Element).closest('button') && !getSelection()?.toString()) fold.set(!fold.open);
+          })
+        }
+      >
         <span className="weekly-step-n" aria-hidden="true">
           {n}
         </span>
         <Icon name={icon} />
         <h2 className="grow weekly-section-title" id={`${id}-h`}>
           {title}
-          {sub && <span className="weekly-section-sub">{sub}</span>}
+          {under && (
+            <span className="weekly-section-sub">
+              {under}{' '}
+              {closed && <DayNotesBadge n={fold.notes} />}
+            </span>
+          )}
         </h2>
         {progress && (
           <span className={`weekly-progress${all ? ' is-all' : ''}`} title={`${progress.done} מתוך ${progress.total}`}>
@@ -492,11 +563,27 @@ function Section({
             {minutes} דק׳
           </span>
         )}
+        {fold && (
+          <button
+            type="button"
+            className="fold-btn weekly-fold-btn no-print"
+            aria-expanded={fold.open}
+            aria-controls={`${id}-body`}
+            aria-label={`${fold.open ? 'סגירת' : 'פתיחת'} ${title}`}
+            title={fold.open ? 'סגירה' : 'פתיחה'}
+            onClick={() => fold.set(!fold.open)}
+          >
+            <Icon name="chevronDown" size={18} />
+          </button>
+        )}
       </div>
-      <div className="card-body col gap-12">
-        {hint && <p className="tiny muted weekly-hint">{hint}</p>}
-        {children}
-      </div>
+      {fold ? (
+        <div className="weekly-fold-body" id={`${id}-body`} inert={closed || undefined}>
+          <div className="weekly-fold-inner">{body}</div>
+        </div>
+      ) : (
+        body
+      )}
     </section>
   );
 }

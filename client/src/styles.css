@@ -9700,6 +9700,72 @@ label.prev-task {
   /* under the bar, and the floating strip of steps (SectionRail) */
   scroll-margin-top: calc(var(--top-h) + 60px);
 }
+/* the week's schedule, closed to its heading until it is opened: opens and closes smoothly, printed whole */
+.weekly-fold > .card-head {
+  cursor: pointer;
+  border-bottom-color: transparent;
+  transition: border-color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.weekly-fold.is-open > .card-head {
+  border-bottom-color: var(--line);
+}
+.weekly-fold-btn {
+  width: 36px;
+  height: 36px;
+  margin: -6px 0;
+  margin-inline-end: -8px;
+}
+.weekly-fold .weekly-section-sub .weekly-day-notes {
+  margin-inline-start: 8px;
+}
+/* a phone: the room goes to the words; on the narrowest the time of the part is under them */
+@media (max-width: 640px) {
+  .weekly-fold > .card-head > svg {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .weekly-fold > .card-head {
+    flex-wrap: wrap;
+  }
+  .weekly-fold > .card-head > .weekly-section-title {
+    flex: 1 1 140px;
+  }
+  .weekly-fold > .card-head > .mclock-chip {
+    order: 1;
+    margin-inline-start: 34px;
+  }
+}
+@media (hover: hover) {
+  .weekly-fold > .card-head:hover .fold-btn {
+    color: var(--ink);
+    background: var(--fill);
+  }
+}
+.weekly-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s var(--spring);
+}
+.weekly-fold.is-open > .weekly-fold-body {
+  grid-template-rows: 1fr;
+}
+.weekly-fold-inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .weekly-fold-body {
+    transition: none;
+  }
+}
+@media print {
+  .weekly-fold-body {
+    grid-template-rows: 1fr;
+  }
+}
 .weekly-page .count-pill,
 .weekly-tasks .count-pill {
   font-family: var(--mono);

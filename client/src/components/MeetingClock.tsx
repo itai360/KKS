@@ -213,7 +213,7 @@ export function goToPart(id: string) {
  * it, pause and start over - and under them the parts of the hour, each as long as its minutes, filling as the
  * meeting goes, each with the hour it starts.
  */
-export function MeetingClockCard({ c, steps }: { c: MeetingClock; steps: (p: ClockPart, state: StepState) => ReactNode }) {
+export function MeetingClockCard({ c, steps, onGo = goToPart }: { c: MeetingClock; steps: (p: ClockPart, state: StepState) => ReactNode; /** a part tapped */ onGo?: (id: string) => void }) {
   useTick(1000);
   const r = readClock(c);
   const card = useRef<HTMLElement>(null);
@@ -271,7 +271,7 @@ export function MeetingClockCard({ c, steps }: { c: MeetingClock; steps: (p: Clo
               )}
             </span>
             {part ? (
-              <button type="button" className="mclock-part" onClick={() => goToPart(part.id)}>
+              <button type="button" className="mclock-part" onClick={() => onGo(part.id)}>
                 {part.title}
                 <Icon name="chevronLeft" size={20} />
               </button>
@@ -335,17 +335,17 @@ export function MeetingClockCard({ c, steps }: { c: MeetingClock; steps: (p: Clo
           {said}
         </span>
       </section>
-      <MiniClock c={c} r={r} shown={away} />
+      <MiniClock c={c} r={r} shown={away} onGo={onGo} />
     </>
   );
 }
 
 /** away from the card: the time left and the part on now, floating - a tap goes to the part */
-function MiniClock({ c, r, shown }: { c: MeetingClock; r: Reading; shown: boolean }) {
+function MiniClock({ c, r, shown, onGo }: { c: MeetingClock; r: Reading; shown: boolean; onGo: (id: string) => void }) {
   const part = r.at !== null ? c.parts[r.at] : null;
   return (
     <div className={`mclock-mini no-print ${tone(r)}${shown ? ' is-shown' : ''}`} inert={!shown || undefined}>
-      <button type="button" className="mclock-mini-go" onClick={() => (part ? goToPart(part.id) : window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }))}>
+      <button type="button" className="mclock-mini-go" onClick={() => (part ? onGo(part.id) : window.scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }))}>
         <Ring left={!part ? 1 : r.partLeft / (part.minutes * 60_000)} size={30} stroke={12} />
         <span className="mclock-mini-time num">{part ? mmss(r.partLeft) : mmss(r.left, true)}</span>
         <span className="mclock-mini-part">{part ? part.short : 'השעה הסתיימה'}</span>
