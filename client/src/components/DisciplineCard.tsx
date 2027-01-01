@@ -4,6 +4,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router';
 import { DISCIPLINE_NOTE_LIMIT } from '@shared/constants';
+import { shortDate } from '@shared/dates';
 import type { DisciplineOverview } from '@shared/types';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
@@ -20,7 +21,8 @@ export function NotesBadge({ count }: { count: number }) {
   );
 }
 
-// the dialog lives with the cadet screens and loads when first opened
+// the dialogs load when first opened
+const CadetStatusDialog = lazy(() => import('./CadetStatus').then((m) => ({ default: m.CadetStatusDialog })));
 const QuickDiscipline = lazy(() => import('../pages/CadetsPage').then((m) => ({ default: m.QuickDiscipline })));
 
 /** "רישום": a discipline record without opening the cadet's file - the dialog comes once asked for. */
@@ -40,10 +42,36 @@ export function RecordDiscipline() {
   );
 }
 
+/** how many of each subject: a tap opens who */
+export function DisciplineSubjects({ list, onOpen }: { list: { category: string; count: number }[]; onOpen: (category: string) => void }) {
+  if (!list.length) return null;
+  return (
+    <div className="row wrap gap-4">
+      {list.map((c) => (
+        <button key={c.category} type="button" className="badge discipline-subject" aria-haspopup="dialog" onClick={() => onOpen(c.category)}>
+          {c.category} {c.count}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** who is behind the week's discipline: by subject, or one subject alone ('' for all). Without days - this week so far */
+export function DisciplineOf({ subject, from, to, onClose }: { subject: string; from?: string; to?: string; onClose: () => void }) {
+  const title = `משמעת ${from && to ? `${shortDate(from)}-${shortDate(to)}` : 'השבוע'}`;
+  return (
+    <Suspense fallback={null}>
+      <CadetStatusDialog ask={{ keys: ['discipline'], from, to }} only={subject || undefined} title={subject ? `${title} - ${subject}` : title} onClose={onClose} />
+    </Suspense>
+  );
+}
+
 /** The home screens: this week's discipline, who has notes, and recording without opening the cadet file. */
 export function DisciplineCard() {
   const overview = useApi<DisciplineOverview>('/api/discipline/overview', ['cadets']);
   const [open, setOpen] = useState(false);
+  // the week's discipline opened: all of it (''), or one subject
+  const [week, setWeek] = useState<string | null>(null);
   const d = overview.data;
   if (!d?.managed) return null;
   return (
@@ -56,18 +84,10 @@ export function DisciplineCard() {
         </button>
       </div>
       <div className="card-body col gap-6">
-        <div className="small">
+        <button type="button" className="small discipline-week" aria-haspopup="dialog" onClick={() => setWeek('')}>
           השבוע: <b>{d.week.events}</b> {d.week.events === 1 ? 'אירוע' : 'אירועים'} · <b>{d.week.notes}</b> {d.week.notes === 1 ? 'הערת משמעת' : 'הערות משמעת'}
-        </div>
-        {d.week.byCategory.length > 0 && (
-          <div className="row wrap gap-4">
-            {d.week.byCategory.map((c) => (
-              <span key={c.category} className="badge">
-                {c.category} {c.count}
-              </span>
-            ))}
-          </div>
-        )}
+        </button>
+        <DisciplineSubjects list={d.week.byCategory} onOpen={setWeek} />
         {d.cadets.length === 0 ? (
           <p className="small muted" style={{ margin: 0 }}>
             אין צוערים עם הערות משמעת.
@@ -96,6 +116,7 @@ export function DisciplineCard() {
           <QuickDiscipline onClose={() => setOpen(false)} />
         </Suspense>
       )}
+      {week !== null && <DisciplineOf subject={week} onClose={() => setWeek(null)} />}
     </div>
   );
 }

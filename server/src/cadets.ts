@@ -672,6 +672,12 @@ export const recordSchema = z
   .refine((r) => r.kind !== 'evaluation' || r.score !== null, { message: 'יש לתת ציון להערכה (1-5)', path: ['score'] })
   .refine((r) => r.body || r.title || (r.kind === 'discipline' && r.offense) || (r.kind === 'talk' && r.answers), { message: 'יש לכתוב תוכן', path: ['body'] });
 
+/** what a discipline record is for, in a few words: "טלפון", "איחור למסדר" */
+export function disciplineWhat(r: { offense: string; title: string }): string {
+  const proc = readProcedure(r.offense, r.title);
+  return proc ? procedureWhat(proc) : r.offense ? r.offense.split(' · ').slice(-1)[0] : r.title || 'משמעת';
+}
+
 const formalNotes = (cadetId: number) =>
   db().get<{ n: number }>("SELECT count(*) AS n FROM cadet_records WHERE cadet_id = ? AND kind = 'discipline' AND formal = 1", cadetId)!.n;
 
@@ -896,7 +902,7 @@ export function weekPunishments(actor: UserRow, since: string, until: string, on
     if (!c || !canViewRecord(actor, r, c)) continue;
     const occurrence = order.get(r.id)?.occurrence ?? null;
     const proc = readProcedure(r.offense, r.title);
-    const what = proc ? procedureWhat(proc) : r.offense ? r.offense.split(' · ').slice(-1)[0] : r.title || 'משמעת';
+    const what = disciplineWhat(r);
     let punishment = '';
     let note = !!r.formal;
     let committee = false;

@@ -4,9 +4,11 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { NO_TEAM_ID } from '@shared/cadetStatus';
 import { STAFF_CHECK_ITEMS, TALK_DETAILS, type StaffCheckItem, type TalkDetails } from '@shared/staffChecks';
 import { FEEDBACK_DOC_TITLES } from '@shared/feedbackDocx';
 import type { EvaluationFile, GradeSheetStatus, StaffCheckMark, StaffChecksBoard, StaffChecksTeam } from '@shared/types';
+import { CadetStatusDialog } from '../components/CadetStatus';
 import { cadetFeedbackSpec } from '../components/CadetFeedbacks';
 import { ask } from '../components/Confirm';
 import { FeedbackFormDialog } from '../components/ExperienceFeedback';
@@ -125,7 +127,7 @@ export function StaffChecksPage() {
               return !teams.length ? (
                 <Empty icon="search" title="לא נמצאו צוערים" text={`אין צוער או צוות שמתאים ל"${q.trim()}".`} />
               ) : (
-                teams.map((t) => <TeamTable key={t.id ?? 'none'} team={t} onTap={(c, i) => void tap(t, c, i)} onRetry={(c, k) => void retry(c, k)} />)
+                teams.map((t) => <TeamTable key={t.id ?? 'none'} team={t} part={t.cadets.length < (shown.teams.find((x) => x.id === t.id)?.cadets.length ?? 0)} onTap={(c, i) => void tap(t, c, i)} onRetry={(c, k) => void retry(c, k)} />)
               );
             })()
           )}
@@ -177,10 +179,12 @@ function useRowsAlike(names: RefObject<HTMLTableElement | null>, grid: RefObject
   });
 }
 
-function TeamTable({ team, onTap, onRetry }: { team: StaffChecksTeam; onTap: (c: StaffChecksTeam['cadets'][number], i: StaffCheckItem) => void; onRetry: (cadetId: number, key: string) => void }) {
+function TeamTable({ team, part, onTap, onRetry }: { team: StaffChecksTeam; part: boolean; onTap: (c: StaffChecksTeam['cadets'][number], i: StaffCheckItem) => void; onRetry: (cadetId: number, key: string) => void }) {
   const names = useRef<HTMLTableElement>(null);
   const grid = useRef<HTMLTableElement>(null);
   useRowsAlike(names, grid);
+  const [who, setWho] = useState<StaffCheckItem | null>(null);
+  const count = (key: string) => `${team.cadets.filter((c) => c.marks[key]).length}/${team.cadets.length}`;
   return (
     <section className="card staff-checks-card" aria-labelledby={`team-${team.id ?? 'none'}`}>
       <div className="card-head">
@@ -274,7 +278,14 @@ function TeamTable({ team, onTap, onRetry }: { team: StaffChecksTeam; onTap: (c:
                 <tr>
                   {STAFF_CHECK_ITEMS.map((i) => (
                     <td key={i.key} className="tiny muted mono">
-                      {team.cadets.filter((c) => c.marks[i.key]).length}/{team.cadets.length}
+                      {/* who is still without it: of the whole team, so not while only some of it is shown */}
+                      {part ? (
+                        count(i.key)
+                      ) : (
+                        <button type="button" className="panel-cell" aria-haspopup="dialog" title={`${i.label} - מי בוצע ומי טרם`} onClick={() => setWho(i)}>
+                          {count(i.key)}
+                        </button>
+                      )}
                     </td>
                   ))}
                 </tr>
@@ -283,6 +294,7 @@ function TeamTable({ team, onTap, onRetry }: { team: StaffChecksTeam; onTap: (c:
           </div>
         </div>
       )}
+      {who && <CadetStatusDialog ask={{ keys: ['checks'], team: team.id ?? NO_TEAM_ID, item: who.key }} title={`${who.label} - ${team.name}`} onClose={() => setWho(null)} />}
     </section>
   );
 }

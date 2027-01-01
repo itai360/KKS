@@ -2,16 +2,17 @@
 // - the week's goals, first of all, and its main blocks, in the schedule - as the week's plan has them
 //   (server/src/plans.ts), and
 // - enforcing the procedures: the cadets reported for not keeping one since the weekly before, and which, and
-// - the cadets' status: who was absent (חיסורים, shared/absences.ts) on those days and the days of the week.
+// - the cadets' status: who was absent (חיסורים) on those days and the days of the week, who is exempt, and the rest.
 
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { shortDate, weekdayName } from '@shared/dates';
 import { byHe } from '@shared/sort';
-import { absenceWhat, daysWord, type CadetAbsenceListed } from '@shared/absences';
+import type { CadetStatusKey } from '@shared/cadetStatus';
 import { PROCEDURE_KINDS, PROCEDURE_LABELS, byCadet, kindCounts, type ProcedureCadet, type ProcedureOverview } from '@shared/procedures';
 import type { CadetPunishments, PlanEvent, WeekPunishment, WeekPunishments } from '@shared/types';
 import type { WeeklyBrief } from '@shared/weekly';
+import { CadetStatusLines } from './CadetStatus';
 import { CheckMark } from './CheckMark';
 import { Icon } from './Icon';
 import { KIND_LABELS } from './PlanParts';
@@ -264,44 +265,10 @@ function CadetPunishmentsDialog({ cadetId, onClose }: { cadetId: number; onClose
   );
 }
 
-const absenceDays_ = (a: Pick<CadetAbsenceListed, 'startDate' | 'endDate'>) => (a.startDate === a.endDate ? shortDate(a.startDate) : `${shortDate(a.startDate)}-${shortDate(a.endDate)}`);
-
-/** the cadets' status (סטטוס צוערים): each cadet absent on these days - each absence, its kind and days; the
- *  cadet's name opens their file, where all their absences are */
-export function CadetStatusPart({ data, error }: { data: CadetAbsenceListed[] | null; error: string | null }) {
-  if (!data) return error ? <p className="small muted">לא הצלחנו לקרוא את החיסורים: {error}</p> : <div className="skeleton" style={{ height: 48 }} aria-busy="true" />;
-  if (!data.length) return <p className="small muted">אין חיסורים בימים האלה.</p>;
-  const byCadetId = new Map<number, CadetAbsenceListed[]>();
-  for (const a of data) byCadetId.set(a.cadetId, [...(byCadetId.get(a.cadetId) ?? []), a]);
-  return (
-    <table className="wpun-table">
-      <thead>
-        <tr>
-          <th scope="col">צוער</th>
-          <th scope="col">חיסור</th>
-          <th scope="col">מתי</th>
-        </tr>
-      </thead>
-      <tbody>
-        {[...byCadetId.values()].flatMap((list) =>
-          list.map((a, i) => (
-            <tr key={a.id}>
-              <td>
-                {i === 0 && (
-                  <>
-                    <Link to={`/cadets/${a.cadetId}`}>{a.cadetName}</Link>
-                    {a.teamName && <span className="tiny muted"> · {a.teamName}</span>}
-                  </>
-                )}
-              </td>
-              <td>{absenceWhat(a) || 'חיסור'}</td>
-              <td>
-                <span className="mono">{absenceDays_(a)}</span> · {daysWord(a.days)}
-              </td>
-            </tr>
-          )),
-        )}
-      </tbody>
-    </table>
-  );
+/** the cadets' status (סטטוס צוערים): who is absent on these days and who is exempt by name, and how many in each of the
+ *  rest - a line for each, opening who is behind it by its categories. The absences are of the days; the rest is as it
+ *  is now, so a weekly of a week that is over has the absences alone */
+export function CadetStatusPart({ from, to }: { from: string; to: string }) {
+  const keys: CadetStatusKey[] = to < todayKey() ? ['away'] : ['away', 'exempt', 'nearLimit', 'noteTalks', 'committees', 'standing', 'experiences', 'company'];
+  return <CadetStatusLines ask={{ keys, from, to }} labels={{ away: `חיסורים ${shortDate(from)}-${shortDate(to)}` }} />;
 }

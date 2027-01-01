@@ -498,13 +498,16 @@ function managedDiscipline(actor: UserRow, status: 'active' | 'all' = 'active') 
   return { managed, byId, rows };
 }
 
+/** the subject a discipline record is counted under */
+export const disciplineCategory = (offense: string) => (offense.includes(' · ') ? offense.split(' · ')[0] : 'אחר');
+
 /** Discipline between two days (inclusive): how much, by subject, and by cadet. */
 function summarize(rows: RecordRow[], byId: Map<number, Cadet>, from: string, to: string): DisciplineSummary {
   const inRange = rows.filter((r) => r.occurred_on >= from && r.occurred_on <= to);
   const categories = new Map<string, number>();
   const cadets = new Map<number, { events: number; notes: number }>();
   for (const r of inRange) {
-    const category = r.offense.includes(' · ') ? r.offense.split(' · ')[0] : 'אחר';
+    const category = disciplineCategory(r.offense);
     categories.set(category, (categories.get(category) ?? 0) + 1);
     const e = cadets.get(r.cadet_id) ?? { events: 0, notes: 0 };
     e.events++;

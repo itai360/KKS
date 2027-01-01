@@ -19628,6 +19628,175 @@ button.save-state.save-now {
   }
 }
 
+/* a line or a number that opens a window is a button, and looks as the others do */
+button.panel-line {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+.panel-cell {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+/* the whole cell is pressed, not its number alone */
+td:has(> .panel-cell) {
+  position: relative;
+}
+.panel-cell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.panel-cell:active::after {
+  background: var(--hover);
+  mix-blend-mode: multiply;
+}
+@media (hover: hover) {
+  .panel-cell:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* who is behind a number about the cadets (CadetStatus.tsx): a category after another, a row for each cadet */
+.cst-modal .modal-body {
+  padding: 4px 0 12px;
+}
+.cst-group + .cst-group {
+  border-top: 1px solid var(--line);
+}
+.cst-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 20px 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+summary.cst-head {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+summary.cst-head::-webkit-details-marker {
+  display: none;
+}
+.cst-head > .grow {
+  min-width: 0;
+}
+.cst-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.cst-chev {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.cst-group[open] .cst-chev {
+  transform: rotate(180deg);
+}
+.cst-rows {
+  margin: 0;
+  padding: 0 0 8px;
+  list-style: none;
+}
+.cst-rows.is-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  padding-inline: 12px;
+}
+.cst-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 20px;
+  color: inherit;
+}
+.is-names .cst-row {
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.cst-row > .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cst-row .badge {
+  flex-shrink: 0;
+}
+.cst-name {
+  font-weight: 600;
+}
+.cst-detail {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cst-row:active {
+  background: var(--hover);
+}
+@media (hover: hover) {
+  .cst-row:hover,
+  summary.cst-head:hover {
+    background: var(--card-2);
+  }
+}
+.cst-none {
+  margin: 0;
+  padding: 14px 20px;
+}
+
+/* the statuses in the weekly and the briefing: who is absent or exempt is on the line itself, all of it read */
+.cst-lines .panel-line {
+  align-items: flex-start;
+}
+.cst-lines .panel-line > .dot {
+  margin-top: 7px;
+}
+.cst-lines .panel-line-detail {
+  overflow: visible;
+  font-size: 13px;
+  white-space: normal;
+}
+.cst-line-row {
+  display: block;
+  padding-block: 1px;
+}
+.cst-line-row b {
+  color: var(--ink);
+  font-weight: 600;
+}
+#weekly-cadet-status .panel-line {
+  padding-inline: 0;
+}
+/* the week's discipline: the count and each subject open who is behind them */
+.discipline-week {
+  border: 0;
+  padding: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+button.discipline-subject {
+  border: 0;
+  cursor: pointer;
+}
+
 /* the teams: a row each */
 .panel-table {
   width: 100%;

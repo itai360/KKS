@@ -7,6 +7,7 @@ import express, { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireCommander, type UserRow } from './auth';
 import { absenceSummary, absencesBetween, addCadetAbsence, deleteCadetAbsence } from './cadetAbsences';
+import { cadetStatuses, cadetStatusQuery } from './cadetStatus';
 import { isCommander } from './taskRepo';
 import {
   addExemption,
@@ -234,6 +235,8 @@ export function v3Router(): Router {
     res.json(absencesBetween(me(req), q.from, q.to));
   });
   r.delete('/cadet-absences/:id', (req, res) => res.json(evaluationFile(me(req), deleteCadetAbsence(me(req), id(req.params.id)))));
+  // who is behind a number about the cadets, by its categories
+  r.get('/cadet-status', (req, res) => res.json(cadetStatuses(me(req), cadetStatusQuery.parse(req.query))));
   r.get('/exemptions', (req, res) => res.json(listExemptions(me(req))));
   r.post('/cadets/:id/exemptions', (req, res) => {
     addExemption(me(req), id(req.params.id), req.body);

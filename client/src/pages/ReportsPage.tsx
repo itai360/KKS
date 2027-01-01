@@ -6,6 +6,7 @@ import { addDays, shortDate, startOfWeek, weekdayName, weekdayOf } from '@shared
 import { DISCIPLINE_NOTE_LIMIT } from '@shared/constants';
 import type { ActivityEntry, DayEndData, DisciplineLogEntry, DisciplineSummary, LookAheadData, WeeklyReport } from '@shared/types';
 import { CheckMark } from '../components/CheckMark';
+import { DisciplineOf, DisciplineSubjects } from '../components/DisciplineCard';
 import { ShareButton, useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer, revealDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
@@ -44,6 +45,7 @@ async function exportDiscipline(from?: string, to?: string): Promise<void> {
 /** The week's discipline among the cadets this user manages (the staff update it weekly). */
 function WeeklyDiscipline({ d, from, to }: { d: DisciplineSummary; from: string; to: string }) {
   const toast = useToast();
+  const [subject, setSubject] = useState<string | null>(null);
   const save = (a?: string, b?: string) => void exportDiscipline(a, b).catch((e: Error) => toast({ title: e.message, tone: 'red' }));
   return (
     <div className="card">
@@ -71,13 +73,10 @@ function WeeklyDiscipline({ d, from, to }: { d: DisciplineSummary; from: string;
         </div>
       ) : (
         <>
-          <div className="card-body row wrap gap-4">
-            {d.byCategory.map((c) => (
-              <span key={c.category} className="badge">
-                {c.category} {c.count}
-              </span>
-            ))}
+          <div className="card-body">
+            <DisciplineSubjects list={d.byCategory} onOpen={setSubject} />
           </div>
+          {subject && <DisciplineOf subject={subject} from={from} to={to} onClose={() => setSubject(null)} />}
           <div className="table-wrap">
             <table className="table">
               <thead>

@@ -3,8 +3,8 @@
 import { PageBack } from '../components/BackButton';
 import { useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { shortDate } from '@shared/dates';
 import type { BriefingData, ScheduleEvent } from '@shared/types';
+import { CadetStatusLines } from '../components/CadetStatus';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { TaskList } from '../components/TaskRow';
@@ -82,28 +82,13 @@ export function BriefingPage() {
           </div>
           <div className="col gap-16">
             <BriefEvents events={data.events} live={live} now={now} />
-            {data.exemptions.length > 0 && (
-              <div className="card">
-                <div className="card-head">
-                  <h3 className="grow">פטורים פעילים</h3>
-                  <span className="tiny mono muted">{data.exemptions.length}</span>
-                </div>
-                {data.exemptions.map((x) => (
-                  <div key={x.id} className="health" style={{ cursor: 'pointer' }} {...openable(() => navigate(`/cadets/${x.cadetId}`))}>
-                    <div className="grow">
-                      <div className="strong">
-                        {x.cadetName} <span className="small muted">{x.teamName}</span>
-                      </div>
-                      <div className="small">
-                        {x.subject}
-                        {x.details && ` - ${x.details}`}
-                      </div>
-                    </div>
-                    <span className="small muted">{x.until ? `עד ${shortDate(x.until)}` : 'עד להודעה חדשה'}</span>
-                  </div>
-                ))}
+            {/* who is absent today and who is exempt of what, so nobody remarks on what was allowed */}
+            <div className="card">
+              <div className="card-head">
+                <h3 className="grow">סטטוס צוערים</h3>
               </div>
-            )}
+              <CadetStatusLines ask={{ keys: ['away', 'exempt', 'noteTalks', 'experiences', 'company'] }} labels={{ away: 'נעדרים היום' }} />
+            </div>
             {/* the staff by person: the commander's - anyone else sees only their own, above */}
             {isCommander && (
               <div className="card">

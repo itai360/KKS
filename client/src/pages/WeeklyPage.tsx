@@ -12,7 +12,6 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { addDays, diffDays, shortDate, weekdayName } from '@shared/dates';
 import type { ExternalEvent, Task, WeekPunishments } from '@shared/types';
 import type { ProcedureOverview } from '@shared/procedures';
-import type { CadetAbsenceListed } from '@shared/absences';
 import { WEEKLY_DONE_LABELS, WEEKLY_KIND_LABELS, weeklySummaryText, type WeeklyBrief, type WeeklyHoldResult, type WeeklyItem, type WeeklyKind, type WeeklyTarget, type WeeklyView } from '@shared/weekly';
 import { CheckMark } from '../components/CheckMark';
 import { ask } from '../components/Confirm';
@@ -133,7 +132,6 @@ export function WeeklyPage() {
   const punishments = useApi<WeekPunishments>(data ? `/api/punishments?since=${window_.since}&until=${window_.until}` : null, ['cadets', 'settings']);
   // the cadets' status: the absences on those days, and on the days of the week itself
   const statusUntil = data && data.week.endDate > window_.until ? data.week.endDate : window_.until;
-  const absences = useApi<CadetAbsenceListed[]>(data ? `/api/cadet-absences?from=${window_.since}&to=${statusUntil}` : null, ['cadets']);
 
   if (loading && !data)
     return (
@@ -337,9 +335,8 @@ export function WeeklyPage() {
           <div className="col gap-6" id="weekly-cadet-status">
             <h3 className="small strong" style={{ margin: 0 }}>
               סטטוס צוערים
-              <span className="tiny muted"> · חיסורים {shortDate(window_.since)}-{shortDate(statusUntil)}</span>
             </h3>
-            <CadetStatusPart data={absences.data ?? null} error={absences.error} />
+            <CadetStatusPart from={window_.since} to={statusUntil} />
           </div>
         </Section>
 

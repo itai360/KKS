@@ -1,18 +1,19 @@
 // The commander's control panel (the overview, /overview): what the overview's own numbers do not hold - the cadets,
 // each team, how ready the coming week is, tomorrow, and what waits on other screens. Everything is read from what the
-// screens themselves keep, so a number here is the number there. The main events ahead are read apart (panelAhead):
-// they come from Google's calendars too, and the rest of the panel does not wait for them.
+// screens themselves keep, so a number here is the number there (who is behind a number of the cadets: cadetStatus.ts).
+// The main events ahead are read apart (panelAhead): they come from Google's calendars too, and the rest of the panel
+// does not wait for them.
 
 import { DISCIPLINE_NOTE_LIMIT } from '../../shared/constants';
 import { absenceWhat } from '../../shared/absences';
 import { addDays, diffDays, isDateKey, localDateKey } from '../../shared/dates';
-import { isCompanyRole } from '../../shared/observation';
 import { STAFF_CHECK_ITEMS } from '../../shared/staffChecks';
 import type { PanelAhead, PanelCadets, PanelData, PanelPrep, PanelTeam, StaffChecksBoard, Week } from '../../shared/types';
 import { unseenCount } from './alignment';
 import type { UserRow } from './auth';
 import { absencesBetween } from './cadetAbsences';
 import { listExemptions } from './cadets';
+import { COMPANY_TALK, openExperiences } from './cadetStatus';
 import { clock, getSettings, tz } from './core';
 import { db } from './db';
 import { disciplineOverview } from './discipline';
@@ -21,8 +22,6 @@ import { listEvents } from './schedule';
 import { staffChecksBoard } from './staffChecks';
 import { listCourseWeeks } from './weeks';
 
-/** the company commander's own talk: counted as theirs, not as the team's */
-const COMPANY_TALK = 'company_talk';
 /** how far ahead the main events are shown */
 const AHEAD_DAYS = 28;
 /** an announcement older than this is no longer waited for */
@@ -41,10 +40,7 @@ function cadetsNow(actor: UserRow, day: string, board: StaffChecksBoard, away: A
       .map((r) => [r.standing, r.n]),
   );
   const discipline = disciplineOverview(actor);
-  // ס' מ"פ and קב"ט are followed on the company commander's page, the rest on the experiences' - as those screens count them
-  const experiences = db()
-    .all<{ role: string; start_date: string; end_date: string }>("SELECT x.role, x.start_date, x.end_date FROM experiences x JOIN cadets c ON c.id = x.cadet_id WHERE c.status = 'active' AND x.status = 'planned'")
-    .map((x) => ({ company: isCompanyRole(x.role), phase: day < x.start_date ? 'planned' : day <= x.end_date ? 'active' : 'awaiting', start: x.start_date }));
+  const experiences = openExperiences(day);
   const field = experiences.filter((x) => !x.company);
   return {
     active: cadets.length,
@@ -63,7 +59,7 @@ function cadetsNow(actor: UserRow, day: string, board: StaffChecksBoard, away: A
     week: { events: discipline.week.events, notes: discipline.week.notes },
     experiences: {
       active: field.filter((x) => x.phase === 'active').length,
-      upcoming: field.filter((x) => x.phase === 'planned' && diffDays(x.start, day) <= 7).length,
+      upcoming: field.filter((x) => x.phase === 'soon').length,
       awaitingFeedback: field.filter((x) => x.phase === 'awaiting').length,
     },
     company: { active: experiences.filter((x) => x.company && x.phase === 'active').length, awaitingFeedback: experiences.filter((x) => x.company && x.phase === 'awaiting').length },

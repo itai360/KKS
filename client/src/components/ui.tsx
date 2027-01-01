@@ -235,7 +235,9 @@ export function Modal({
   });
 
   // on the page body: a dialog opened inside an animated card or a sticky column would otherwise
-  // stay inside that box's layer, under the phone's bottom bar
+  // stay inside that box's layer, under the phone's bottom bar. In full screen (the briefing) only what
+  // is inside the element shown is seen, so there it goes into it
+  const [within] = useState(() => document.fullscreenElement ?? document.body);
   return createPortal(
     <div className="modal-backdrop" ref={backdrop} onMouseDown={(e) => e.target === e.currentTarget && void tryClose.current()}>
       <div className={`modal${wide ? ' wide' : narrow ? ' narrow' : ''}${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref} tabIndex={-1}>
@@ -266,7 +268,7 @@ export function Modal({
         )}
       </div>
     </div>,
-    document.body,
+    within,
   );
 }
 

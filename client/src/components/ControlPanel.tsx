@@ -1,21 +1,22 @@
 // The commander's control panel (pages/DashboardPage.tsx): the numbers on top and the cards under them - how ready the
 // coming week is, the cadets, each team, the main events ahead and what waits on other screens. The same gauges are
-// always in the same place, a quiet one too, so a glance finds them; each is a line that opens the screen it counts.
+// always in the same place, a quiet one too, so a glance finds them; each is a line that opens the screen it counts -
+// and a number about the cadets opens the window with who is behind it (CadetStatus.tsx).
 
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ABSENCE_REASON_LABELS, DISCIPLINE_NOTE_LIMIT } from '@shared/constants';
+import { CADET_STATUS, NO_TEAM_ID, type CadetStatusKey, type StatusLight } from '@shared/cadetStatus';
+import { ABSENCE_REASON_LABELS } from '@shared/constants';
 import { diffDays, shortDate, weekdayName } from '@shared/dates';
 import { staffHealthLabel } from '@shared/taskLogic';
 import type { DashboardData, PanelAhead, PanelData, PanelTeam, PlanStatus, StaffStatus, Week } from '@shared/types';
 import { todayKey } from '../lib/format';
 import { useReloadWhileLoading } from '../lib/reloadWhileLoading';
 import { useApi } from '../lib/useApi';
+import { CadetStatusDialog, StatusLine, useCadetStatus, type StatusAsk } from './CadetStatus';
 import { RecordDiscipline } from './DisciplineCard';
 import { Icon } from './Icon';
 import { Bar, CountUp, Ring } from './ui';
-
-type Light = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'gray';
 
 const many = (n: number, one: string, more: string) => (n === 1 ? one : `${n} ${more}`);
 /** "נועה ברק, דן לוי ועוד 3" */
@@ -25,6 +26,10 @@ function inDays(date: string, today: string): string {
   const n = diffDays(date, today);
   return n <= 0 ? 'היום' : n === 1 ? 'מחר' : n === 2 ? 'בעוד יומיים' : `בעוד ${n} ימים`;
 }
+
+/** the cadets' statuses of the panel, asked for together: a tap on any of them opens at once */
+const CADETS: StatusAsk = { keys: ['away', 'exempt', 'standing', 'committees', 'nearLimit', 'noteTalks', 'discipline', 'experiences', 'company', 'talks'] };
+const AWAY_TODAY = 'נעדרים היום';
 
 // ---------------- the numbers on top ----------------
 
@@ -68,37 +73,25 @@ export function PanelTiles({ data, panel, onApprovals }: { data: DashboardData; 
   const toDecide = data.pendingApprovals + data.pendingRequests;
   const next = data.nextWeek ?? data.currentWeek;
   const away = panel?.cadets.away;
+  const [showAway, setShowAway] = useState(false);
   return (
     <div className="panel-tiles" role="group" aria-label="הקורס במספרים">
       <Tile n={s.overdue} icon="clock" label="באיחור" hint={s.overdue ? 'נדרש טיפול' : 'אין משימות באיחור'} tone="red" to="/tasks?scope=overdue" />
       <Tile n={toDecide} icon="stamp" label="לאישורך" hint={toDecide ? 'להחלטתך' : 'אין מה לאשר'} tone="blue" onClick={onApprovals} />
       <Tile n={s.today} icon="sun" label="לביצוע היום" hint="לסיום היום" to="/tasks?scope=today" />
       <Tile n={s.week} icon="calendar" label="לשבוע הקרוב" hint={`${s.doneThisWeek} הושלמו השבוע`} to="/tasks?scope=week" />
-      <Tile n={away ? away.length : null} icon="cap" label="צוערים נעדרים" hint={panel ? `מתוך ${panel.cadets.active}` : ''} to="/cadets" />
+      <Tile n={away ? away.length : null} icon="cap" label="צוערים נעדרים" hint={panel ? `מתוך ${panel.cadets.active}` : ''} onClick={() => setShowAway(true)} />
       {next ? (
         <Tile n={next.readiness} unit="%" icon="layers" label={data.nextWeek ? 'השבוע הבא' : 'השבוע'} hint={<>מוכנות<span className="hide-mobile"> - {next.name}</span></>} meter to={`/weeks/${next.id}`} />
       ) : (
         <Tile n={s.doneThisWeek} icon="check" label="הושלמו השבוע" hint="נסגרו מתחילת השבוע" to="/tasks?scope=done" />
       )}
+      {showAway && <CadetStatusDialog ask={CADETS} show="away" title={AWAY_TODAY} onClose={() => setShowAway(false)} />}
     </div>
   );
 }
 
-// ---------------- a gauge: a light, what it is, and its number ----------------
-
-function Line({ light, label, detail, value, to, children }: { light: Light; label: string; detail?: ReactNode; value: ReactNode; to: string; children?: ReactNode }) {
-  return (
-    <Link className={`panel-line${light === 'gray' ? ' is-quiet' : ''}`} to={to}>
-      <span className={`dot t-${light}`} aria-hidden="true" />
-      <span className="panel-line-main">
-        <span className="panel-line-label">{label}</span>
-        {detail && <span className="panel-line-detail">{detail}</span>}
-        {children}
-      </span>
-      <span className="panel-line-value">{value}</span>
-    </Link>
-  );
-}
+// ---------------- the cards ----------------
 
 function CardHead({ icon, title, to, more, children }: { icon: string; title: string; to?: string; more?: string; children?: ReactNode }) {
   return (
@@ -126,7 +119,7 @@ const Waiting = ({ rows }: { rows: number }) => (
 
 // ---------------- the week now, and the one being prepared ----------------
 
-const PLAN: Record<PlanStatus, { label: string; light: Light }> = {
+const PLAN: Record<PlanStatus, { label: string; light: StatusLight }> = {
   draft: { label: 'טיוטה', light: 'orange' },
   ready: { label: 'מוכנה להצגה', light: 'blue' },
   approved: { label: 'אושרה', light: 'green' },
@@ -168,22 +161,22 @@ export function PrepCard({ data, panel }: { data: DashboardData; panel: PanelDat
         p && (
           <div className="panel-lines">
             <div className="panel-lines-title">לקראת {p.name}</div>
-            {p.plan && <Line light={PLAN[p.plan].light} label="תוכנית השבוע" value={PLAN[p.plan].label} to={`/plans/${p.weekId}`} />}
-            <Line
+            {p.plan && <StatusLine light={PLAN[p.plan].light} label="תוכנית השבוע" value={PLAN[p.plan].label} to={`/plans/${p.weekId}`} />}
+            <StatusLine
               light={p.cr.done ? 'green' : p.cr.reviewerName ? 'orange' : 'gray'}
               label="CR לתוכניות"
               detail={p.cr.reviewerName}
               value={p.cr.done ? 'בוצע' : p.cr.reviewerName ? 'ממתין' : 'לא נבחר'}
               to={`/weeks/${p.weekId}`}
             />
-            <Line light={p.reviewed ? 'green' : 'orange'} label='אישור תוכניות עם המ"פ' value={p.reviewed ? 'בוצע' : 'טרם'} to={`/weeks/${p.weekId}`} />
-            <Line
+            <StatusLine light={p.reviewed ? 'green' : 'orange'} label='אישור תוכניות עם המ"פ' value={p.reviewed ? 'בוצע' : 'טרם'} to={`/weeks/${p.weekId}`} />
+            <StatusLine
               light={p.files.total === 0 ? 'gray' : p.files.ready === p.files.total ? 'green' : 'orange'}
               label='תיקי פעילות שאושרו ע"י המ"פ'
               value={p.files.total ? `${p.files.ready}/${p.files.total}` : 'אין'}
               to="/activity-files"
             />
-            {p.window && <Line light={PLAN[p.window].light} label="תוכנית תלת שבועית" value={PLAN[p.window].label} to={p.windowWeekId ? `/three-week/${p.windowWeekId}` : '/three-week'} />}
+            {p.window && <StatusLine light={PLAN[p.window].light} label="תוכנית תלת שבועית" value={PLAN[p.window].label} to={p.windowWeekId ? `/three-week/${p.windowWeekId}` : '/three-week'} />}
           </div>
         )
       )}
@@ -195,6 +188,10 @@ export function PrepCard({ data, panel }: { data: DashboardData; panel: PanelDat
 
 export function CadetsCard({ panel }: { panel: PanelData | undefined }) {
   const c = panel?.cadets;
+  useCadetStatus(CADETS);
+  const [open, setOpen] = useState<CadetStatusKey | null>(null);
+  // a line of the card: a tap opens who is behind it
+  const line = (key: CadetStatusKey) => ({ label: key === 'away' ? AWAY_TODAY : CADET_STATUS[key].label, onClick: () => setOpen(key) });
   return (
     <section className="card panel-cadets" aria-label="צוערים">
       <CardHead icon="cap" title="צוערים" to="/cadets" more="לכולם">
@@ -204,36 +201,30 @@ export function CadetsCard({ panel }: { panel: PanelData | undefined }) {
         <Waiting rows={8} />
       ) : (
         <div className="panel-lines">
-          <Line light={c.away.length ? 'orange' : 'green'} label="נעדרים היום" detail={names(c.away.map((a) => (a.reason ? `${a.name} (${a.reason})` : a.name)))} value={c.away.length} to={c.away.length === 1 ? `/cadets/${c.away[0].cadetId}` : '/cadets'} />
-          <Line light={c.exempt ? 'yellow' : 'gray'} label="עם פטור בתוקף" value={c.exempt} to="/cadets?exempt=1" />
-          <Line light={c.risk ? 'red' : c.watch ? 'yellow' : 'gray'} label="בסיכון / במעקב" value={`${c.risk} / ${c.watch}`} to="/evaluations?view=watch" />
-          <Line
-            light={c.committees.length ? 'red' : 'gray'}
-            label="ועדות שממתינות להחלטה"
-            detail={names(c.committees.map((m) => (m.meetingDate ? `${m.name} (${shortDate(m.meetingDate)})` : m.name)))}
-            value={c.committees.length}
-            to={c.committees.length === 1 ? `/evaluations/committee/${c.committees[0].id}` : '/evaluations?view=committee'}
-          />
-          <Line light={c.nearLimit.length ? 'red' : 'gray'} label={`עם ${DISCIPLINE_NOTE_LIMIT - 1} הערות משמעת ומעלה`} detail={names(c.nearLimit.map((x) => x.name))} value={c.nearLimit.length} to="/cadets?notes=1" />
-          <Line light={c.noteTalks ? 'orange' : 'gray'} label="הערות משמעת בלי שיחה" value={c.noteTalks} to="/cadets?notes=1" />
-          <Line light={c.week.notes ? 'orange' : c.week.events ? 'yellow' : 'gray'} label="אירועי משמעת השבוע" detail={c.week.notes ? `מתוכם ${many(c.week.notes, 'הערת משמעת אחת', 'הערות משמעת')}` : undefined} value={c.week.events} to="/procedures" />
-          <Line
+          <StatusLine {...line('away')} light={c.away.length ? 'orange' : 'green'} detail={names(c.away.map((a) => (a.reason ? `${a.name} (${a.reason})` : a.name)))} value={c.away.length} />
+          <StatusLine {...line('exempt')} light={c.exempt ? 'yellow' : 'gray'} value={c.exempt} />
+          <StatusLine {...line('standing')} light={c.risk ? 'red' : c.watch ? 'yellow' : 'gray'} value={`${c.risk} / ${c.watch}`} />
+          <StatusLine {...line('committees')} light={c.committees.length ? 'red' : 'gray'} detail={names(c.committees.map((m) => (m.meetingDate ? `${m.name} (${shortDate(m.meetingDate)})` : m.name)))} value={c.committees.length} />
+          <StatusLine {...line('nearLimit')} light={c.nearLimit.length ? 'red' : 'gray'} detail={names(c.nearLimit.map((x) => x.name))} value={c.nearLimit.length} />
+          <StatusLine {...line('noteTalks')} light={c.noteTalks ? 'orange' : 'gray'} value={c.noteTalks} />
+          <StatusLine {...line('discipline')} light={c.week.notes ? 'orange' : c.week.events ? 'yellow' : 'gray'} detail={c.week.notes ? `מתוכם ${many(c.week.notes, 'הערת משמעת אחת', 'הערות משמעת')}` : undefined} value={c.week.events} />
+          <StatusLine
+            {...line('experiences')}
             light={c.experiences.awaitingFeedback ? 'orange' : c.experiences.active ? 'blue' : 'gray'}
-            label="התנסויות שמחכות למשוב"
             detail={`${c.experiences.active} פעילות עכשיו · ${c.experiences.upcoming} בשבוע הקרוב`}
             value={c.experiences.awaitingFeedback}
-            to="/experiences"
           />
           {c.company.active + c.company.awaitingFeedback > 0 && (
-            <Line light={c.company.awaitingFeedback ? 'orange' : 'blue'} label={'ס\' מ"פ וקב"ט שמחכים למשוב'} detail={`${c.company.active} פעילים עכשיו`} value={c.company.awaitingFeedback} to="/company" />
+            <StatusLine {...line('company')} light={c.company.awaitingFeedback ? 'orange' : 'blue'} detail={`${c.company.active} פעילים עכשיו`} value={c.company.awaitingFeedback} />
           )}
           {c.talks.total > 0 && (
-            <Line light={c.talks.done === c.talks.total ? 'green' : 'blue'} label='שיחה אישית - מ"פ' value={`${c.talks.done}/${c.talks.total}`} to="/staff-checks">
+            <StatusLine {...line('talks')} light={c.talks.done === c.talks.total ? 'green' : 'blue'} value={`${c.talks.done}/${c.talks.total}`}>
               <Bar value={(100 * c.talks.done) / c.talks.total} tone="blue" label='שיחות אישיות שהמ"פ קיים' />
-            </Line>
+            </StatusLine>
           )}
         </div>
       )}
+      {open && <CadetStatusDialog ask={CADETS} show={open} title={line(open).label} onClose={() => setOpen(null)} />}
     </section>
   );
 }
@@ -273,8 +264,31 @@ const none = (
   </span>
 );
 
+/** what a team's number opens: where all its cadets stand, its discipline notes, or its tracking */
+const TEAM_ASK: Record<'cadets' | 'notes' | 'checks', { keys: CadetStatusKey[]; label: string }> = {
+  cadets: { keys: ['away', 'exempt', 'standing', 'committees', 'notes', 'experiences', 'company'], label: 'סטטוס הצוערים' },
+  notes: { keys: ['notes'], label: CADET_STATUS.notes.label },
+  checks: { keys: ['checks'], label: CADET_STATUS.checks.label },
+};
+
 export function TeamsCard({ data, panel }: { data: DashboardData; panel: PanelData | undefined }) {
   const navigate = useNavigate();
+  const [open, setOpen] = useState<{ team: PanelTeam; what: keyof typeof TEAM_ASK } | null>(null);
+  /** a number in the row: it opens its own window, the rest of the row - whoever commands the team */
+  const cell = (team: PanelTeam, what: keyof typeof TEAM_ASK, inside: ReactNode) => (
+    <button
+      type="button"
+      className="panel-cell"
+      aria-haspopup="dialog"
+      title={`${TEAM_ASK[what].label} - ${team.name}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        setOpen({ team, what });
+      }}
+    >
+      {inside}
+    </button>
+  );
   const rows = teamRows(data.staff, panel?.teams ?? []);
   return (
     <section className="card panel-teams" aria-label="הצוותים והסגל">
@@ -320,25 +334,29 @@ export function TeamsCard({ data, panel }: { data: DashboardData; panel: PanelDa
                   <td title={s ? staffHealthLabel(s.overdue) : undefined}>{s ? s.overdue ? <span className={`panel-count t-${s.overdue > 1 ? 'red' : 'orange'}`}>{s.overdue}</span> : <span className="muted">0</span> : none}</td>
                   <td className="is-wide">{s ? s.open : none}</td>
                   <td>
-                    {t ? (
-                      <>
-                        {t.cadets}
-                        {t.away > 0 && <span className="panel-table-sub text-orange">{many(t.away, 'נעדר אחד', 'נעדרים')}</span>}
-                      </>
-                    ) : (
-                      none
-                    )}
+                    {t
+                      ? cell(
+                          t,
+                          'cadets',
+                          <>
+                            {t.cadets}
+                            {t.away > 0 && <span className="panel-table-sub text-orange">{many(t.away, 'נעדר אחד', 'נעדרים')}</span>}
+                          </>,
+                        )
+                      : none}
                   </td>
-                  <td>{t ? t.notes || <span className="muted">0</span> : none}</td>
+                  <td>{t ? t.notes ? cell(t, 'notes', t.notes) : <span className="muted">0</span> : none}</td>
                   <td className="is-meter">
-                    {pct === null ? (
-                      none
-                    ) : (
-                      <span className="panel-meter">
-                        <Bar value={pct} tone="blue" label={`מעקב על צוערים - ${name}`} />
-                        <span>{pct}%</span>
-                      </span>
-                    )}
+                    {t && pct !== null
+                      ? cell(
+                          t,
+                          'checks',
+                          <span className="panel-meter">
+                            <Bar value={pct} tone="blue" label={`מעקב על צוערים - ${name}`} />
+                            <span>{pct}%</span>
+                          </span>,
+                        )
+                      : none}
                   </td>
                 </tr>
               );
@@ -347,8 +365,9 @@ export function TeamsCard({ data, panel }: { data: DashboardData; panel: PanelDa
         </table>
       )}
       <p className="panel-table-note tiny muted">
-        משמעת - סך הערות המשמעת בצוות. מעקב - כמה מהמשבצות של הצוות ב<Link to="/staff-checks">מעקב על צוערים</Link> סומנו.
+        משמעת - סך הערות המשמעת בצוות. מעקב - כמה מהמשבצות של הצוות ב<Link to="/staff-checks">מעקב על צוערים</Link> סומנו. לחיצה על מספר של צוות פותחת את הצוערים שמאחוריו.
       </p>
+      {open && <CadetStatusDialog ask={{ keys: TEAM_ASK[open.what].keys, team: open.team.id ?? NO_TEAM_ID }} title={`${TEAM_ASK[open.what].label} - ${open.team.name}`} onClose={() => setOpen(null)} />}
     </section>
   );
 }
@@ -418,7 +437,7 @@ export function WaitingCard({ panel }: { panel: PanelData | undefined }) {
       <CardHead icon="inbox" title="ממתין במסכים אחרים" />
       <div className="panel-lines">
         {panel.waiting.map((w) => (
-          <Line key={w.key} light="orange" label={w.label} value={w.n} to={w.link} />
+          <StatusLine key={w.key} light="orange" label={w.label} value={w.n} to={w.link} />
         ))}
       </div>
     </section>
