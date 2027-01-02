@@ -46,6 +46,7 @@ import {
 } from './cadets';
 import { badRequest, clock, config, notFound, tz } from './core';
 import { setGradeSheetLink, writeGradesToSheet } from './gradeSheet';
+import { lookAtRosterSheet } from './rosterSheet';
 import { gradeLiveStatus, lookAtGradeSheet, readGradeSheetNow, setGradeSheetLive, takeFromGradeSheet } from './gradeLive';
 import { createEntry, deleteEntry, listEntries, markEntrySent, updateEntry } from './entries';
 import { currentSlot, db } from './db';
@@ -229,13 +230,22 @@ export function v3Router(): Router {
   r.get('/punishments/cadets/:id', (req, res) => res.json(cadetPunishments(me(req), id(req.params.id))));
   // a cadet's absences (the "+"): how many so far, a new one, and taking one away (from the evaluation file)
   r.get('/cadets/:id/absences/summary', (req, res) => res.json(absenceSummary(id(req.params.id))));
-  r.post('/cadet-absences', (req, res) => res.json(addCadetAbsence(me(req), req.body)));
+  // (and the שבצ״ק table in Google follows at once - rosterSheet.ts)
+  r.post('/cadet-absences', (req, res) => {
+    const added = addCadetAbsence(me(req), req.body);
+    lookAtRosterSheet(0);
+    res.json(added);
+  });
   // the absences on the days of a weekly: the cadets' status
   r.get('/cadet-absences', (req, res) => {
     const q = z.object({ from: z.string().refine(isDateKey), to: z.string().refine(isDateKey) }).parse(req.query);
     res.json(absencesBetween(me(req), q.from, q.to));
   });
-  r.delete('/cadet-absences/:id', (req, res) => res.json(evaluationFile(me(req), deleteCadetAbsence(me(req), id(req.params.id)))));
+  r.delete('/cadet-absences/:id', (req, res) => {
+    const cadetId = deleteCadetAbsence(me(req), id(req.params.id));
+    lookAtRosterSheet(0);
+    res.json(evaluationFile(me(req), cadetId));
+  });
   // who is behind a number about the cadets, by its categories
   r.get('/cadet-status', (req, res) => res.json(cadetStatuses(me(req), cadetStatusQuery.parse(req.query))));
   // where each cadet is today: the output from the cadets' card

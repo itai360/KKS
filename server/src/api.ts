@@ -140,6 +140,7 @@ import {
 } from './weeks';
 import { createTrack, deleteTrack, getTrack, listTracks, trackWithPrevious, updateTrack } from './tracks';
 import { trackLeadHistory } from './trackLeads';
+import { rosterSheetStatus, setRosterSheetLink, updateRosterSheetNow } from './rosterSheet';
 import { disconnectGradeSheet, finishSheetConnect, gradeSheetConnectUrl, gradeSheetStatus, setGradeSheetLink, sheetRequestWaiting, takeSheetRequest } from './gradeSheet';
 
 import { publicOrigin as origin } from './publicOrigin';
@@ -367,7 +368,8 @@ export function apiRouter(): Router {
     if (sheet) {
       void (async () => {
         const q = req.query as Record<string, string | undefined>;
-        const back = (result: string) => res.redirect(303, `/staff-checks?sheet=${result}`);
+        // started from the שבצ״ק table (rosterSheet.ts): back to it
+        const back = (result: string) => res.redirect(303, sheet.back === 'roster' ? `/overview?roster=${result}` : `/staff-checks?sheet=${result}`);
         if (!req.user || req.user.id !== sheet.userId) return back('denied');
         if (q.error || !q.code) return back('cancelled');
         try {
@@ -1191,6 +1193,27 @@ export function apiRouter(): Router {
     sheetHere();
     disconnectGradeSheet();
     res.json(gradeSheetStatus(me(req)));
+  });
+
+  // the branch's שבצ״ק table in Google (rosterSheet.ts): its link, connecting the account that writes it, and "now"
+  const rosterHere = () => {
+    if (currentSlot()) throw badRequest('טבלת השבצ״ק מחוברת בקורס הנוכחי');
+  };
+  r.get('/roster-sheet', requireCommander, (_req, res) => res.json(rosterSheetStatus()));
+  r.put('/roster-sheet', requireCommander, async (req, res) => {
+    rosterHere();
+    setRosterSheetLink(z.object({ url: z.string().max(500) }).parse(req.body).url);
+    await updateRosterSheetNow();
+    res.json(rosterSheetStatus());
+  });
+  r.post('/roster-sheet/now', requireCommander, async (_req, res) => {
+    rosterHere();
+    await updateRosterSheetNow();
+    res.json(rosterSheetStatus());
+  });
+  r.post('/roster-sheet/connect', requireCommander, (req, res) => {
+    rosterHere();
+    res.json({ url: gradeSheetConnectUrl(me(req), origin(req), 'roster') });
   });
 
   r.get('/google/calendar', async (req, res) => res.json(await googleStatus(me(req))));

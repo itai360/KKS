@@ -21,7 +21,7 @@ const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/drive'];
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 const WAIT_MS = 10 * 60_000;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const GSHEET = 'application/vnd.google-apps.spreadsheet';
+export const GSHEET = 'application/vnd.google-apps.spreadsheet';
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 let http: Fetch = (url, init) => fetch(url, init);
@@ -86,14 +86,15 @@ export function setGradeSheetLink(link: string): void {
 
 // ---------------- connecting ----------------
 
-/** the address of Google's sign-in for connecting the sheet; what comes back is matched to this person */
-export function gradeSheetConnectUrl(actor: UserRow, origin: string): string {
+/** the address of Google's sign-in for connecting the sheet; what comes back is matched to this person - and goes back
+ *  to where it started: the grade sheet's card, or the שבצ״ק table's (rosterSheet.ts), which the same account writes */
+export function gradeSheetConnectUrl(actor: UserRow, origin: string, back: '' | 'roster' = ''): string {
   if (!driveAvailable()) throw new HttpError(503, 'החיבור ל-Google עוד לא הוגדר בשרת (GOOGLE_CLIENT_ID ו-GOOGLE_CLIENT_SECRET).');
-  if (!row()?.file_id) throw badRequest('קודם מדביקים את הקישור לגליון הציונים');
+  if (!back && !row()?.file_id) throw badRequest('קודם מדביקים את הקישור לגליון הציונים');
   const state = randomBytes(24).toString('base64url');
   const verifier = randomBytes(48).toString('base64url');
   db().run('DELETE FROM grade_sheet_requests WHERE expires_at < ?', nowIso());
-  db().run('INSERT INTO grade_sheet_requests(state_hash, user_id, verifier, expires_at) VALUES (?, ?, ?, ?)', sha(state), actor.id, verifier, new Date(clock.now().getTime() + WAIT_MS).toISOString());
+  db().run('INSERT INTO grade_sheet_requests(state_hash, user_id, verifier, expires_at, back) VALUES (?, ?, ?, ?, ?)', sha(state), actor.id, verifier, new Date(clock.now().getTime() + WAIT_MS).toISOString(), back);
   const q = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
     redirect_uri: driveRedirectUri(origin),
@@ -114,13 +115,13 @@ export function sheetRequestWaiting(state: string): boolean {
   return !!state && !!db().get('SELECT 1 FROM grade_sheet_requests WHERE state_hash = ?', sha(state));
 }
 
-export function takeSheetRequest(state: string): { userId: number; verifier: string } | null {
+export function takeSheetRequest(state: string): { userId: number; verifier: string; back: string } | null {
   if (!state) return null;
-  const r = db().get<{ user_id: number; verifier: string; expires_at: string }>('SELECT * FROM grade_sheet_requests WHERE state_hash = ?', sha(state));
+  const r = db().get<{ user_id: number; verifier: string; expires_at: string; back: string }>('SELECT * FROM grade_sheet_requests WHERE state_hash = ?', sha(state));
   if (!r) return null;
   db().run('DELETE FROM grade_sheet_requests WHERE state_hash = ?', sha(state));
   if (r.expires_at < nowIso()) return null;
-  return { userId: r.user_id, verifier: r.verifier };
+  return { userId: r.user_id, verifier: r.verifier, back: r.back };
 }
 
 const emailOf = (idToken: string | undefined): string => {
@@ -191,15 +192,29 @@ async function accessToken(r: SheetRow): Promise<string> {
   return token.value;
 }
 
-class SheetError extends Error {}
+/** what went wrong, in words the staff can act on */
+export class SheetError extends Error {}
 
 async function google(r: SheetRow, url: string, init: RequestInit = {}): Promise<Response> {
   const res = await http(url, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${await accessToken(r)}` } });
   if (res.ok) return res;
   if (res.status === 404) throw new SheetError('הגליון לא נמצא - אולי הקישור השתנה, או שלחשבון המחובר אין גישה אליו');
-  if (res.status === 403) throw new SheetError('לחשבון המחובר אין הרשאה לערוך את הגליון');
+  if (res.status === 403) {
+    // the app's own project in Google Cloud, not the account
+    if (/SERVICE_DISABLED|has not been used in project/.test(await res.text().catch(() => ''))) throw new SheetError('צריך להפעיל את Google Sheets API ב-Google Cloud, בפרויקט של האפליקציה');
+    throw new SheetError('לחשבון המחובר אין הרשאה לערוך את הגליון');
+  }
   if (res.status === 401) throw new SheetError('החיבור ל-Google פג - צריך לחבר מחדש');
   throw new SheetError(`Google לא אפשר לכתוב כרגע (${res.status}) - אפשר לנסות שוב`);
+}
+
+/** the account connected for the course's sheets */
+export const sheetAccount = (): { connected: boolean; email: string } => ({ connected: !!row()?.refresh_token, email: row()?.email ?? '' });
+/** a request to Google as that account; what goes wrong is thrown as a SheetError */
+export async function asSheetAccount(url: string, init?: RequestInit): Promise<Response> {
+  const r = row();
+  if (!r?.refresh_token) throw new SheetError('צריך לחבר חשבון Google');
+  return google(r, url, init);
 }
 
 interface FileMeta {
@@ -225,7 +240,7 @@ async function checkSheet(): Promise<void> {
   }
 }
 
-const quoted = (title: string) => `'${title.replace(/'/g, "''")}'`;
+export const quoted = (title: string) => `'${title.replace(/'/g, "''")}'`;
 
 /**
  * A grade into the sheet: the cadet's row (by personal number, or by name), the column by its header.

@@ -48,6 +48,13 @@ export function staysIn(friday: string): boolean {
     .some((e) => STAYS_WORDS.test(e.title));
 }
 
+/** the same, by the planning calendar too (as it was last read) */
+export async function staysForWeekend(friday: string): Promise<boolean> {
+  if (staysIn(friday)) return true;
+  const plan = await namedCalendarEvents(PLANNING_CALENDAR, addDays(friday, -1), addDays(friday, 1));
+  return plan.events.some((e) => STAYS_WORDS.test(e.title));
+}
+
 const hoursWord = (h: number) => (h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : h === 0.5 ? 'חצי שעה' : `${h} שעות`);
 
 const sentOn = new Set<string>();

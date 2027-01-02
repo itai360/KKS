@@ -19512,6 +19512,37 @@ summary.cst-head::-webkit-details-marker {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
+/* the branch's table in Google, in the שבצ״ק window (components/RosterSheet.tsx) */
+.roster-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.roster-sheet-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.roster-sheet-line > .grow {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.roster-sheet-facts {
+  display: block;
+  font-size: 13px;
+}
+.roster-sheet-error {
+  color: var(--red-ink);
+}
+.roster-sheet-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 /* the lists of the day ("שבצ״ק", "פלט"): the totals, then a group after a group */
 .places-total {
   display: flex;

@@ -28,6 +28,7 @@ import { saveSheet } from '../lib/sheet';
 import { useApi } from '../lib/useApi';
 import { addAbsence } from './AbsenceReport';
 import { Icon } from './Icon';
+import { RosterSheetBar, useRosterReturn } from './RosterSheet';
 import { useToast } from './Toasts';
 import { ErrorBox, Modal } from './ui';
 
@@ -38,6 +39,7 @@ const LIGHT: Record<Place, string> = { away: 'orange', role: 'blue', broad: 'blu
 export function PlacesButtons() {
   const { isCommander } = useSession();
   const [open, setOpen] = useState<'roster' | 'places' | null>(null);
+  useRosterReturn(() => setOpen('roster'));
   return (
     <>
       <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label="שבצ״ק: חיסורי הצוערים היום" onClick={() => setOpen('roster')}>
@@ -82,6 +84,7 @@ function PlacesDialog({ onClose }: { onClose: () => void }) {
 }
 
 function RosterDialog({ onClose }: { onClose: () => void }) {
+  const { isCommander } = useSession();
   return (
     <DayDialog
       title="שבצ״ק"
@@ -93,7 +96,12 @@ function RosterDialog({ onClose }: { onClose: () => void }) {
       }}
       onClose={onClose}
     >
-      {(d) => <RosterList roster={rosterOf(d)} />}
+      {(d) => (
+        <>
+          {isCommander && <RosterSheetBar onLeave={onClose} />}
+          <RosterList roster={rosterOf(d)} />
+        </>
+      )}
     </DayDialog>
   );
 }

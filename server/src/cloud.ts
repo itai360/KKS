@@ -23,6 +23,7 @@ import { runAutomation } from './automation';
 import { syncTaskEvents } from './taskGoogle';
 import { fridayExitHours } from './exitHours';
 import { gradeSheetSettled, holdLiveReadings, lookAtGradeSheet, putLiveReading } from './gradeLive';
+import { holdRosterSheet, keepRosterSheet, lookAtRosterSheet, rosterSheetSettled } from './rosterSheet';
 import { clock, config, nowIso } from './core';
 import { db, openDb } from './db';
 import { calendarReadsSettled } from './calendar';
@@ -199,6 +200,7 @@ async function prepare(maxAge: number): Promise<boolean> {
     );
     setSnapshotProvider(snapshots);
     holdLiveReadings();
+    holdRosterSheet();
     app = createApp();
   }
   const recent = await ensureFresh(maxAge);
@@ -206,6 +208,8 @@ async function prepare(maxAge: number): Promise<boolean> {
   // that could not be saved - someone else saved first - comes again with the next reading)
   const unsaved = changes();
   putLiveReading();
+  // and how the last update of the שבצ״ק table went (rosterSheet.ts)
+  keepRosterSheet();
   if (changes() !== unsaved && !(await save())) await ensureFresh(0);
   // deadlines, reminders and recurring tasks: there is no always-on scheduler here
   if (Date.now() - lastAutomation > 60_000) {
@@ -219,6 +223,8 @@ async function prepare(maxAge: number): Promise<boolean> {
     await fridayExitHours(clock.now()).catch((e) => console.error('[exit hours]', e));
     // a snapshot of the database every half hour while people work (settings -> backups)
     if (snapshots?.autoDue(clock.now().getTime(), version)) await snapshots.take('auto').catch((e) => console.error('[snapshots]', e));
+    // the שבצ״ק table in Google, by the absences now
+    lookAtRosterSheet(45_000);
     if (changes() !== before && !(await save())) await ensureFresh(0);
     lookAtGradeSheet(45_000);
   }
@@ -378,8 +384,9 @@ export async function handler(req: IncomingMessage, res: ServerResponse): Promis
   else if (total > 1500) console.warn(`[slow] ${req.method} ${req.url} ${res.statusCode} ${total}ms (queued ${started ? started - arrived : total}ms, storage ${storageMs}ms)`);
   try {
     const { waitUntil } = await import('@vercel/functions');
-    // web pushes still going out, big Google calendars and the grade sheet still being read in the background
-    waitUntil(Promise.all([pushesSettled(), calendarReadsSettled(), gradeSheetSettled()]));
+    // web pushes still going out, big Google calendars and the grade sheet still being read in the background, and
+    // the שבצ״ק table still being written
+    waitUntil(Promise.all([pushesSettled(), calendarReadsSettled(), gradeSheetSettled(), rosterSheetSettled()]));
   } catch {
     /* not on Vercel */
   }
