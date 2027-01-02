@@ -146,7 +146,7 @@ function standing(ctx: Ctx): CadetStatusView {
   return {
     key: 'standing',
     light: risk ? 'red' : watch ? 'yellow' : 'gray',
-    value: `${risk} / ${watch}`,
+    value: String(files.length),
     n: files.length,
     groups: (['risk', 'watch'] as const)
       .map((s): CadetStatusGroup => ({

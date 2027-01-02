@@ -289,7 +289,7 @@ describe('dashboard and reports', () => {
     expect(d.stats).toMatchObject({ today: 1, overdue: 1, week: 2, doneThisWeek: 1 });
     const kinds = d.attention.map((a: { kind: string; title: string }) => `${a.kind}:${a.title}`);
     expect(kinds).toEqual(expect.arrayContaining(['overdue:באיחור', 'due_soon:היום', 'stale:בניית שיעור התקפה']));
-    expect(d.attention.find((a: { taskId: number }) => a.taskId === stale).subtitle).toBe('לא עודכן במשך 4 ימים');
+    expect(d.attention.find((a: { taskId: number }) => a.taskId === stale).subtitle).toBe('עדכון אחרון לפני 4 ימים');
     expect(d.attention.find((a: { taskId: number }) => a.taskId === quiet)).toBeUndefined();
     expect(d.staff.find((s: { userId: number }) => s.userId === c.ids.s2)).toMatchObject({ open: 2, overdue: 1 });
     // a staff member's overview is their own

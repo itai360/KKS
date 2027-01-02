@@ -625,8 +625,7 @@ html[data-scrolled] .topbar {
   font-weight: 600;
   letter-spacing: -0.015em;
 }
-.card-head > svg,
-.card-head .dashboard-section-icon svg {
+.card-head > svg {
   color: var(--tint);
 }
 .card-body {
@@ -991,23 +990,17 @@ a.badge {
   color: var(--muted);
   letter-spacing: 0;
 }
-.stat-num,
-.dashboard-stats .stat-num {
+.stat-num {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
-.stat-heading > svg {
-  color: var(--tint);
-}
-.stat.alert,
-.dashboard-stats .stat.alert {
+.stat.alert {
   background: var(--card);
   border: none;
 }
 .stat.alert .stat-num,
-.stat.alert .stat-label,
-.dashboard-stats .stat.alert .stat-heading > svg {
+.stat.alert .stat-label {
   color: var(--red);
 }
 .count-tap {
@@ -1168,9 +1161,6 @@ a.badge {
   border-radius: 50%;
   align-self: center;
 }
-.dashboard-stats .stat.alert {
-  box-shadow: none;
-}
 .announce,
 .dform-intro,
 .dsec-lessons {
@@ -1201,11 +1191,6 @@ a.badge {
 }
 
 /* a quiet card where the old one had a frame */
-.dashboard-command-details {
-  border: none;
-  border-radius: var(--radius);
-  background: var(--card);
-}
 .qa-field {
   border: none;
   background: var(--fill);

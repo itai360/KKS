@@ -304,6 +304,19 @@ export function Empty({ title, text, icon = 'check', mark }: { title: string; te
   );
 }
 
+/** several short facts about one thing, each on its own: a space between them, and the last of them gives way first */
+export function Facts({ items, className }: { items: ReactNode[]; className?: string }) {
+  const shown = items.filter((x) => x !== null && x !== undefined && x !== false && x !== '');
+  if (!shown.length) return null;
+  return (
+    <span className={`facts${className ? ` ${className}` : ''}`}>
+      {shown.map((x, i) => (
+        <span key={i}>{x}</span>
+      ))}
+    </span>
+  );
+}
+
 export function Loading({ rows = 3 }: { rows?: number }) {
   return (
     <div className="list" role="status" aria-busy="true" aria-label="טוען">

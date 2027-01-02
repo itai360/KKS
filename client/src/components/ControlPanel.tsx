@@ -16,7 +16,7 @@ import { useApi } from '../lib/useApi';
 import { CadetStatusDialog, StatusLine, useCadetStatus, type StatusAsk } from './CadetStatus';
 import { RecordDiscipline } from './DisciplineCard';
 import { Icon } from './Icon';
-import { Bar, CountUp, Ring } from './ui';
+import { Bar, Facts, Ring } from './ui';
 
 const many = (n: number, one: string, more: string) => (n === 1 ? one : `${n} ${more}`);
 /** "נועה ברק, דן לוי ועוד 3" */
@@ -33,7 +33,8 @@ const AWAY_TODAY = 'נעדרים היום';
 
 // ---------------- the numbers on top ----------------
 
-function Tile({ n, unit, icon, label, hint, tone, meter, to, onClick }: { n: number | null; unit?: string; icon: string; label: string; hint: ReactNode; tone?: 'red' | 'blue'; meter?: boolean; to?: string; onClick?: () => void }) {
+/** hint: what the number does not say by itself (out of how many); most need none */
+function Tile({ n, unit, icon, label, hint, tone, to, onClick }: { n: number | null; unit?: string; icon: string; label: string; hint?: string; tone?: 'red' | 'blue'; to?: string; onClick?: () => void }) {
   const inside = (
     <>
       <span className="panel-tile-head">
@@ -47,13 +48,12 @@ function Tile({ n, unit, icon, label, hint, tone, meter, to, onClick }: { n: num
           </span>
         ) : (
           <>
-            <CountUp value={n} />
+            {n}
             {unit}
           </>
         )}
       </span>
-      {meter && n !== null && <Bar value={n} label={label} />}
-      <span className="panel-tile-hint">{hint}</span>
+      {hint && <span className="panel-tile-hint">{hint}</span>}
     </>
   );
   const cls = `card panel-tile${tone && n ? ` is-${tone}` : ''}`;
@@ -76,17 +76,49 @@ export function PanelTiles({ data, panel, onApprovals }: { data: DashboardData; 
   const [showAway, setShowAway] = useState(false);
   return (
     <div className="panel-tiles" role="group" aria-label="הקורס במספרים">
-      <Tile n={s.overdue} icon="clock" label="באיחור" hint={s.overdue ? 'נדרש טיפול' : 'אין משימות באיחור'} tone="red" to="/tasks?scope=overdue" />
-      <Tile n={toDecide} icon="stamp" label="לאישורך" hint={toDecide ? 'להחלטתך' : 'אין מה לאשר'} tone="blue" onClick={onApprovals} />
-      <Tile n={s.today} icon="sun" label="לביצוע היום" hint="לסיום היום" to="/tasks?scope=today" />
+      <Tile n={s.overdue} icon="clock" label="באיחור" tone="red" to="/tasks?scope=overdue" />
+      <Tile n={toDecide} icon="stamp" label="לאישורך" tone="blue" onClick={onApprovals} />
+      <Tile n={s.today} icon="sun" label="לביצוע היום" to="/tasks?scope=today" />
       <Tile n={s.week} icon="calendar" label="לשבוע הקרוב" hint={`${s.doneThisWeek} הושלמו השבוע`} to="/tasks?scope=week" />
-      <Tile n={away ? away.length : null} icon="cap" label="צוערים נעדרים" hint={panel ? `מתוך ${panel.cadets.active}` : ''} onClick={() => setShowAway(true)} />
+      <Tile n={away ? away.length : null} icon="cap" label="צוערים נעדרים" hint={panel ? `מתוך ${panel.cadets.active}` : ' '} onClick={() => setShowAway(true)} />
       {next ? (
-        <Tile n={next.readiness} unit="%" icon="layers" label={data.nextWeek ? 'השבוע הבא' : 'השבוע'} hint={<>מוכנות<span className="hide-mobile"> - {next.name}</span></>} meter to={`/weeks/${next.id}`} />
+        <Tile n={next.readiness} unit="%" icon="layers" label={data.nextWeek ? 'השבוע הבא' : 'השבוע'} hint="מוכנות" to={`/weeks/${next.id}`} />
       ) : (
-        <Tile n={s.doneThisWeek} icon="check" label="הושלמו השבוע" hint="נסגרו מתחילת השבוע" to="/tasks?scope=done" />
+        <Tile n={s.doneThisWeek} icon="check" label="הושלמו השבוע" to="/tasks?scope=done" />
       )}
       {showAway && <CadetStatusDialog ask={CADETS} show="away" title={AWAY_TODAY} onClose={() => setShowAway(false)} />}
+    </div>
+  );
+}
+
+/** the staff's own tasks in numbers, the same tiles */
+export function OwnTiles({ data, userId }: { data: DashboardData; userId: number }) {
+  const s = data.stats;
+  const to = (scope: string) => `/tasks?scope=${scope}&owner=${userId}`;
+  return (
+    <div className="panel-tiles is-own" role="group" aria-label="המשימות שלך במספרים">
+      <Tile n={s.overdue} icon="clock" label="באיחור" tone="red" to={to('overdue')} />
+      <Tile n={s.today} icon="sun" label="לביצוע היום" to={to('today')} />
+      <Tile n={s.week} icon="calendar" label="לשבוע הקרוב" to={to('week')} />
+      <Tile n={s.doneThisWeek} icon="check" label="הושלמו השבוע" to={to('done')} />
+    </div>
+  );
+}
+
+/** the panel's shape while it is first read: the same tiles and cards, so nothing moves when it comes */
+export function PanelLoading({ own }: { own: boolean }) {
+  return (
+    <div className="col gap-16" role="status" aria-busy="true" aria-label="טוען">
+      <div className={`panel-tiles${own ? ' is-own' : ''}`}>
+        {Array.from({ length: own ? 4 : 6 }, (_, i) => (
+          <div key={i} className="skeleton panel-tile-wait" />
+        ))}
+      </div>
+      <div className={`panel-grid is-wait${own ? ' is-own' : ''}`}>
+        {Array.from({ length: own ? 2 : 3 }, (_, i) => (
+          <div key={i} className="skeleton" />
+        ))}
+      </div>
     </div>
   );
 }
@@ -102,7 +134,6 @@ function CardHead({ icon, title, to, more, children }: { icon: string; title: st
       {to && (
         <Link className="btn btn-ghost btn-sm" to={to}>
           {more}
-          <Icon name="chevronLeft" size={15} />
         </Link>
       )}
     </div>
@@ -129,14 +160,12 @@ function WeekRow({ label, w }: { label: string; w: Week }) {
   return (
     <Link className="panel-week" to={`/weeks/${w.id}`}>
       <span className="grow">
-        <span className="tiny muted">
-          {label} · {shortDate(w.startDate)}-{shortDate(w.endDate)}
-        </span>
+        <Facts className="tiny muted" items={[label, `${shortDate(w.startDate)}-${shortDate(w.endDate)}`]} />
         <b>{w.name}</b>
-        <span className="tiny muted">
-          {w.leadName ?? 'בלי אחראי שבוע'} · {w.totalTasks ? `${w.doneTasks}/${w.totalTasks} משימות` : 'אין משימות'}
-          {w.overdueTasks > 0 && <span className="text-red"> · {w.overdueTasks} באיחור</span>}
-        </span>
+        <Facts
+          className="tiny muted"
+          items={[w.leadName ?? 'בלי אחראי שבוע', w.totalTasks ? `${w.doneTasks}/${w.totalTasks} משימות` : 'אין משימות', w.overdueTasks > 0 && <span className="text-red">{w.overdueTasks} באיחור</span>]}
+        />
       </span>
       <Ring value={w.readiness} size={52} tone={w.totalTasks ? undefined : 'gray'} />
     </Link>
@@ -156,7 +185,7 @@ export function PrepCard({ data, panel }: { data: DashboardData; panel: PanelDat
         </div>
       )}
       {!panel ? (
-        <Waiting rows={3} />
+        <Waiting rows={5} />
       ) : (
         p && (
           <div className="panel-lines">
@@ -203,7 +232,7 @@ export function CadetsCard({ panel }: { panel: PanelData | undefined }) {
         <div className="panel-lines">
           <StatusLine {...line('away')} light={c.away.length ? 'orange' : 'green'} detail={names(c.away.map((a) => (a.reason ? `${a.name} (${a.reason})` : a.name)))} value={c.away.length} />
           <StatusLine {...line('exempt')} light={c.exempt ? 'yellow' : 'gray'} value={c.exempt} />
-          <StatusLine {...line('standing')} light={c.risk ? 'red' : c.watch ? 'yellow' : 'gray'} value={`${c.risk} / ${c.watch}`} />
+          <StatusLine {...line('standing')} light={c.risk ? 'red' : c.watch ? 'yellow' : 'gray'} detail={<Facts items={[c.risk > 0 && `${c.risk} בסיכון`, c.watch > 0 && `${c.watch} במעקב`]} />} value={c.risk + c.watch} />
           <StatusLine {...line('committees')} light={c.committees.length ? 'red' : 'gray'} detail={names(c.committees.map((m) => (m.meetingDate ? `${m.name} (${shortDate(m.meetingDate)})` : m.name)))} value={c.committees.length} />
           <StatusLine {...line('nearLimit')} light={c.nearLimit.length ? 'red' : 'gray'} detail={names(c.nearLimit.map((x) => x.name))} value={c.nearLimit.length} />
           <StatusLine {...line('noteTalks')} light={c.noteTalks ? 'orange' : 'gray'} value={c.noteTalks} />
@@ -211,11 +240,11 @@ export function CadetsCard({ panel }: { panel: PanelData | undefined }) {
           <StatusLine
             {...line('experiences')}
             light={c.experiences.awaitingFeedback ? 'orange' : c.experiences.active ? 'blue' : 'gray'}
-            detail={`${c.experiences.active} פעילות עכשיו · ${c.experiences.upcoming} בשבוע הקרוב`}
+            detail={<Facts items={[c.experiences.active > 0 && `${c.experiences.active} פעילות עכשיו`, c.experiences.upcoming > 0 && `${c.experiences.upcoming} בשבוע הקרוב`]} />}
             value={c.experiences.awaitingFeedback}
           />
           {c.company.active + c.company.awaitingFeedback > 0 && (
-            <StatusLine {...line('company')} light={c.company.awaitingFeedback ? 'orange' : 'blue'} detail={`${c.company.active} פעילים עכשיו`} value={c.company.awaitingFeedback} />
+            <StatusLine {...line('company')} light={c.company.awaitingFeedback ? 'orange' : 'blue'} detail={c.company.active > 0 && `${c.company.active} פעילים עכשיו`} value={c.company.awaitingFeedback} />
           )}
           {c.talks.total > 0 && (
             <StatusLine {...line('talks')} light={c.talks.done === c.talks.total ? 'green' : 'blue'} value={`${c.talks.done}/${c.talks.total}`}>
@@ -305,9 +334,11 @@ export function TeamsCard({ data, panel }: { data: DashboardData; panel: PanelDa
                 פתוחות
               </th>
               <th scope="col">צוערים</th>
-              <th scope="col">משמעת</th>
+              <th scope="col">
+                <span className="hide-mobile">הערות </span>משמעת
+              </th>
               <th scope="col" className="is-meter">
-                מעקב
+                מעקב<span className="hide-mobile"> על צוערים</span>
               </th>
             </tr>
           </thead>
@@ -331,7 +362,7 @@ export function TeamsCard({ data, panel }: { data: DashboardData; panel: PanelDa
                       </span>
                     )}
                   </th>
-                  <td title={s ? staffHealthLabel(s.overdue) : undefined}>{s ? s.overdue ? <span className={`panel-count t-${s.overdue > 1 ? 'red' : 'orange'}`}>{s.overdue}</span> : <span className="muted">0</span> : none}</td>
+                  <td title={s ? staffHealthLabel(s.overdue) : undefined}>{s ? s.overdue ? <b className={s.overdue > 1 ? 'text-red' : 'text-orange'}>{s.overdue}</b> : <span className="muted">0</span> : none}</td>
                   <td className="is-wide">{s ? s.open : none}</td>
                   <td>
                     {t
@@ -364,9 +395,6 @@ export function TeamsCard({ data, panel }: { data: DashboardData; panel: PanelDa
           </tbody>
         </table>
       )}
-      <p className="panel-table-note tiny muted">
-        משמעת - סך הערות המשמעת בצוות. מעקב - כמה מהמשבצות של הצוות ב<Link to="/staff-checks">מעקב על צוערים</Link> סומנו. לחיצה על מספר של צוות פותחת את הצוערים שמאחוריו.
-      </p>
       {open && <CadetStatusDialog ask={{ keys: TEAM_ASK[open.what].keys, team: open.team.id ?? NO_TEAM_ID }} title={`${TEAM_ASK[open.what].label} - ${open.team.name}`} onClose={() => setOpen(null)} />}
     </section>
   );
@@ -390,7 +418,7 @@ export function AheadCard() {
         error ? (
           <div className="card-body small muted">לא ניתן לקרוא כרגע את היומנים.</div>
         ) : (
-          <Waiting rows={4} />
+          <Waiting rows={AHEAD_SHOWN} />
         )
       ) : events.length === 0 ? (
         <div className="card-body small muted">{data.loading ? 'Google שולח את היומן - האירועים יופיעו כאן מעצמם.' : 'אין מופעים מרכזיים ביומן בארבעת השבועות הקרובים.'}</div>
@@ -413,13 +441,13 @@ export function AheadCard() {
                     </span>
                   )}
                 </span>
-                <span className={`badge${near ? ' t-orange' : ''}`}>{e.date < today ? 'עכשיו' : inDays(e.date, today)}</span>
+                <span className={near ? 'badge t-orange' : 'panel-event-when'}>{e.date < today ? 'עכשיו' : inDays(e.date, today)}</span>
               </Link>
             );
           })}
           {events.length > AHEAD_SHOWN && (
             <button type="button" className="btn btn-ghost btn-sm panel-more" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? 'הצג פחות' : `עוד ${events.length - AHEAD_SHOWN}`}
+              {all ? 'הצג פחות' : events.length - AHEAD_SHOWN === 1 ? 'עוד מופע אחד' : `עוד ${events.length - AHEAD_SHOWN} מופעים`}
             </button>
           )}
         </>

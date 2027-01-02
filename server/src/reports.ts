@@ -142,6 +142,8 @@ export function dashboard(actor: UserRow): DashboardData {
     attention.push({ title: t.title, taskId: t.id, ownerName: t.ownerName, deadline: t.deadline, ...item });
   };
 
+  // under its title an item says what its kind does not say already
+  const blockedBy = (t: Task) => [t.blockReason, t.blockWaitingFor && `ממתין ל${t.blockWaitingFor}`].filter(Boolean).join(', ');
   for (const t of open.filter((t) => t.needsCommander).sort(byDeadline)) {
     const decision = t.status !== 'waiting';
     push(t, {
@@ -149,31 +151,31 @@ export function dashboard(actor: UserRow): DashboardData {
       tone: 'red',
       subtitle: decision
         ? t.overdueResponse === 'decision'
-          ? 'באיחור - נדרשת החלטת מפקד'
-          : 'נדרשת החלטת מפקד'
-        : `חסם: ${t.blockReason ?? ''}${t.blockWaitingFor ? ` · ממתין ל${t.blockWaitingFor}` : ''}`,
+          ? 'באיחור'
+          : ''
+        : blockedBy(t),
     });
   }
   for (const t of open.filter((t) => t.overdue && notable(t)).sort(byDeadline)) {
     push(t, {
       kind: 'overdue',
       tone: 'red',
-      subtitle: t.overdueResponse ? `האחראי דיווח: ${OVERDUE_RESPONSE_LABELS[t.overdueResponse]}` : 'עבר הדד-ליין',
+      subtitle: t.overdueResponse ? `האחראי דיווח: ${OVERDUE_RESPONSE_LABELS[t.overdueResponse]}` : '',
     });
   }
   // waiting for one to approve: also tasks one gave others (not in one's own tasks)
   const approvable = whole ? open : visible.filter((t) => isOpenStatus(t.status));
   for (const t of approvable.filter((t) => t.status === 'pending_approval').sort(byDeadline)) {
     const row = getTaskRow(t.id);
-    if (row && canApprove(actor, row)) push(t, { kind: 'approval', tone: 'blue', subtitle: `${t.ownerName} ביקש לסגור את המשימה` });
+    if (row && canApprove(actor, row)) push(t, { kind: 'approval', tone: 'blue', subtitle: 'סגירת המשימה' });
   }
   // and what waits for the course commander alone: a debrief its lead sent, an activity file at its approval
   if (whole) {
     for (const d of debriefsToApprove()) {
-      attention.push({ kind: 'approval', tone: 'blue', title: d.title, subtitle: `תחקיר שנשלח לאישורך${d.byName ? ` - ${d.byName}` : ''}`, link: `/debriefs/${d.id}` });
+      attention.push({ kind: 'approval', tone: 'blue', title: d.title, subtitle: 'תחקיר', ownerName: d.byName ?? undefined, link: `/debriefs/${d.id}` });
     }
     for (const f of filesToApprove()) {
-      attention.push({ kind: 'approval', tone: 'blue', title: `תיק פעילות: ${f.title}`, subtitle: `ממתין לאישור מ"פ · ${f.weekName}`, weekId: f.weekId, link: '/activity-files' });
+      attention.push({ kind: 'approval', tone: 'blue', title: `תיק פעילות: ${f.title}`, subtitle: f.weekName, weekId: f.weekId, link: '/activity-files' });
     }
   }
   const requests = pendingRequestsFor(actor).filter((r) => r.requestedBy !== actor.id);
@@ -182,7 +184,7 @@ export function dashboard(actor: UserRow): DashboardData {
       kind: 'request',
       tone: 'blue',
       title: r.taskTitle,
-      subtitle: r.type === 'deadline' ? `בקשת הארכה של ${r.requestedByName}: ${r.reason}` : `בקשת העברה ל${r.newOwnerName}: ${r.reason}`,
+      subtitle: r.type === 'deadline' ? `הארכה: ${r.reason}` : `העברה ל${r.newOwnerName}: ${r.reason}`,
       taskId: r.taskId,
       requestId: r.id,
       ownerName: r.requestedByName,
@@ -190,13 +192,13 @@ export function dashboard(actor: UserRow): DashboardData {
     });
   }
   for (const t of open.filter((t) => t.status === 'waiting' && notable(t)).sort(byDeadline)) {
-    push(t, { kind: 'blocked', tone: 'purple', subtitle: `חסם: ${t.blockReason ?? ''}${t.blockWaitingFor ? ` · ממתין ל${t.blockWaitingFor}` : ''}` });
+    push(t, { kind: 'blocked', tone: 'purple', subtitle: blockedBy(t) });
   }
   for (const t of open.filter((t) => t.dueSoon && notable(t)).sort(byPriorityThenDeadline)) {
-    push(t, { kind: 'due_soon', tone: 'orange', subtitle: 'דד-ליין ב-24 השעות הקרובות' });
+    push(t, { kind: 'due_soon', tone: 'orange', subtitle: '' });
   }
   for (const t of open.filter((t) => t.stale && !t.recurringRuleId).sort((a, b) => ms(a.lastActivityAt) - ms(b.lastActivityAt))) {
-    push(t, { kind: 'stale', tone: 'yellow', subtitle: `לא עודכן במשך ${daysSince(t.lastActivityAt, c.now)} ימים` });
+    push(t, { kind: 'stale', tone: 'yellow', subtitle: `עדכון אחרון לפני ${daysSince(t.lastActivityAt, c.now)} ימים` });
   }
 
   const weeks = listCourseWeeks();
@@ -209,7 +211,7 @@ export function dashboard(actor: UserRow): DashboardData {
       kind: 'readiness',
       tone: until <= 7 ? 'red' : 'orange',
       title: `${w.name} - מוכנות ${w.readiness}%`,
-      subtitle: `${w.totalTasks ? `${w.doneTasks} מתוך ${w.totalTasks} משימות הושלמו` : 'עדיין לא נפתחו משימות'} · מתחיל ${until === 0 ? 'היום' : until === 1 ? 'מחר' : `בעוד ${until} ימים`}`,
+      subtitle: `${w.totalTasks ? `${w.doneTasks} מתוך ${w.totalTasks} משימות הושלמו` : 'עדיין לא נפתחו משימות'}, מתחיל ${until === 0 ? 'היום' : until === 1 ? 'מחר' : `בעוד ${until} ימים`}`,
       weekId: w.id,
       ownerName: w.leadName ?? undefined,
     });
@@ -234,7 +236,7 @@ export function dashboard(actor: UserRow): DashboardData {
       tone: 'blue',
       // the staff's preparation after the closing week: every lesson kept for the next cycle
       title: w.staffPrep ? `הכנת סגל: ${n} למחזור הבא` : `${w.name}: ${n} מהמחזור הקודם`,
-      subtitle: `ממתינים להחלטה - משימה, יושם או לא רלוונטי · ${w.staffPrep ? w.name : `מתחיל ב-${shortDate(w.startDate)}`}`,
+      subtitle: `ממתינים להחלטה, ${w.staffPrep ? w.name : `מתחיל ב-${shortDate(w.startDate)}`}`,
       weekId: w.weekId,
       ownerName: w.leadName ?? undefined,
       link: `/weeks/${w.weekId}#prior`,

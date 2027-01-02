@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 import { CADET_STATUS, type CadetStatusView, type CadetStatusGroup, type CadetStatusKey, type CadetStatusRow, type StatusLight } from '@shared/cadetStatus';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
-import { ErrorBox, Modal } from './ui';
+import { ErrorBox, Facts, Modal } from './ui';
 
 // ---------------- a line: a light, what it is, and its number ----------------
 
@@ -142,7 +142,6 @@ export function CadetStatusDialog({ ask, show, only, title, onClose }: { ask: St
         about && (
           <Link className="btn" to={about.link}>
             {about.linkLabel}
-            <Icon name="chevronLeft" size={15} />
           </Link>
         )
       }
@@ -186,11 +185,10 @@ function lineDetail(s: CadetStatusView): ReactNode {
       </>
     );
   }
-  // the number already says both of them
-  if (s.key === 'standing') return null;
-  // a single category is the line over again - unless the number counts another one (the experiences' feedback)
-  if (s.groups.length < 2 && s.key !== 'experiences' && s.key !== 'company') return null;
-  return s.groups.map((g) => `${g.label}: ${g.rows.length}`).join(' · ');
+  // a single category is the line over again - unless the line's name does not say which (at risk, or watched), or its
+  // number counts another one (the experiences' feedback)
+  if (s.groups.length < 2 && s.key !== 'standing' && s.key !== 'experiences' && s.key !== 'company') return null;
+  return <Facts items={s.groups.map((g) => `${g.label}: ${g.rows.length}`)} />;
 }
 
 export function CadetStatusLines({ ask, labels = {} }: { ask: StatusAsk; labels?: Partial<Record<CadetStatusKey, string>> }) {

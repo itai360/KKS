@@ -3,23 +3,23 @@
 // the main events ahead, each where it always is. Anyone else's is their own tasks and their day.
 
 import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { AttentionItem, AttentionKind, DashboardData, ExternalEvent, PanelData } from '@shared/types';
 import { PendingAnnouncements } from '../components/Announcements';
 import { CheckMark } from '../components/CheckMark';
-import { AheadCard, CadetsCard, courseLine, PanelTiles, PrepCard, TeamsCard, WaitingCard } from '../components/ControlPanel';
+import { AheadCard, CadetsCard, courseLine, OwnTiles, PanelLoading, PanelTiles, PrepCard, TeamsCard, WaitingCard } from '../components/ControlPanel';
 import { Decided, useDecision } from '../components/Decision';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { PhoneNudge } from '../components/InstallApp';
 import { WeeklyCard } from '../components/WeeklyCard';
 import { useNewTask } from '../components/NewTask';
-import { Bar, CountUp, Empty, ErrorBox, Loading, PageHead } from '../components/ui';
+import { Bar, Empty, ErrorBox, Facts, PageHead } from '../components/ui';
 import { api } from '../lib/api';
 import { endMinutes, inMinutes, leftMinutes, nowAndNext } from '../lib/agenda';
 import { BOTTOM_BAR_MEDIA } from '../lib/bottomBar';
 import { dayWithCalendars, firstOf, type DayEvent } from '../lib/dayEvents';
-import { fmtDeadline, fmtLongDate, fmtTime, greetName, greeting, todayKey, tomorrowKey } from '../lib/format';
+import { fmtDeadline, fmtLongDate, fmtTime, todayKey, tomorrowKey } from '../lib/format';
 import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
 import { useMedia } from '../lib/media';
 import { useSession } from '../lib/session';
@@ -47,30 +47,22 @@ export function DashboardPage() {
   const { user, isCommander: whole } = useSession();
   const { data, error, loading, reload } = useApi<DashboardData>('/api/dashboard', ['tasks', 'weeks', 'events', 'requests', 'cadets', 'debriefs', 'users', 'settings']);
   const { data: panel } = useApi<PanelData>(whole ? '/api/panel' : null, PANEL_TOPICS);
-  const navigate = useNavigate();
   // a task in one sentence: under the header once asked for, so the panel itself stays numbers and lists
   const [words, setWords] = useState(false);
   useTick();
 
   return (
-    <div className={`page dashboard-page${whole ? ' control-panel' : ''}`}>
+    <div className="page dashboard-page control-panel">
       <PageHead
         eyebrow={[fmtLongDate(todayKey()), whole && courseLine(panel)].filter(Boolean).join(' · ')}
-        title={`${greeting()}, ${greetName(user.displayName)}`}
-        docTitle="דף הבית"
-        sub={whole ? undefined : 'תמונת המצב שלך, והדברים שצריכים אותך היום.'}
+        title="תמונת מצב"
         actions={
           <>
-            {whole && (
-              <button className="btn" data-keep aria-expanded={words} aria-controls="task-in-words" onClick={() => setWords(!words)}>
-                <Icon name="zap" /> משימה במשפט אחד
-              </button>
-            )}
-            <button className="btn" onClick={() => navigate('/briefing')}>
-              <Icon name="sun" /> תדריך בוקר
+            <button className="btn" data-keep aria-expanded={words} aria-controls="task-in-words" onClick={() => setWords(!words)}>
+              <Icon name="zap" /> משימה במשפט אחד
             </button>
             {/* on a phone the bar at the bottom has the tasks */}
-            <Link className={`btn${whole ? ' hide-mobile' : ''}`} to="/my">
+            <Link className="btn hide-mobile" to="/my">
               <Icon name="my" /> המשימות שלי
             </Link>
           </>
@@ -85,12 +77,12 @@ export function DashboardPage() {
         </button>
       )}
       {loading && !data ? (
-        <Loading rows={4} />
+        <PanelLoading own={!whole} />
       ) : data ? (
         <div className="fade-in col gap-16">
-          {whole && words && (
+          {words && (
             <div className="card panel-words" id="task-in-words">
-              <WordsForm autoFocus />
+              <WordsForm />
             </div>
           )}
           <SetupNudge />
@@ -105,22 +97,36 @@ export function DashboardPage() {
 
 /** anyone but the commander: their own numbers, what needs them, and today */
 function Own({ data, userId }: { data: DashboardData; userId: number }) {
-  const mine = `&owner=${userId}`;
+  const [lane, setLane] = useLane();
   return (
     <>
-      <div className="stats dashboard-stats" aria-label="סיכום המשימות">
-        <Stat n={data.stats.today} icon="sun" label="לביצוע היום" hint="משימות לסיום היום" to={`/tasks?scope=today${mine}`} />
-        <Stat n={data.stats.overdue} icon="clock" label="באיחור" hint="עבר המועד, נדרש טיפול" alert={data.stats.overdue > 0} to={`/tasks?scope=overdue${mine}`} />
-        <Stat n={data.stats.week} icon="calendar" label="לביצוע השבוע" hint="ב-7 הימים הקרובים" to={`/tasks?scope=week${mine}`} />
-        <Stat n={data.stats.doneThisWeek} icon="check" label="הושלמו השבוע" hint="נסגרו מתחילת השבוע" to={`/tasks?scope=done${mine}`} />
-      </div>
-      <TaskInWords />
-      <div className="dashboard-workspace">
+      <OwnTiles data={data} userId={userId} />
+      <div className="panel-grid is-own">
+        <Attention items={data.attention} filter={lane} onFilter={setLane} />
         <TodayEvents events={data.todayEvents} />
-        <Attention items={data.attention} />
       </div>
     </>
   );
+}
+
+/** which of the lanes is shown: in the address, so it is still there after a reload and on the way back */
+function useLane(): [string, (key: string) => void] {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('show');
+  const lane = LANES.some((l) => l.key === asked) ? asked! : 'all';
+  return [
+    lane,
+    (key) =>
+      setParams(
+        (was) => {
+          const now = new URLSearchParams(was);
+          if (key === 'all') now.delete('show');
+          else now.set('show', key);
+          return now;
+        },
+        { replace: true },
+      ),
+  ];
 }
 
 const NO_EVENTS: ExternalEvent[] = [];
@@ -133,7 +139,7 @@ function Panel({ data, panel }: { data: DashboardData; panel: PanelData | undefi
   const external = useApi<ExternalEvent[]>(`/api/calendar/external?from=${today}&to=${tomorrow}`, ['events']).data ?? NO_EVENTS;
   const events = useMemo(() => dayWithCalendars(data.todayEvents, external, today), [data.todayEvents, external, today]);
   const next = useMemo(() => (panel?.tomorrow.date === tomorrow ? firstOf(panel.tomorrow.events, external, tomorrow) : null), [panel, external, tomorrow]);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useLane();
   const attention = useRef<HTMLDivElement>(null);
   return (
     <>
@@ -145,45 +151,36 @@ function Panel({ data, panel }: { data: DashboardData; panel: PanelData | undefi
           attention.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         }}
       />
+      {/* what needs them and the cadets beside the course itself: each side as long as it is */}
       <div className="panel-grid">
-        <div className="panel-col is-first">
-          <div className="panel-attention" ref={attention}>
-            <Attention items={data.attention} brief room={panel?.waiting.length ? 6 : 8} filter={filter} onFilter={setFilter} />
+        <div className="panel-side">
+          <div className="panel-col">
+            <div className="panel-attention" ref={attention}>
+              <Attention items={data.attention} room={panel?.waiting.length ? 6 : 8} filter={filter} onFilter={setFilter} />
+            </div>
+            <WaitingCard panel={panel} />
           </div>
-          <WaitingCard panel={panel} />
+          <CadetsCard panel={panel} />
         </div>
-        <div className="panel-col">
-          <TodayEvents events={events} next={next} />
-          <AheadCard />
-          <WeeklyCard />
+        <div className="panel-main">
+          <div className="panel-col">
+            <TodayEvents events={events} next={next} />
+            <AheadCard />
+            <WeeklyCard />
+          </div>
+          <div className="panel-col">
+            <PrepCard data={data} panel={panel} />
+            <TracksCard />
+          </div>
+          <TeamsCard data={data} panel={panel} />
         </div>
-        <div className="panel-col is-wide">
-          <PrepCard data={data} panel={panel} />
-          <TracksCard />
-        </div>
-        <CadetsCard panel={panel} />
-        <TeamsCard data={data} panel={panel} />
       </div>
     </>
   );
 }
 
 /** a task in one sentence: who, what and by when */
-function TaskInWords() {
-  return (
-    <details className="dashboard-command-details">
-      <summary>
-        <Icon name="zap" />
-        <span className="grow strong">משימה במשפט אחד</span>
-        <span className="small muted hide-mobile">מי, מה ועד מתי</span>
-        <Icon name="chevronDown" />
-      </summary>
-      <WordsForm />
-    </details>
-  );
-}
-
-function WordsForm({ autoFocus }: { autoFocus?: boolean }) {
+function WordsForm() {
   const newTask = useNewTask();
   const [cmd, setCmd] = useState('');
   return (
@@ -202,7 +199,7 @@ function WordsForm({ autoFocus }: { autoFocus?: boolean }) {
         id="dashboard-command"
         className="input"
         value={cmd}
-        autoFocus={autoFocus}
+        autoFocus
         onChange={(e) => setCmd(e.target.value)}
         placeholder='למשל: מפק"צ 2 להכין תדריך עד מחר ב-12:00'
         aria-describedby="command-hint"
@@ -211,27 +208,9 @@ function WordsForm({ autoFocus }: { autoFocus?: boolean }) {
         <Icon name="plus" /> יצירת משימה
       </button>
       <span id="command-hint" className="tiny muted">
-        כותבים מי, מה ועד מתי. אפשר לבדוק ולערוך לפני השליחה.
+        אפשר לבדוק ולערוך לפני השליחה.
       </span>
     </form>
-  );
-}
-
-function Stat({ n, icon, label, hint, alert, to }: { n: number; icon: string; label: string; hint: string; alert?: boolean; to: string }) {
-  return (
-    <Link className={`card stat${alert ? ' alert' : ''}`} to={to}>
-      <span className="stat-heading">
-        <span className="stat-label">{label}</span>
-        <Icon name={icon} />
-      </span>
-      <span className="stat-num">
-        <CountUp value={n} />
-      </span>
-      <span className="stat-footer">
-        <span className="stat-hint">{hint}</span>
-        <Icon name="chevronLeft" size={16} />
-      </span>
-    </Link>
   );
 }
 
@@ -245,7 +224,7 @@ const LANES: { key: string; label: string; title: string; tone: string; kinds: A
   { key: 'quiet', label: 'למעקב', title: 'חסמים, עומס, היעדרויות ומשימות שלא עודכנו', tone: 'yellow', kinds: ['blocked', 'stale', 'overload', 'away'] },
   { key: 'learn', label: 'למידה', title: 'למידה ושיפור', tone: 'purple', kinds: ['debrief', 'lessons'] },
 ];
-const LANE_LIMIT = 4;
+const LANE_LIMIT = 8;
 
 /** an item's key by what it is (not where it stands), so a refreshed list keeps telling the same items apart */
 function attnKeys(items: AttentionItem[]): string[] {
@@ -280,12 +259,9 @@ export function briefRows(lanes: { key: string; n: number }[], room: number): Re
   return out;
 }
 
-/** `brief`: on the control panel - the first few of each lane (`room` in all), and the whole list a tap away */
-function Attention({ items, brief, room = 8, filter: asked, onFilter }: { items: AttentionItem[]; brief?: boolean; room?: number; filter?: string; onFilter?: (key: string) => void }) {
+/** what needs them: the first few of each lane (`room` in all), and the whole list a tap away */
+function Attention({ items, room = 8, filter, onFilter: setFilter }: { items: AttentionItem[]; room?: number; filter: string; onFilter: (key: string) => void }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [own, setOwn] = useState('all');
-  const filter = asked ?? own;
-  const setFilter = onFilter ?? setOwn;
   const [everything, setEverything] = useState(false);
   const phone = useMedia(BOTTOM_BAR_MEDIA);
   // decided here: out of the counts once its row has folded away (the list catches up a moment later)
@@ -312,9 +288,8 @@ function Attention({ items, brief, room = 8, filter: asked, onFilter }: { items:
     return { ...l, items: rows, left: n, phase: phases.length ? (phases.includes('done') ? ('done' as const) : ('fold' as const)) : undefined };
   });
   const visible = lanes.filter((l) => (l.left || l.phase) && (filter === 'all' || l.key === filter));
-  const short = !!brief && filter === 'all' && !everything;
+  const short = filter === 'all' && !everything;
   const quota = short ? briefRows(visible.map((l) => ({ key: l.key, n: l.items.length })), phone ? 5 : room) : null;
-  const laneLimit = brief ? 8 : LANE_LIMIT;
   const decided = (key: string) =>
     setTimeout(() => {
       setGone((g) => {
@@ -325,18 +300,12 @@ function Attention({ items, brief, room = 8, filter: asked, onFilter }: { items:
     }, 700);
 
   return (
-    <section className={`card dashboard-attention${brief ? ' is-brief' : ''}`} aria-labelledby="attn-title">
+    <section className="card dashboard-attention" aria-labelledby="attn-title">
       <div className="card-head">
-        <span className="dashboard-section-icon">
-          <Icon name="target" />
-        </span>
-        <div className="grow">
-          <h2 id="attn-title">לטיפול שלך</h2>
-          {!brief && <p className="small muted">מהדחוף ביותר ועד הדברים שכדאי לעקוב אחריהם</p>}
-        </div>
-        <span className="badge" aria-label={`${left.length} פריטים לטיפול`} key={left.length}>
-          {left.length}
-        </span>
+        <Icon name="target" />
+        <h3 id="attn-title" className="grow">
+          לטיפול שלך
+        </h3>
       </div>
       {(left.length > 0 || going) && (
         <div className="attention-filters" role="group" aria-label="סינון פריטים לטיפול">
@@ -365,8 +334,8 @@ function Attention({ items, brief, room = 8, filter: asked, onFilter }: { items:
           <div className={cleared ? 'just-cleared attention-cleared' : undefined}>
             <Empty
               mark={cleared ? <CheckMark size={44} /> : undefined}
-              title="הכל מתקדם כמתוכנן"
-              text={cleared ? 'טיפלת בכל מה שחיכה לך. דברים חדשים יופיעו כאן כשיגיעו.' : 'אין חריגות שמחייבות את התערבותך כרגע.'}
+              title={cleared ? 'טיפלת בכל מה שחיכה לך' : 'אין פריטים לטיפול'}
+              text="דברים חדשים יופיעו כאן כשיגיעו."
             />
           </div>
         ) : visible.length === 0 ? (
@@ -382,12 +351,13 @@ function Attention({ items, brief, room = 8, filter: asked, onFilter }: { items:
         ) : (
           visible.map((l) => {
             const all = !!expanded[l.key];
-            const list = quota ? l.items.slice(0, quota[l.key]) : all ? l.items : l.items.slice(0, laneLimit);
+            const list = quota ? l.items.slice(0, quota[l.key]) : all ? l.items : l.items.slice(0, LANE_LIMIT);
             if (!list.length) return null;
             return (
               <div key={l.key} className={leaveClass(l.phase)}>
                 <div id={`lane-${l.key}`} className="attn">
-                  {!quota && (
+                  {/* one lane alone is named by its chip */}
+                  {everything && filter === 'all' && (
                     <div className="group-title attention-group-title">
                       <span className={`dot t-${l.tone}`} />
                       <span>{l.title}</span>
@@ -398,9 +368,9 @@ function Attention({ items, brief, room = 8, filter: asked, onFilter }: { items:
                   {list.map(({ i, key }) => (
                     <AttentionRow key={key} i={i} onDecided={() => decided(key)} leaving={leaving.phaseOf(key)} />
                   ))}
-                  {!quota && l.items.length > laneLimit && (
-                    <button className="btn btn-ghost attention-more" aria-expanded={all} onClick={() => setExpanded({ ...expanded, [l.key]: !all })}>
-                      {all ? 'הצג פחות' : `הצג עוד ${l.items.length - laneLimit}`}
+                  {!quota && l.items.length > LANE_LIMIT && (
+                    <button className="btn btn-ghost btn-sm panel-more" aria-expanded={all} onClick={() => setExpanded({ ...expanded, [l.key]: !all })}>
+                      {all ? 'הצג פחות' : `הצג עוד ${l.items.length - LANE_LIMIT}`}
                     </button>
                   )}
                 </div>
@@ -409,9 +379,9 @@ function Attention({ items, brief, room = 8, filter: asked, onFilter }: { items:
           })
         )}
       </div>
-      {brief && filter === 'all' && (everything || Object.values(quota ?? {}).reduce((n, x) => n + x, 0) < left.length) && (
-        <button className="btn btn-ghost attention-more" aria-expanded={everything} aria-controls="attention-results" onClick={() => setEverything(!everything)}>
-          {everything ? 'בקצרה' : `לרשימה המלאה · ${left.length}`}
+      {filter === 'all' && (everything || Object.values(quota ?? {}).reduce((n, x) => n + x, 0) < left.length) && (
+        <button className="btn btn-ghost btn-sm panel-more" aria-expanded={everything} aria-controls="attention-results" onClick={() => setEverything(!everything)}>
+          {everything ? 'הצג פחות' : 'לרשימה המלאה'}
         </button>
       )}
     </section>
@@ -424,6 +394,7 @@ const destination = (i: AttentionItem) => i.link || (i.taskId ? `/tasks/${i.task
  *  so does one taken care of elsewhere meanwhile (leaving) */
 function AttentionRow({ i, onDecided, leaving }: { i: AttentionItem; onDecided: () => void; leaving?: LeavePhase }) {
   const d = useDecision(onDecided);
+  const { user } = useSession();
   // a debrief or an activity file is read before it is approved: on its own screen
   const decides = (i.kind === 'approval' && !!i.taskId) || i.kind === 'request';
   const approve = () =>
@@ -439,18 +410,20 @@ function AttentionRow({ i, onDecided, leaving }: { i: AttentionItem; onDecided: 
         <div className={`attn-item dashboard-attn-item t-${i.tone}`}>
           <Link className="attention-link" to={destination(i)}>
             <span className="attn-bar" />
-            <div style={{ minWidth: 0 }}>
-              <div className="attn-kind">
-                {KIND_LABEL[i.kind]}
-                {i.count && i.count > 1 ? ` · ${i.count} אנשי סגל` : ''}
-              </div>
-              <div className="attn-title">{i.title}</div>
-              <div className="attn-sub">
-                {[i.ownerName && `אחראי: ${i.ownerName}`, i.deadline && `דד-ליין: ${fmtDeadline(i.deadline)}`, i.subtitle].filter(Boolean).join(' · ')}
-              </div>
-              {d.error && <div className="tiny text-red">{d.error}</div>}
-            </div>
-            <Icon name="chevronLeft" className="faint" size={18} />
+            <span className="attn-main">
+              <span className="attn-title">{i.title}</span>
+              <Facts
+                className="attn-sub"
+                items={[<b className="attn-kind">{KIND_LABEL[i.kind]}</b>, i.count && i.count > 1 ? `${i.count} אנשי סגל` : i.ownerName !== user.displayName && i.ownerName, i.subtitle]}
+              />
+              {d.error && <span className="tiny text-red">{d.error}</span>}
+            </span>
+            {i.deadline && (
+              <span className="attn-when">
+                <span className="sr-only">דד-ליין: </span>
+                {fmtDeadline(i.deadline)}
+              </span>
+            )}
           </Link>
           {leaving && !d.verdict ? (
             <div className="attention-actions">
@@ -467,11 +440,11 @@ function AttentionRow({ i, onDecided, leaving }: { i: AttentionItem; onDecided: 
               </div>
             ) : (
               <div className="row gap-6 attention-actions">
-                <button className="btn btn-sm btn-primary" onClick={approve} aria-label={`אישור: ${i.title}`}>
+                <button className="btn btn-sm" onClick={approve} aria-label={`אישור: ${i.title}`}>
                   אשר
                 </button>
                 {i.kind === 'request' && (
-                  <button className="btn btn-sm" onClick={reject} aria-label={`דחייה: ${i.title}`}>
+                  <button className="btn btn-sm btn-ghost" onClick={reject} aria-label={`דחייה: ${i.title}`}>
                     דחה
                   </button>
                 )}
@@ -494,13 +467,12 @@ function TracksCard() {
   const noLead = tracks.filter((t) => !t.leadId).length;
   if (!tracks.length) return null;
   return (
-    <section className="card" aria-label="צירים בקורס">
+    <section className="card panel-tracks" aria-label="צירים בקורס">
       <div className="card-head">
         <Icon name="route" />
         <h3 className="grow">צירים בקורס</h3>
         <Link className="btn btn-ghost btn-sm" to="/tracks">
           לכל הצירים
-          <Icon name="chevronLeft" size={15} />
         </Link>
       </div>
       {live.length === 0 ? (
@@ -515,13 +487,16 @@ function TracksCard() {
             <span className="mono tiny track-line-count">
               {t.doneTasks}/{t.totalTasks}
             </span>
-            <span className="track-line-flag">{t.overdueTasks > 0 && <span className="badge t-red">{t.overdueTasks} באיחור</span>}</span>
+            <span className="track-line-flag tiny text-red">{t.overdueTasks > 0 && `${t.overdueTasks} באיחור`}</span>
           </Link>
         ))
       )}
       {noLead > 0 && (
-        <div className="card-body tiny muted" style={{ paddingTop: 8 }}>
-          {noLead === tracks.length ? 'לאף ציר עוד לא נקבע אחראי' : `${noLead} צירים בלי אחראי`} - <Link to="/tracks">קביעת אחראים</Link>
+        <div className="panel-foot tiny muted">
+          <span>{noLead === tracks.length ? 'לאף ציר עוד לא נקבע אחראי' : noLead === 1 ? 'ציר אחד בלי אחראי' : `${noLead} צירים בלי אחראי`}</span>
+          <Link to="/tracks" className="dashboard-inline-link">
+            קביעת אחראים
+          </Link>
         </div>
       )}
     </section>
@@ -558,12 +533,11 @@ function TodayEvents({ events: todayEvents, next }: { events: DayEvent[]; next?:
           <b>{e.startTime}</b>
           {e.endTime && <span>{e.endTime}</span>}
         </span>
-        <span className="dashboard-event-marker" aria-hidden="true" />
         <span className="grow">
           <b>{e.title}</b>
-          {isNow && <span className="badge t-orange dashboard-event-when">עכשיו · {leftMinutes(live.left)}</span>}
+          {isNow && <span className="badge t-orange dashboard-event-when">עכשיו, {leftMinutes(live.left)}</span>}
           {isNext && <span className="badge t-blue dashboard-event-when">{inMinutes(live.until)}</span>}
-          {(e.location || e.ownerName) && <span className="dashboard-event-detail">{[e.location, e.ownerName].filter(Boolean).join(' · ')}</span>}
+          <Facts className="dashboard-event-detail" items={[e.location, e.ownerName]} />
           {isNow && (
             <span className="un-bar dashboard-event-bar" aria-hidden="true">
               <i style={{ inlineSize: `${Math.round(live.progress * 100)}%` }} />
@@ -590,12 +564,11 @@ function TodayEvents({ events: todayEvents, next }: { events: DayEvent[]; next?:
         </h3>
         <Link className="btn btn-ghost btn-sm" to="/schedule">
           ללו"ז המלא
-          <Icon name="chevronLeft" size={15} />
         </Link>
       </div>
       {allDay.length > 0 && (
         <div className="dashboard-all-day small">
-          <span className="muted">כל היום</span> {allDay.map((e) => e.title).join(' · ')}
+          <span className="muted">כל היום</span> {allDay.map((e) => e.title).join(', ')}
         </div>
       )}
       {todayEvents.length === 0 ? (
@@ -622,9 +595,8 @@ function TodayEvents({ events: todayEvents, next }: { events: DayEvent[]; next?:
         </>
       )}
       {ahead.length > 3 && (
-        <button className="btn btn-ghost agenda-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? 'הצג פחות' : `עוד ${ahead.length - 3} אירועים היום`}
-          <Icon name="chevronDown" size={16} />
+        <button className="btn btn-ghost btn-sm panel-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'הצג פחות' : ahead.length === 4 ? 'עוד אירוע אחד היום' : `עוד ${ahead.length - 3} אירועים היום`}
         </button>
       )}
       {next && (
@@ -668,14 +640,14 @@ function TwoStepNudge() {
       <Icon name="shield" />
       <div className="grow">
         <div className="strong">אימות דו-שלבי לחשבון מפקד הקורס</div>
-        <div className="small muted">החשבון שלך פותח את כל נתוני הקורס. עם קוד מאפליקציה בטלפון, גם מי שיודע את הסיסמה לא ייכנס. לוקח דקה.</div>
+        <div className="small muted">החשבון שלך פותח את כל נתוני הקורס. עם קוד מאפליקציה בטלפון, גם מי שיודע את הסיסמה לא ייכנס.</div>
       </div>
       <div className="setup-nudge-actions">
-        <button className="btn btn-primary" onClick={() => navigate('/settings#security')}>
-          הפעלה
+        <button className="btn" onClick={() => navigate('/settings#security')}>
+          הפעלת אימות דו-שלבי
         </button>
         <button className="btn btn-ghost" onClick={wait}>
-          בשבוע הבא
+          להזכיר בשבוע הבא
         </button>
       </div>
     </div>
@@ -700,7 +672,7 @@ function SetupNudge() {
         <div className="strong">
           הקמת הקורס - {done} מתוך {steps.length}
         </div>
-        <div className="small muted">הצעד הבא: {next.label}. אחרי ההקמה המערכת מתחילה לעבוד בשבילך - משימות, לו"ז ותמונת מצב.</div>
+        <div className="small muted">הצעד הבא: {next.label}</div>
       </div>
       <div className="setup-nudge-actions">
         <button className="btn btn-primary" onClick={() => navigate('/settings')}>

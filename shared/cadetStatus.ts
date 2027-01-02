@@ -14,7 +14,7 @@ export type StatusLight = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'gray
 export const CADET_STATUS: Record<CadetStatusKey, { label: string; short?: string; link: string; linkLabel: string; none: string }> = {
   away: { label: 'נעדרים', link: '/cadets', linkLabel: 'לכל הצוערים', none: 'אף צוער לא נעדר.' },
   exempt: { label: 'עם פטור בתוקף', short: 'פטורים בתוקף', link: '/cadets?exempt=1', linkLabel: 'לצוערים עם פטורים', none: 'אין פטורים בתוקף.' },
-  standing: { label: 'בסיכון / במעקב', link: '/evaluations?view=watch', linkLabel: 'לתיקי ההערכה', none: 'אף צוער לא סומן בסיכון או במעקב.' },
+  standing: { label: 'בסיכון ובמעקב', link: '/evaluations?view=watch', linkLabel: 'לתיקי ההערכה', none: 'אף צוער לא סומן בסיכון או במעקב.' },
   committees: { label: 'ועדות שממתינות להחלטה', link: '/evaluations?view=committee', linkLabel: 'לכל הוועדות', none: 'אין ועדות שממתינות להחלטה.' },
   nearLimit: { label: `עם ${DISCIPLINE_NOTE_LIMIT - 1} הערות משמעת ומעלה`, link: '/cadets?notes=1', linkLabel: 'לצוערים עם הערות משמעת', none: `אין צוערים עם ${DISCIPLINE_NOTE_LIMIT - 1} הערות משמעת ומעלה.` },
   notes: { label: 'הערות משמעת', link: '/cadets?notes=1', linkLabel: 'לצוערים עם הערות משמעת', none: 'אין צוערים עם הערות משמעת.' },

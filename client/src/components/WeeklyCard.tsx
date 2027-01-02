@@ -6,7 +6,6 @@ import type { WeeklyKind, WeeklyTarget } from '@shared/weekly';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
-import { CountUp } from './ui';
 import { addToWeekly } from './WeeklyAdd';
 
 export function WeeklyCard() {
@@ -15,7 +14,17 @@ export function WeeklyCard() {
     'weeks',
   ]);
   const { isCommander } = useSession();
-  if (!data?.weekId) return null;
+  if (!data)
+    return (
+      <section className="card panel-weekly" aria-hidden="true">
+        <div className="panel-wait">
+          <div className="skeleton" />
+          <div className="skeleton" />
+          <div className="skeleton" />
+        </div>
+      </section>
+    );
+  if (!data.weekId) return null;
   const c = data.counts;
   // the commander's points are his alone
   const parts: [number, string][] = [
@@ -25,22 +34,19 @@ export function WeeklyCard() {
     ...(isCommander ? ([[c.point, 'דגשי מ"פ']] as [number, string][]) : []),
   ];
   return (
-    <section className="card" aria-label="השבועי הקרוב">
+    <section className="card panel-weekly" aria-label="השבועי הקרוב">
       <div className="card-head">
         <Icon name="weekly" />
         <h3 className="grow">השבועי הקרוב</h3>
         <Link className="btn btn-ghost btn-sm" to={`/weekly/${data.weekId}`}>
           {data.name}
-          <Icon name="chevronLeft" size={15} />
         </Link>
       </div>
       <div className="card-body col gap-8">
         <div className="weekly-card-counts small">
           {parts.map(([n, label]) => (
             <span key={label} className={n ? undefined : 'is-zero'}>
-              <b className="mono">
-                <CountUp value={n} />
-              </b>{' '}
+              <b className="mono">{n}</b>{' '}
               {label}
             </span>
           ))}
@@ -53,10 +59,10 @@ export function WeeklyCard() {
         <div className="row wrap gap-8">
           {isCommander && (
             <button className="btn btn-sm" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'point' })}>
-              <Icon name="flag" /> דגש מ"פ לשבועי
+              <Icon name="plus" /> דגש מ"פ
             </button>
           )}
-          <button className="btn btn-sm btn-ghost" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'topic' })}>
+          <button className="btn btn-sm" onClick={() => addToWeekly({ weekId: data.weekId!, kind: 'topic' })}>
             <Icon name="plus" /> נקודה לשיח
           </button>
         </div>

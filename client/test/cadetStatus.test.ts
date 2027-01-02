@@ -14,11 +14,11 @@ describe("the cadets' statuses", () => {
     const list: CadetStatusView[] = [
       { key: 'away', light: 'orange', value: '2', n: 2, groups: [{ label: 'ב׳', light: 'orange', rows: [row('a1', 'נועה ברק', '1.10 · יום אחד')] }, { label: 'ג׳', light: 'orange', rows: [row('a2', 'דן לוי', '1.10 · יום אחד')] }] },
       { key: 'exempt', light: 'gray', value: '0', n: 0, groups: [] },
-      { key: 'standing', light: 'red', value: '1 / 0', n: 1, groups: [{ label: 'בסיכון', light: 'red', rows: [row('s1', 'נועה ברק')] }] },
+      { key: 'standing', light: 'red', value: '1', n: 1, groups: [{ label: 'בסיכון', light: 'red', rows: [row('s1', 'נועה ברק')] }] },
     ];
     expect(asGroups(list).map((g) => [g.label, g.light, g.rows.map((r) => `${r.name}: ${r.detail}`)])).toEqual([
       ['נעדרים', 'orange', ['נועה ברק: ב׳ · 1.10 · יום אחד', 'דן לוי: ג׳ · 1.10 · יום אחד']],
-      ['בסיכון / במעקב', 'red', ['נועה ברק: בסיכון']],
+      ['בסיכון ובמעקב', 'red', ['נועה ברק: בסיכון']],
     ]);
   });
 });

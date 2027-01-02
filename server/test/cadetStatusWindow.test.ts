@@ -79,7 +79,7 @@ describe("the cadets' statuses", () => {
     const committee = (await ok(c.cmd.post(`/api/evaluations/${gal}/committees`, { kind: 'ועדת הדחה', reason: 'קושי מתמשך', meetingDate: '2026-10-05' }))).committees[0].id as number;
     await ok(c.cmd.post(`/api/evaluations/${noa}/committees`, { kind: 'ועדת הערכה' }));
     const s = await status('standing');
-    expect(s).toMatchObject({ value: '1 / 1', light: 'red' });
+    expect(s).toMatchObject({ value: '2', light: 'red' });
     expect(said(s)).toEqual(['בסיכון: גל ברק (הערת משמעת אחת · ממתין לוועדת הדחה)', 'במעקב: נועה ברק (ממתין לוועדת הערכה)']);
     const m = await status('committees');
     expect(m.value).toBe('2');
@@ -161,7 +161,7 @@ describe("the cadets' statuses", () => {
     const value = async (k: CadetStatusKey, more = '') => (await status(k, more)).value;
     expect(await value('away')).toBe(String(p.away.length));
     expect(await value('exempt')).toBe(String(p.exempt));
-    expect(await value('standing')).toBe(`${p.risk} / ${p.watch}`);
+    expect(await value('standing')).toBe(String(p.risk + p.watch));
     expect(await value('committees')).toBe(String(p.committees.length));
     expect(await value('nearLimit')).toBe(String(p.nearLimit.length));
     expect(await value('noteTalks')).toBe(String(p.noteTalks));
@@ -185,7 +185,7 @@ describe("the cadets' statuses", () => {
     expect(own.map((s) => s.key)).toEqual(KEYS.split(','));
     expect(JSON.stringify(own.filter((s) => s.key !== 'talks'))).not.toContain('גל ברק');
     expect(own.find((s) => s.key === 'notes')!.value).toBe('1');
-    expect((await of(c.s2)).find((s) => s.key === 'standing')!.value).toBe('1 / 0');
+    expect((await of(c.s2)).find((s) => s.key === 'standing')!.value).toBe('1');
     // no cadets of their own: nothing of the files, not even an empty line
     expect((await of(c.s3)).map((s) => s.key)).toEqual(['away', 'exempt', 'talks']);
   });
