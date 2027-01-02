@@ -3522,7 +3522,7 @@ input::-webkit-date-and-time-value {
   box-shadow: 0 0 0 1px var(--ink), var(--shadow);
 }
 
-.week-card.current /* ---------- schedule ---------- */
+/* ---------- schedule ---------- */
 
 .event-row {
   display: grid;
