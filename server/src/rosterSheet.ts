@@ -3,16 +3,17 @@
 // for the course's sheets (gradeSheet.ts).
 //
 // It is someone else's table, of other courses too. So: only the tabs of this course's cadets are touched, and there
-// only the cadets' status. An absence here is written ("הצ״ח, עד 8.1"). A cadet who is not away gets "בבית" or "נוכח",
-// as the others in the tab have, in place of nothing, of a status the app wrote before, or of one whose day has passed
-// - anything else a person wrote stays, and the commander is told. The counts of the tab in the table's summary follow.
+// only the cadets' status - and that is what the app says. An absence here is written ("הצ״ח, עד 8.1"); a cadet who is
+// not away gets "בבית" or "נוכח", as the others in the tab have. What a person wrote for them instead ("גימלים") may be an
+// absence nobody added here: it is first kept for the commander, and written over only the next time round. The counts of
+// the tab in the table's summary follow.
 //
 // The table is of the day its title names ("שבת 2.1"), and stays as it was once that day is over; one that names no day
 // is of today. It is looked at once a minute while anyone has the app open, and right after an absence is added or
 // taken away. Google is waited for beside the requests, and what came of it is kept with the next one (cloud.ts).
 
-import { localDateKey } from '../../shared/dates';
-import { dayInTitle, isHere, isOver, rosterText, sameText, weekendOf, type RosterSheetStatus } from '../../shared/rosterSheet';
+import { addDays, localDateKey } from '../../shared/dates';
+import { dayInTitle, isHere, isOver, rosterText, sameText, weekendOf, type RosterDiffer, type RosterSheetStatus } from '../../shared/rosterSheet';
 import { searchKey } from '../../shared/search';
 import type { AbsenceKind } from '../../shared/absences';
 import { badRequest, clock, nowIso, tz } from './core';
@@ -41,6 +42,14 @@ type Info = Pick<RosterSheetStatus, 'differs' | 'noRow' | 'unknown'>;
 const NO_INFO: Info = { differs: [], noRow: [], unknown: [] };
 
 const row = () => db().get<SheetRow>('SELECT * FROM roster_sheet WHERE id = 1');
+function infoOf(r: SheetRow | undefined): Info {
+  try {
+    if (r?.info) return JSON.parse(r.info) as Info;
+  } catch {
+    /* not read yet */
+  }
+  return NO_INFO;
+}
 /** the current course's table only */
 const here = () => !currentSlot() && db() === homeDb();
 const todayHere = () => localDateKey(clock.now(), tz());
@@ -61,6 +70,8 @@ interface Plan {
   /** the day the table was of when last read */
   day: string;
   cadets: PlanCadet[];
+  /** what people wrote that is kept already, and may be written over */
+  noted: RosterDiffer[];
 }
 
 /** each active cadet's status on the table's day - and what the app writes is kept as its own */
@@ -87,7 +98,7 @@ function planNow(): Plan | null {
       if (text && !had.includes(text)) db().run('INSERT INTO roster_sheet_texts(cadet_id, text) VALUES (?, ?)', c.id, text);
       return { ...c, text, own: had };
     });
-  return { fileId: r.file_id, today, day: r.day, cadets };
+  return { fileId: r.file_id, today, day: r.day, cadets, noted: infoOf(r).differs.filter((d) => d.on) };
 }
 
 // ---------------- the table ----------------
@@ -98,6 +109,8 @@ interface Outcome {
   day?: string;
   written?: number;
   info?: Info;
+  /** not all of it yet: to be looked at again at once */
+  again?: boolean;
   error?: string;
 }
 
@@ -195,11 +208,12 @@ async function update(plan: Plan): Promise<Outcome> {
   const out: Outcome = { fileId: plan.fileId, name: m.name, day };
   if (day && day < plan.today) return { ...out, info: NO_INFO };
   // what should stand in it was made for another day: made again for this one
-  if (day !== plan.day) return out;
+  if (day !== plan.day) return { ...out, again: true };
 
   const on = day || plan.today;
   const info: Info = { differs: [], noRow: [], unknown: [] };
   const data: { range: string; values: string[][] }[] = [];
+  const found: RosterDiffer[] = [];
   for (const tab of ours) {
     const word = await hereWord(tab, on);
     for (const r of tab.rows) {
@@ -207,11 +221,11 @@ async function update(plan: Plan): Promise<Outcome> {
         if (searchKey(r.group) !== searchKey('סגל')) info.unknown.push(r.name);
         continue;
       }
-      const { text, own } = r.cadet;
-      const free = !r.status || isOver(r.status, on) || own.some((t) => sameText(t, r.status));
-      const next = text ?? (free ? word : null);
-      if (next === null) {
-        if (!isHere(r.status)) info.differs.push({ cadetId: r.cadet.id, name: r.cadet.name, text: r.status });
+      const { id, name, text, own } = r.cadet;
+      const noted = () => plan.noted.some((d) => d.cadetId === id && sameText(d.text, r.status));
+      const next = text ?? (isHere(r.status) ? r.status : word);
+      if (text === null && next !== r.status && r.status && !isOver(r.status, on) && !own.some((t) => sameText(t, r.status)) && !noted()) {
+        found.push({ cadetId: id, name, text: r.status, on });
       } else if (!sameText(next, r.status)) {
         data.push({ range: `${quoted(tab.title)}!${colName(tab.statusCol)}${r.line}`, values: [[next]] });
         r.status = next;
@@ -220,12 +234,16 @@ async function update(plan: Plan): Promise<Outcome> {
   }
   const there = new Set(ours.flatMap((t) => t.rows.flatMap((r) => r.cadet?.id ?? [])));
   info.noRow = plan.cadets.filter((c) => !there.has(c.id)).map((c) => c.name);
+  // with what was found before - until the absence is added here, or the table is of the next weekend
+  const open = new Set(plan.cadets.filter((c) => c.text === null && there.has(c.id)).map((c) => c.id));
+  for (const d of [...found, ...plan.noted, ...(seen.fileId === plan.fileId ? seen.differs : [])])
+    if (open.has(d.cadetId) && d.on > addDays(on, -7) && !info.differs.some((x) => x.cadetId === d.cadetId)) info.differs.push(d);
   // as they are: a detail that starts with "=" is no formula
   if (data.length) await asSheetAccount(`${api}/values:batchUpdate`, json({ valueInputOption: 'RAW', data }));
 
   const requests = sheets.flatMap((s, i) => summary(s.properties.sheetId, cells[i], ours));
   if (requests.length) await asSheetAccount(`${api}:batchUpdate`, json({ requests }));
-  return { ...out, written: data.length, info };
+  return { ...out, written: data.length, info, again: found.length > 0 };
 }
 
 /** the table's summary - a line for each status of each tab, and how many have it: our tabs' lines, as they are now */
@@ -271,6 +289,8 @@ let ready: Outcome | null = null;
 let looked = 0;
 let checkedAt: string | null = null;
 let failures = 0;
+/** what was written over, here too: a request that is repeated (cloud.ts) no longer finds it in the table */
+let seen: { fileId: string; differs: RosterDiffer[] } = { fileId: '', differs: [] };
 /** the serverless deployment (cloud.ts) keeps what came of it itself, where it can save it */
 let held = false;
 export const holdRosterSheet = (): void => void (held = true);
@@ -281,7 +301,9 @@ async function attempt(plan: Plan): Promise<Outcome> {
     timer = setTimeout(() => reject(new SheetError('Google לא ענה בזמן')), TIMEOUT_MS);
   });
   try {
-    return await Promise.race([update(plan), late]);
+    const x = await Promise.race([update(plan), late]);
+    if (x.info) seen = { fileId: plan.fileId, differs: x.info.differs };
+    return x;
   } catch (e) {
     if (!(e instanceof SheetError)) console.error('[roster sheet]', e);
     return { fileId: plan.fileId, error: e instanceof SheetError ? e.message : 'לא הצלחנו להגיע ל-Google' };
@@ -348,8 +370,8 @@ function keep(x: Outcome): void {
     ? JSON.stringify({ differs: x.info.differs.slice(0, LIST), noRow: x.info.noRow.slice(0, LIST), unknown: x.info.unknown.slice(0, LIST) })
     : r.info;
   const now = { file_name: (x.name ?? '').slice(0, 200), day: x.day ?? '', error: '', info, updated_at: x.written ? nowIso() : r.updated_at };
-  // for another day than was thought: looked at again with the next request
-  if (now.day !== r.day) looked = 0;
+  // with the next request
+  if (x.again) looked = 0;
   if ((Object.keys(now) as (keyof typeof now)[]).every((k) => now[k] === r[k])) return;
   db().run('UPDATE roster_sheet SET file_name = ?, day = ?, error = ?, info = ?, updated_at = ? WHERE id = 1', now.file_name, now.day, now.error, now.info, now.updated_at);
   changed('cadets');
@@ -359,15 +381,15 @@ function keep(x: Outcome): void {
 export async function updateRosterSheetNow(): Promise<void> {
   await rosterSheetSettled();
   keepRosterSheet();
-  // the second time: for the day it turned out to be of
-  for (let i = 0; i < 2; i++) {
+  // again: for the day it turned out to be of, and once what people wrote is kept
+  for (let i = 0; i < 4; i++) {
     const plan = planNow();
     if (!plan) return;
     looked = Date.now();
     const x = await attempt(plan);
     if (x.error) failures = FAILURES;
     keep(x);
-    if (x.error || x.info) return;
+    if (!x.again) return;
   }
 }
 
@@ -392,12 +414,6 @@ export function setRosterSheetLink(link: string): void {
 
 export function rosterSheetStatus(): RosterSheetStatus {
   const r = here() ? row() : undefined;
-  let info = NO_INFO;
-  try {
-    if (r?.info) info = JSON.parse(r.info) as Info;
-  } catch {
-    /* not read yet */
-  }
   return {
     url: r?.url ?? '',
     fileName: r?.file_name ?? '',
@@ -408,7 +424,7 @@ export function rosterSheetStatus(): RosterSheetStatus {
     updatedAt: r?.updated_at ?? null,
     checkedAt: r?.file_id ? checkedAt : null,
     error: r?.error ?? '',
-    ...info,
+    ...infoOf(r),
   };
 }
 
@@ -417,4 +433,5 @@ export function resetRosterSheet(): void {
   running = next = ready = null;
   looked = failures = 0;
   checkedAt = null;
+  seen = { fileId: '', differs: [] };
 }

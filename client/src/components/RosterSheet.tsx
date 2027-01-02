@@ -1,6 +1,6 @@
 // The branch's שבצ״ק table in Google, in the "שבצ״ק" window (server/src/rosterSheet.ts): a line that says it follows the
 // absences by itself and when it last did, and - in the same place - its link, the Google account that writes it, and
-// what was left in it as it is: a status a person wrote that the app knows nothing of, a cadet with no row.
+// what does not match: a status a person wrote there with no absence here (the app wrote over it), a cadet with no row.
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -120,7 +120,7 @@ function Settings({ s, reload, onLeave }: { s: RosterSheetStatus; reload: () => 
   const fresh = !!typed && typed !== s.url;
   return (
     <div className="roster-sheet-settings">
-      <Field label="קישור לטבלה" hint="מתעדכנת רק עמודת הסטטוס של הצוערים: חיסור נכתב עם סוג, פירוט ועד מתי. כל השאר נשאר כמו שהוא.">
+      <Field label="קישור לטבלה" hint="הסטטוס של כל צוער בטבלה נקבע לפי החיסורים באפליקציה, גם אם רשום בה משהו אחר. הסגל והקורסים האחרים לא משתנים.">
         <input className="input" dir="ltr" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/..." autoComplete="off" />
       </Field>
       <ErrorBox error={error} />
@@ -166,7 +166,11 @@ function Settings({ s, reload, onLeave }: { s: RosterSheetStatus; reload: () => 
       )}
       {s.differs.length > 0 && (
         <div className="col gap-6">
-          <b className="small">רשום בטבלה, ובאפליקציה אין חיסור</b>
+          <div className="small">
+            <b>היה רשום בטבלה, ובאפליקציה אין חיסור</b>
+            <br />
+            <span className="muted">הסטטוס הוחלף. חיסור שמוסיפים כאן נכתב בטבלה.</span>
+          </div>
           {s.differs.map((d) => (
             <div key={d.cadetId} className="roster-sheet-line small">
               <span className="grow">

@@ -5,6 +5,14 @@ import { absenceWhat, type CadetAbsence } from './absences';
 import { addDays, shortDate, weekdayOf } from './dates';
 import { searchKey } from './search';
 
+export interface RosterDiffer {
+  cadetId: number;
+  name: string;
+  text: string;
+  /** the day the table was of */
+  on: string;
+}
+
 /** the commander's view of it */
 export interface RosterSheetStatus {
   url: string;
@@ -22,8 +30,8 @@ export interface RosterSheetStatus {
   updatedAt: string | null;
   checkedAt: string | null;
   error: string;
-  /** not away here, and the table says something that is not "בבית" or "נוכח" - left as it is */
-  differs: { cadetId: number; name: string; text: string }[];
+  /** what a person wrote there for a cadet who is not away here, and the app wrote over */
+  differs: RosterDiffer[];
   /** cadets with no row in it, and rows of no cadet here (the staff's aside) */
   noRow: string[];
   unknown: string[];

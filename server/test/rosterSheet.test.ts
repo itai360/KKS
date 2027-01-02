@@ -1,5 +1,5 @@
-// The branch's שבצ״ק table in Google (rosterSheet.ts): the cadets' status there follows the absences here, and what
-// other people wrote in it stays. The names are made up; Google is a function that keeps the table.
+// The branch's שבצ״ק table in Google (rosterSheet.ts): the cadets' status there follows the absences here, and the rest
+// of it stays. The names are made up; Google is a function that keeps the table.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dayInTitle, isHere, isOver, rosterText, type RosterSheetStatus } from '../../shared/rosterSheet';
@@ -176,7 +176,7 @@ describe("the branch's שבצ״ק table", () => {
     expect(calls.filter((x) => x.startsWith('POST'))).toEqual([]);
   });
 
-  it('what a person wrote stays, and is told; what has passed does not', async () => {
+  it('the app decides: what a person wrote for a cadet who is not away is written over, and told', async () => {
     connect();
     put('נועה כהן', 'גימלים');
     put('עידו יונתן לוי', 'הצ״ח, עד 1.10');
@@ -185,10 +185,32 @@ describe("the branch's שבצ״ק table", () => {
     file.tabs[1].rows.push([6, 'דן אחר', 'בבית', 'צוות 1']);
     await c.cmd.post('/api/cadets', { firstName: 'שיר', lastName: 'חדש' });
     const s = await link();
-    expect(statuses()).toMatchObject({ 'נועה כהן': 'גימלים', 'עידו יונתן לוי': 'בבית', 'גל בר און': 'בבית', 'תום שחר': 'נוכח בבסיס' });
-    expect(s).toMatchObject({ differs: [{ cadetId: id.noa, name: 'נועה כהן', text: 'גימלים' }], noRow: ['שיר חדש'], unknown: ['דן אחר'] });
+    expect(statuses()).toMatchObject({ 'מפקד כלשהו': 'נופש בחיפה', 'נועה כהן': 'בבית', 'עידו יונתן לוי': 'בבית', 'גל בר און': 'בבית', 'תום שחר': 'נוכח בבסיס' });
+    expect(s).toMatchObject({ differs: [{ cadetId: id.noa, name: 'נועה כהן', text: 'גימלים', on: '2026-10-03' }], noRow: ['שיר חדש'], unknown: ['דן אחר'] });
+    // told until the absence is added - though the table no longer says it, and the link is pasted again
+    expect((await now()).differs).toHaveLength(1);
+    expect((await link()).differs).toHaveLength(1);
     await absent('noa', '2026-10-01', '2026-10-05', 'g');
     expect(statuses()['נועה כהן']).toBe('ג׳, עד 5.10');
+    expect((await now()).differs).toEqual([]);
+  });
+
+  it('in the background too - kept for the commander first, and written over the next time', async () => {
+    connect();
+    await link();
+    put('נועה כהן', 'בחו״ל');
+    const look = async () => {
+      lookAtRosterSheet(0);
+      await rosterSheetSettled();
+    };
+    await look();
+    expect(statuses()['נועה כהן']).toBe('בחו״ל');
+    expect((await c.cmd.get('/api/roster-sheet')).body.differs).toMatchObject([{ name: 'נועה כהן', text: 'בחו״ל' }]);
+    await look();
+    expect(statuses()['נועה כהן']).toBe('בבית');
+    expect((await c.cmd.get('/api/roster-sheet')).body.differs).toHaveLength(1);
+    // the table of the next weekend starts clean
+    file.name = 'שבצק ענף שבת 10.10';
     expect((await now()).differs).toEqual([]);
   });
 
