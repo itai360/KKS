@@ -10,6 +10,7 @@ import { emitLocalChange } from '../../lib/realtime';
 import { Icon } from '../Icon';
 import { useToast } from '../Toasts';
 import { ErrorBox, Field, Modal } from '../ui';
+import { GAP } from '../../lib/format';
 
 const EVERY_MS = 60_000;
 
@@ -51,13 +52,13 @@ export function SourceBar({ view, onManage }: { view: TakpatzTeamView; onManage:
       <Icon name={s.error ? 'alert' : 'cloud'} size={16} />
       <span className="grow">
         <b>מתעדכן מהגיליון</b>
-        {s.syncedAt && <span className="muted"> · עודכן {formatAgo(s.syncedAt)}</span>}
-        <span className="muted"> · שינויים עושים בגיליון, והם מופיעים כאן תוך דקה</span>
-        {s.error && <span className="tk-source-error"> · לא הצלחנו לקרוא את הגיליון: {s.error}</span>}
+        {s.syncedAt && <span className="muted">{GAP}עודכן {formatAgo(s.syncedAt)}</span>}
+        <span className="muted">{GAP}שינויים עושים בגיליון, והם מופיעים כאן תוך דקה</span>
+        {s.error && <span className="tk-source-error">{GAP}לא הצלחנו לקרוא את הגיליון: {s.error}</span>}
         {s.missing.length > 0 && (
           <span className="tk-source-error">
             {' '}
-            · {s.missing.length === 1 ? 'שם שאינו צוער בצוות' : `${s.missing.length} שמות שאינם צוערים בצוות`}: {s.missing.slice(0, 6).join(', ')}
+            {GAP}{s.missing.length === 1 ? 'שם שאינו צוער בצוות' : `${s.missing.length} שמות שאינם צוערים בצוות`}: {s.missing.slice(0, 6).join(', ')}
             {s.missing.length > 6 ? '...' : ''}
           </span>
         )}

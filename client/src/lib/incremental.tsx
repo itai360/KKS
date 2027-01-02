@@ -3,6 +3,7 @@
 // thousands of tasks stays quick on a phone. Printing draws everything.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { GAP } from './format';
 
 export function useIncremental<T>(items: T[], step = 150): { shown: T[]; more: ReactNode } {
   const [limit, setLimit] = useState(step);
@@ -32,7 +33,7 @@ export function useIncremental<T>(items: T[], step = 150): { shown: T[]; more: R
     more: (
       <div ref={ref} className="load-more">
         <button type="button" className="btn btn-sm" onClick={() => setLimit((n) => n + step * 4)}>
-          הצגת עוד · נותרו {left}
+          הצגת עוד{GAP}נותרו {left}
         </button>
       </div>
     ),

@@ -16,6 +16,7 @@ import { api } from '../lib/api';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { GAP } from '../lib/format';
 
 type Filter = 'all' | 'none' | ActivityFileStatus;
 
@@ -37,7 +38,7 @@ export function ActivityFilesPage() {
 
   return (
     <div className="page">
-      <PageHead title="תיקי פעילות" sub="לכל שבוע - תיק הפעילות שלו ואיפה הוא עומד: בבנייה, ממתין לאישור מ״פ, נשלח למטה, אושר." />
+      <PageHead title="תיקי פעילות" />
       <KeepersLine />
       <div className="row wrap gap-6 af-filters" role="group" aria-label="סינון לפי סטטוס">
         {(['all', ...ACTIVITY_FILE_STATUSES, 'none'] as Filter[]).map((f) => (
@@ -63,8 +64,8 @@ export function ActivityFilesPage() {
                   <Link to={`/weeks/${w.id}`}>{w.name}</Link>
                   <span className="small muted">
                     {' '}
-                    · {shortDate(w.startDate)}-{shortDate(w.endDate)}
-                    {w.leadName && ` · אחראי שבוע: ${w.leadName}`}
+                    {GAP}{shortDate(w.startDate)}-{shortDate(w.endDate)}
+                    {w.leadName && `${GAP}אחראי שבוע: ${w.leadName}`}
                   </span>
                   <WeekPreviousDebriefs weekId={w.id} all={previous} />
                 </h2>
@@ -157,7 +158,7 @@ function KeepersDialog({ onClose }: { onClose: () => void }) {
             <input type="checkbox" checked={chosen.has(u.id)} onChange={() => toggle(u.id)} />
             <span>
               {u.displayName}
-              {u.title && <span className="muted"> · {u.title}</span>}
+              {u.title && <span className="muted">{GAP}{u.title}</span>}
             </span>
           </label>
         ))}

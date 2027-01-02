@@ -33,7 +33,7 @@
 .btn.g-filled-btn,
 .btn.g-text-btn {
   border-radius: 10px;
-  font-size: 15px;
+  font-size: var(--fs-row);
   font-weight: 600;
 }
 .btn.g-filled-btn,
@@ -57,7 +57,7 @@
    (styles.css set them smaller, in the figures' face) */
 .input:is([type='date'], [type='time'], [type='datetime-local']) {
   font-family: var(--font);
-  font-size: 16px;
+  font-size: var(--fs-row);
 }
 
 /* the calendar's editor and quick create: the app's field, with its corner */
@@ -70,7 +70,7 @@
 .g-editor :is(.input, .select, .textarea),
 .g-recur :is(.input, .select),
 .g-set-select {
-  font-size: 16px;
+  font-size: var(--fs-row);
 }
 .g-ed-title {
   border-radius: 10px 10px 0 0;

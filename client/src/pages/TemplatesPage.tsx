@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Select, TimeInput } from '../components/ui';
 import { api } from '../lib/api';
-import { todayKey } from '../lib/format';
+import { GAP, todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -30,7 +30,6 @@ export function TemplatesPage() {
     <div className="page">
       <PageHead
         title="תבניות"
-        sub="רשימות קבועות שהופכות למשימות בלחיצה: פתיחת שבוע, הכנת פעילות, סיכום שבוע."
         actions={
           isCommander && (
             <>
@@ -57,8 +56,8 @@ export function TemplatesPage() {
                 <div className="grow">
                   <h3>{t.name}</h3>
                   <div className="tiny muted">
-                    {KIND_LABELS[t.kind]} · {t.items.length} סעיפים
-                    {t.autoApplyDaysBefore !== null && ` · נפתחת אוטומטית ${daysWord(t.autoApplyDaysBefore)} לפני כל שבוע`}
+                    {KIND_LABELS[t.kind]}{GAP}{t.items.length} סעיפים
+                    {t.autoApplyDaysBefore !== null && `${GAP}נפתחת אוטומטית ${daysWord(t.autoApplyDaysBefore)} לפני כל שבוע`}
                   </div>
                 </div>
                 {(isCommander || leadsAWeek) && (

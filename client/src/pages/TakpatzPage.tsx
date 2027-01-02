@@ -28,6 +28,7 @@ import { useMedia } from '../lib/media';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { GAP } from '../lib/format';
 
 type Tab = 'board' | 'tracking' | 'thirds' | 'history';
 // the team's planning by halves is under the takpatz itself now (components/takpatz/Halves.tsx)
@@ -86,7 +87,6 @@ export function TakpatzHome() {
     <div className="page">
       <PageHead
         title="תקפ״צ"
-        sub={data.scope === 'all' ? 'התקפ״צ של כל הצוותים: התנסויות, ביצוע, משובים, יעדים ושלישים - צוות לצוות.' : 'התקפ״צ של הצוותים שלך.'}
       />
       {isCommander && <TakpatzManagersLine />}
       {data.scope === 'none' ? (
@@ -118,7 +118,7 @@ export function TakpatzHome() {
                   <td>{t.metrics.cadets}</td>
                   <td>
                     {t.metrics.planned}
-                    {t.metrics.withoutExperience > 0 && <span className="tiny muted"> · {t.metrics.withoutExperience} בלי התנסות</span>}
+                    {t.metrics.withoutExperience > 0 && <span className="tiny muted">{GAP}{t.metrics.withoutExperience} בלי התנסות</span>}
                   </td>
                   <td>{t.metrics.executed}</td>
                   <td className={t.metrics.feedbackToWrite ? 'tk-warn' : ''}>{t.metrics.feedbackToWrite}</td>
@@ -286,10 +286,10 @@ export function TakpatzTeamPage() {
         sub={
           <span className="tk-sub">
             <span>{view.team.commanderName ?? 'אין מפק״צ'}</span>
-            <span>· {view.cadets.length} צוערים</span>
+            <span>{GAP}{view.cadets.length} צוערים</span>
             {lastChange && (
               <span>
-                · עודכן {formatAgo(lastChange.at)}
+                {GAP}עודכן {formatAgo(lastChange.at)}
                 {lastChange.who && ` על ידי ${lastChange.who}`}
               </span>
             )}
@@ -392,7 +392,7 @@ export function TakpatzTeamPage() {
                 <li key={i}>
                   <span>{h.text}</span>
                   <span className="muted tiny">
-                    {h.who ?? ''} · {formatAgo(h.at)}
+                    {h.who ?? ''}{GAP}{formatAgo(h.at)}
                   </span>
                 </li>
               ))}

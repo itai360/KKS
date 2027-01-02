@@ -14,6 +14,9 @@ import {
   zonedIso,
 } from '@shared/dates';
 
+/** between two facts on one line: a space, where a dot would be one more thing to read */
+export const GAP = '\u2003';
+
 let tz = DEFAULT_TZ;
 export function setTimezone(t: string): void {
   tz = t || DEFAULT_TZ;
@@ -35,23 +38,9 @@ export function isoAt(dateKey: string, time: string): string {
 }
 export const tomorrowKey = () => addDays(todayKey(), 1);
 
-export function greeting(): string {
-  const h = Number(localTime(new Date(), tz).slice(0, 2));
-  if (h < 5) return 'לילה טוב';
-  if (h < 12) return 'בוקר טוב';
-  if (h < 17) return 'צהריים טובים';
-  if (h < 21) return 'ערב טוב';
-  return 'לילה טוב';
-}
-
 export function fileSize(n: number | null): string {
   if (!n) return '';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** "בוקר טוב, מפק"צ 2" - short display names are used whole, long ones by first word. */
-export function greetName(displayName: string): string {
-  return displayName.length <= 14 ? displayName : displayName.split(' ')[0];
 }

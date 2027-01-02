@@ -15,7 +15,7 @@ import { BulkToggle } from '../components/Bulk';
 import { DoneDrawer, revealDrawer } from '../components/DoneDrawer';
 import { GroupTaskRow, TaskBulkScope, TaskList, TaskRow, TaskSection } from '../components/TaskRow';
 import { CountUp, Empty, ErrorBox, Loading, openable, PageHead, Ring } from '../components/ui';
-import { fmtLongDate, fmtTime, greetName, greeting, todayKey } from '../lib/format';
+import { GAP, fmtLongDate, fmtTime, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { useSession } from '../lib/session';
 import { useApi, useTick } from '../lib/useApi';
@@ -39,9 +39,8 @@ export function MyTasksPage() {
     <div className="page">
       <PageHead
         eyebrow={fmtLongDate(todayKey())}
-        title={isCommander ? 'המשימות שלי' : `${greeting()}, ${greetName(user.displayName)}`}
+        title="המשימות שלי"
         docTitle={isCommander ? 'המשימות שלי' : 'דף הבית'}
-        sub="היום, באיחור, השבוע ובהמשך - מה שאתה צריך לעשות."
         actions={
           <>
             <BulkToggle />
@@ -84,10 +83,9 @@ export function MyTasksPage() {
                   title="אין לך משימות פתוחות"
                   text={
                     <>
-                      כל הכבוד. משימות חדשות יופיעו כאן ברגע שייפתחו.
                       <span className="empty-actions">
                         <button className="btn" onClick={() => navigate('/tasks')}>
-                          לכל המשימות <Icon name="chevronLeft" size={15} />
+                          לכל המשימות
                         </button>
                       </span>
                     </>
@@ -119,14 +117,14 @@ export function MyTasksPage() {
                     <h3>השבועות שבאחריותי</h3>
                   </div>
                   {data.myWeeks.map((w) => (
-                    <div key={w.id} className="row" style={{ padding: '12px 18px', borderTop: '1px solid var(--line)', cursor: 'pointer' }} {...openable(() => navigate(`/weeks/${w.id}`))}>
+                    <div key={w.id} className="row" style={{ padding: '12px 16px', borderTop: '1px solid var(--line)', cursor: 'pointer' }} {...openable(() => navigate(`/weeks/${w.id}`))}>
                       <div className="grow">
                         <div className="strong">{w.name}</div>
                         <div className="tiny muted">
-                          {shortDate(w.startDate)}-{shortDate(w.endDate)} · {w.doneTasks}/{w.totalTasks} משימות
+                          {shortDate(w.startDate)}-{shortDate(w.endDate)}{GAP}{w.doneTasks}/{w.totalTasks} משימות
                         </div>
                       </div>
-                      <Ring value={w.readiness} size={60} tone={w.totalTasks === 0 ? 'gray' : undefined} />
+                      <Ring value={w.readiness} size={56} tone={w.totalTasks === 0 ? 'gray' : undefined} />
                     </div>
                   ))}
                 </div>
@@ -138,7 +136,7 @@ export function MyTasksPage() {
                     <h3 className="grow">משימות כלליות של הפלוגה</h3>
                     <span className="tiny mono muted">{data.teamTasks.length}</span>
                   </div>
-                  <div className="card-body">
+                  <div>
                     <div className="list">
                       {data.teamTasks.slice(0, 8).map((t) => (t.groupCopies.length > 1 ? <GroupTaskRow key={t.id} task={t} /> : <TaskRow key={t.id} task={t} />))}
                     </div>
@@ -173,7 +171,7 @@ function TodayOnSchedule() {
             <Icon name="calendar" size={15} />
             <span className="grow">לו"ז היום</span>
             <Link to="/schedule" className="un-link">
-              ללו"ז <Icon name="chevronLeft" size={14} />
+              ללו"ז
             </Link>
           </>
         }
@@ -221,7 +219,7 @@ function DayProgress({ done, late, today }: { done: number; late: number; today:
               <b>היום שלך</b>
               <span className="small muted">
                 {' '}
-                · {done === 1 ? 'אחת בוצעה, ' : done ? `${done} בוצעו, ` : ''}
+                {GAP}{done === 1 ? 'אחת בוצעה, ' : done ? `${done} בוצעו, ` : ''}
                 {left === 1 ? 'נשארה אחת' : `נשארו ${left}`}
               </span>
             </span>

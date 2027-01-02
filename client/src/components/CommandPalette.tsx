@@ -17,7 +17,7 @@ import { addProcedure } from './ProcedureReport';
 import { openSmartEntry } from './SmartEntry';
 import { addToWeekly } from './WeeklyAdd';
 import { api } from '../lib/api';
-import { fmtDeadline, todayKey } from '../lib/format';
+import { GAP, fmtDeadline, todayKey } from '../lib/format';
 import { useSession } from '../lib/session';
 import { setThemePref } from '../lib/theme';
 
@@ -128,7 +128,7 @@ export function useFindItems(q: string, pages: FindPage[], { capped = false }: {
         id: `t:${t.id}`,
         group: 'משימות',
         label: t.title,
-        sub: `${t.ownerName} · ${isOpenStatus(t.status) ? fmtDeadline(t.deadline) : STATUS_LABELS[t.status]}`,
+        sub: `${t.ownerName}${GAP}${isOpenStatus(t.status) ? fmtDeadline(t.deadline) : STATUS_LABELS[t.status]}`,
         icon: isOpenStatus(t.status) ? 'tasks' : 'check',
         run: go(`/tasks/${t.id}`),
       })),
@@ -255,7 +255,7 @@ function Palette({ pages, onClose }: { pages: FindPage[]; onClose: () => void })
                   <Icon name={i.icon} size={16} />
                   <span className="grow palette-label">
                     {i.label}
-                    {i.sub && <span className="tiny muted"> · {i.sub}</span>}
+                    {i.sub && <span className="tiny muted">{GAP}{i.sub}</span>}
                   </span>
                   {i.hint && <span className="kbd">{i.hint}</span>}
                 </div>
@@ -265,7 +265,7 @@ function Palette({ pages, onClose }: { pages: FindPage[]; onClose: () => void })
         </div>
         <div className="palette-foot tiny muted">
           <span className="kbd">↑</span>
-          <span className="kbd">↓</span> מעבר · <span className="kbd">Enter</span> פתיחה · <span className="kbd">Ctrl</span>+<span className="kbd">K</span> בכל מסך
+          <span className="kbd">↓</span> מעבר{GAP}<span className="kbd">Enter</span> פתיחה{GAP}<span className="kbd">Ctrl</span>+<span className="kbd">K</span> בכל מסך
         </div>
       </div>
     </div>,

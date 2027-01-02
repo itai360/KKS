@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, type TaskStatus } from '@shared/constants';
 import type { Task } from '@shared/types';
 import { shortDate } from '@shared/dates';
-import { DeadlineText, PriorityBadge, StatusBadge } from '../components/Badges';
+import { DeadlineText, PriorityBadge, RowStatus, StatusBadge } from '../components/Badges';
 import { Icon } from '../components/Icon';
 import { useNewTask } from '../components/NewTask';
 import { BulkCheck, bulkClick, BulkToggle, useBulk } from '../components/Bulk';
@@ -149,7 +149,7 @@ export function TasksPage() {
         </button>
         <BulkToggle className="btn-sm only-mobile" />
       </div>
-      <div className={`filters${filtersOpen ? '' : ' mobile-collapsed'}`}>
+      <div className={`filters filters-even${filtersOpen ? '' : ' mobile-collapsed'}`}>
         <input className="input" placeholder="מילת מפתח..." value={f.q} onChange={(e) => set('q', e.target.value)} aria-label="חיפוש במשימות" />
         <Select className="select" value={f.owner} onChange={(e) => set('owner', e.target.value)} aria-label="איש סגל">
           <option value="">כל הסגל</option>
@@ -349,24 +349,22 @@ function TaskTableRow({ t, folded, leaving }: { t: Task; folded: boolean; leavin
             {!folded && <ProgressBadge task={t} />}
           </span>
         ) : (
-          <span className="faint">-</span>
+          null
         )}
       </td>
       <td className="small muted nowrap">{t.createdByName}</td>
-      <td className="small nowrap">{t.domain || <span className="faint">-</span>}</td>
-      <td className="small">{t.weekName || <span className="faint">-</span>}</td>
+      <td className="small nowrap">{t.domain}</td>
+      <td className="small nowrap">{t.weekName}</td>
       <td style={{ whiteSpace: 'nowrap' }}>
         <span className="task-meta" style={{ marginTop: 0 }}>
           <DeadlineText task={t} />
         </span>
       </td>
       <td>
-        <PriorityBadge priority={t.priority} hideNormal={false} />
+        <PriorityBadge priority={t.priority} />
       </td>
       <td style={{ whiteSpace: 'nowrap' }}>
-        <span className="row gap-4">
-          <StatusBadge status={tick.done ? 'done' : t.status} overdue={!tick.done && t.overdue} />
-        </span>
+        <RowStatus status={tick.done ? 'done' : t.status} />
       </td>
       {menu.menu}
     </tr>
@@ -484,18 +482,17 @@ function BoardCard({ t, folded }: { t: Task; folded: boolean }) {
         {bulk?.active ? <BulkCheck id={t.id} /> : <TaskCheck task={t} tick={tick} small />}
         <span style={{ textDecoration: tick.done ? 'line-through' : undefined }}>{t.title}</span>
       </div>
-      <div className="task-meta dotted">
+      <div className="task-meta">
         {!folded && <span>{t.ownerName}</span>}
-        {tag && <GroupTag label={tag} className={folded ? '' : 'sep'} />}
-        <span className="sep">
+        {tag && <GroupTag label={tag} />}
+        <span>
           <DeadlineText task={t} />
         </span>
+        {t.domain && <span>{t.domain}</span>}
       </div>
-      <div className="row gap-4 mt-8 wrap">
+      <div className="row gap-4 mt-8 wrap board-card-tags">
         <ProgressBadge task={t} />
         <PriorityBadge priority={t.priority} />
-        {t.overdue && <span className="badge t-red">באיחור</span>}
-        {t.domain && <span className="badge">{t.domain}</span>}
       </div>
       {menu.menu}
     </div>

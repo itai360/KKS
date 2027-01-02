@@ -30,7 +30,7 @@ import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Field, Loading, Modal, PageError, PageHead, Select } from '../components/ui';
 import { api } from '../lib/api';
 import { endMinutes } from '../lib/agenda';
-import { dateKeyOf, fmtAgo, fmtDateTime, fmtTime, todayKey } from '../lib/format';
+import { GAP, dateKeyOf, fmtAgo, fmtDateTime, fmtTime, todayKey } from '../lib/format';
 import { useFresh } from '../lib/fresh';
 import { haptic } from '../lib/haptics';
 import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
@@ -44,7 +44,7 @@ export function WeeklyHome() {
   if (data?.weekId) return <Navigate to={`/weekly/${data.weekId}`} replace />;
   return (
     <div className="page">
-      <PageHead title="שבועי" sub="הישיבה השבועית של הסגל, שעה: הלו״ז, אכיפת נהלים, נקודות לשיח, סגירות מקצועיות ודגשי מ״פ." />
+      <PageHead title="שבועי" />
       {data ? (
         <Empty
           icon="weekly"
@@ -166,20 +166,20 @@ export function WeeklyPage() {
     if (key === 'schedule') {
       const b = brief.data;
       const events = data.events.filter((e) => !e.cancelled).length + (external.data?.length ?? 0);
-      const blocks = b ? `${b.key.length === 1 ? 'לבנה אחת' : `${b.key.length} לבנות`} · ` : '';
+      const blocks = b ? `${b.key.length === 1 ? 'לבנה אחת' : `${b.key.length} לבנות`}${GAP}` : '';
       return { ...base, text: `${blocks}${events === 1 ? 'אירוע אחד' : `${events} אירועים`}` };
     }
     if (key === 'procedures') {
       if (!reported) return { ...base, text: 'מי עבר על איזה נוהל' };
       const n = new Set(reported.map((e) => e.cadetId)).size;
-      return { ...base, text: n ? `${n === 1 ? 'צוער אחד' : `${n} צוערים`} · ${reported.length === 1 ? 'דיווח אחד' : `${reported.length} דיווחים`}` : 'אין דיווחים' };
+      return { ...base, text: n ? `${n === 1 ? 'צוער אחד' : `${n} צוערים`}${GAP}${reported.length === 1 ? 'דיווח אחד' : `${reported.length} דיווחים`}` : 'אין דיווחים' };
     }
     if (key === 'point' && data.pointsHidden) return { ...base, text: 'בסוף השבועי' };
     const items = of(key);
     const open = items.filter((y) => !y.done).length;
     if (!items.length) return { ...base, text: 'אין עדיין' };
     if (key === 'point') return { ...base, text: items.length === 1 ? 'דגש אחד' : `${items.length} דגשים` };
-    return { ...base, progress: (items.length - open) / items.length, text: `${items.length} · ${open ? `${open} פתוחים` : `כולם ${key === 'closure' ? 'נסגרו' : 'נדונו'}`}` };
+    return { ...base, progress: (items.length - open) / items.length, text: `${items.length}${GAP}${open ? `${open} פתוחים` : `כולם ${key === 'closure' ? 'נסגרו' : 'נדונו'}`}` };
   };
 
   /** to a part of the meeting: the schedule, closed to its heading, opens */
@@ -221,9 +221,9 @@ export function WeeklyPage() {
             <span className="mono">
               {shortDate(w.startDate)}-{shortDate(w.endDate)}
             </span>
-            {w.leadName && ` · אחראי: ${w.leadName}`}
-            {' · '}
-            {held ? `התקיים ${fmtDateTime(data.heldAt!)}${data.heldByName ? ` · סוכם ע"י ${data.heldByName}` : ''}` : w.endDate < today ? 'עוד לא סוכם' : 'בהכנה'}
+            {w.leadName && `${GAP}אחראי: ${w.leadName}`}
+            {GAP}
+            {held ? `התקיים ${fmtDateTime(data.heldAt!)}${data.heldByName ? `${GAP}סוכם ע"י ${data.heldByName}` : ''}` : w.endDate < today ? 'עוד לא סוכם' : 'בהכנה'}
           </>
         }
         actions={
@@ -289,7 +289,6 @@ export function WeeklyPage() {
           {data.next && (
             <Link to={`/weekly/${data.next.id}`} className="btn btn-sm">
               לשבועי של {data.next.name}
-              <Icon name="chevronLeft" size={15} />
             </Link>
           )}
         </div>
@@ -443,7 +442,6 @@ function WeekTasks({ tasks, weekId }: { tasks: Task[]; weekId: number }) {
           {tasks.length > 8 && (
             <Link to={`/weeks/${weekId}`} className="btn btn-ghost btn-sm">
               לכל {tasks.length} משימות השבוע
-              <Icon name="chevronLeft" size={15} />
             </Link>
           )}
         </div>
@@ -760,7 +758,7 @@ function ItemRow({ item: i, onEdit, fresh, leaving, context }: { item: WeeklyIte
             )}
             {i.kind !== 'point' && i.createdByName && (
               <span>
-                {i.createdByName} · {fmtAgo(i.createdAt)}
+                {i.createdByName}{GAP}{fmtAgo(i.createdAt)}
               </span>
             )}
           </div>
@@ -874,7 +872,7 @@ function ScheduleDays({ view, external, canAdd, onEdit }: { view: WeeklyView; ex
       )}
       <div className="weekly-days-bar">
         <span className="tiny muted grow">
-          {days.length} ימים · {eventCount === 1 ? 'אירוע אחד' : `${eventCount} אירועים`}
+          {days.length} ימים{GAP}{eventCount === 1 ? 'אירוע אחד' : `${eventCount} אירועים`}
         </span>
         {days.includes(today) && (
           <button
@@ -909,7 +907,7 @@ function ScheduleDays({ view, external, canAdd, onEdit }: { view: WeeklyView; ex
           ? `${active
               .slice(0, 3)
               .map((e) => `${e.time ? `${e.time} ` : ''}${e.title}`)
-              .join(' · ')}${active.length > 3 ? ` · ועוד ${active.length - 3}` : ''}`
+              .join(', ')}${active.length > 3 ? ` ועוד ${active.length - 3}` : ''}`
           : 'אין אירועים בלו"ז';
         // the handled ones of the day: out of their places, in one line under the day - each says what it was on
         const on = (n: WeeklyItem) => {
@@ -927,7 +925,7 @@ function ScheduleDays({ view, external, canAdd, onEdit }: { view: WeeklyView; ex
                 {isToday && <span className="badge t-blue">היום</span>}
                 <span className="weekly-day-peek">
                   {live ? (
-                    <span className="badge t-orange">עכשיו · {live.title}</span>
+                    <span className="badge t-orange">עכשיו{GAP}{live.title}</span>
                   ) : coming ? (
                     <>
                       הבא: <b className="mono">{coming.time}</b> {coming.title}
@@ -1178,11 +1176,11 @@ function ItemDialog({ item, weekId, onClose }: { item: WeeklyItem; weekId: numbe
           </>
         )}
         <div className="tiny muted">
-          {item.createdByName && `הועלה ע"י ${item.createdByName} · ${fmtAgo(item.createdAt)}`}
-          {item.carriedFrom && ` · עבר משבועי ${item.carriedFrom.name}`}
+          {item.createdByName && `הועלה ע"י ${item.createdByName}${GAP}${fmtAgo(item.createdAt)}`}
+          {item.carriedFrom && `${GAP}עבר משבועי ${item.carriedFrom.name}`}
           {item.taskId && (
             <>
-              {' · '}
+              {GAP}
               <Link to={`/tasks/${item.taskId}`}>משימה: {item.taskTitle}</Link>
             </>
           )}

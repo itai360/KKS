@@ -92,7 +92,7 @@ export function CommandPage() {
 
   return (
     <div className="page narrow">
-      <PageHead title="פקודות שלי" sub="כותבים פקודה כמו בהודעה - המערכת מזהה משימה, אחראי, דד-ליין ועדיפות. מהיר יותר מוואטסאפ." />
+      <PageHead title="פקודות שלי" />
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -131,7 +131,7 @@ export function CommandPage() {
             </div>
             <div>
               <div className="label-caps">משימה</div>
-              <div className="strong" style={{ fontSize: 20 }}>
+              <div className="strong" style={{ fontSize: 17 }}>
                 {parsed.title || <span className="text-red">לא זוהה שם משימה</span>}
               </div>
               <div className="row gap-6 wrap mt-8">

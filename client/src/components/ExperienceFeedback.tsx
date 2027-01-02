@@ -44,6 +44,7 @@ import { Icon } from './Icon';
 import { Select } from './pickers';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, Modal } from './ui';
+import { GAP } from '../lib/format';
 
 const KINDS: PointKind[] = ['keep', 'improve'];
 const KIND_TONE: Record<PointKind, string> = { keep: 't-green', improve: 't-orange' };
@@ -101,7 +102,7 @@ export function ScoreBadge({ x }: { x: Pick<Experience, 'score' | 'feedbackForm'
   const band = scoreBand(x.score);
   return (
     <span className={`badge t-${band.tone}`} title={`ציון ${x.score} מתוך 100 - ${band.label}`}>
-      <span className="mono">{x.score}</span> · {band.label}
+      <span className="mono">{x.score}</span>{GAP}{band.label}
     </span>
   );
 }
@@ -120,7 +121,7 @@ export function FeedbackDialog({ x, onClose }: { x: Experience; onClose: () => v
   const spec: FeedbackSpec = {
     title: editing ? 'עריכת משוב לאחר התנסות' : 'משוב לאחר התנסות',
     head: [
-      { label: 'שם הצוער', value: <>{x.cadetName}{x.teamName && <span className="muted"> · {x.teamName}</span>}</> },
+      { label: 'שם הצוער', value: <>{x.cadetName}{x.teamName && <span className="muted">{GAP}{x.teamName}</span>}</> },
       { label: 'נושא ההתנסות', value: experienceName(x.kind, x.role, x.span) },
       { label: 'תאריך ההתנסות', value: experienceDates(x), mono: true },
     ],
@@ -555,7 +556,7 @@ export function FeedbackView({ form, by, compact }: { form: ExperienceFeedbackFo
                   ) : (
                     <>
                       <b className="small">{p.title}</b>
-                      {p.axis && <span className="tiny muted"> · ציר: {p.axis}</span>}
+                      {p.axis && <span className="tiny muted">{GAP}ציר: {p.axis}</span>}
                     </>
                   )}
                   {!compact && p.text && <div className="tiny muted fb-point-text">{p.text}</div>}

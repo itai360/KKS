@@ -16,6 +16,7 @@ import { Icon } from './Icon';
 import { usePeriodSwipe } from './periodSwipe';
 import { usePhonePicker } from './pickers';
 import { openable } from './ui';
+import { GAP } from '../lib/format';
 
 export const WEEKDAY_LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'] as const;
 
@@ -28,7 +29,7 @@ export function relDay(date: string, today: string): string | null {
 /** "היום · חמישי 8.10", "ראשון 11.10" */
 export function dayLabel(date: string, today: string): string {
   const rel = relDay(date, today);
-  return `${rel ? `${rel} · ` : ''}${weekdayName(date)} ${shortDate(date)}`;
+  return `${rel ? `${rel}${GAP}` : ''}${weekdayName(date)} ${shortDate(date)}`;
 }
 
 /** Google's short forms for the side of the schedule: "ג׳", "אוק׳" */
@@ -142,7 +143,7 @@ export function UpNext({
           </span>
           <span className="un-title">{now.title}</span>
           <span className="un-meta">
-            {[`${now.startTime}${now.endTime ? ` - ${now.endTime}` : ''}`, now.location, now.ownerName && `אחראי: ${now.ownerName}`].filter(Boolean).join(' · ')}
+            {[`${now.startTime}${now.endTime ? ` - ${now.endTime}` : ''}`, now.location, now.ownerName && `אחראי: ${now.ownerName}`].filter(Boolean).join(GAP)}
           </span>
           <span className="un-bar" aria-hidden="true">
             <i style={{ inlineSize: `${Math.round(progress * 100)}%` }} />
@@ -152,9 +153,9 @@ export function UpNext({
       )}
       {next && (
         <button type="button" className="un-row" onClick={() => onOpen(next)}>
-          <span className="un-label">הבא · {inMinutes(until)}</span>
+          <span className="un-label">הבא{GAP}{inMinutes(until)}</span>
           <span className="un-title">{next.title}</span>
-          <span className="un-meta">{[`${next.startTime}${next.endTime ? ` - ${next.endTime}` : ''}`, next.location].filter(Boolean).join(' · ')}</span>
+          <span className="un-meta">{[`${next.startTime}${next.endTime ? ` - ${next.endTime}` : ''}`, next.location].filter(Boolean).join(GAP)}</span>
         </button>
       )}
     </section>
@@ -273,7 +274,7 @@ export function AgendaList({ rows, today, nowTime, weeks, canAddOn, onAdd, onOpe
             {r.kind === 'gap' ? (
               <div className="agenda-gap" data-from={r.from} data-to={r.to}>
                 <span>{r.from === r.to ? withYear(r.from, today) : `${withYear(r.from, today)} - ${withYear(r.to, today)}`}</span>
-                <span className="muted">· {onlyMine ? 'אין אירועים שלך' : 'אין אירועים'}</span>
+                <span className="muted">{GAP}{onlyMine ? 'אין אירועים שלך' : 'אין אירועים'}</span>
                 <span className="grow" />
                 {canAddOn(r.from) && (
                   <button type="button" className="icon-btn agenda-add" aria-label={`אירוע חדש ב${dayLabel(r.from, today)}`} title="אירוע חדש" onClick={() => onAdd(r.from)}>
@@ -310,7 +311,7 @@ function WeekHead({ week }: { week: Week }) {
       <b>{week.name}</b>
       <span className="muted">
         {shortDate(week.startDate)} - {shortDate(week.endDate)}
-        {week.leadName ? ` · אחראי השבוע: ${week.leadName}` : ''}
+        {week.leadName ? `${GAP}אחראי השבוע: ${week.leadName}` : ''}
       </span>
       <Icon name="chevronLeft" size={14} />
     </Link>
@@ -390,7 +391,7 @@ function AgendaDaySection({
         ) : items.length === 0 ? (
           <button type="button" className="agenda-empty gs-empty" onClick={canAdd ? onAdd : undefined} disabled={!canAdd}>
             {`אין אירועים${onlyMine ? ' שלך' : ''}${isToday ? ' היום' : ''}`}
-            {canAdd && <span className="gs-empty-add">· הוספה</span>}
+            {canAdd && <span className="gs-empty-add">{GAP}הוספה</span>}
           </button>
         ) : (
           rows.flatMap((it, i) => {
@@ -482,14 +483,14 @@ export function CourseEventRow({
             {now && <span className="badge t-orange">עכשיו</span>}
             {until != null && <span className="badge t-blue">{inMinutes(until)}</span>}
           </div>
-          <div className="task-meta dotted">
+          <div className="task-meta">
             {e.location && (
               <span>
                 <Icon name="pin" size={13} /> {e.location}
               </span>
             )}
-            {e.ownerName && <span className={e.location ? 'sep' : ''}>אחראי: {e.ownerName}</span>}
-            {e.notes && <span className="sep event-notes">{e.notes.slice(0, 60)}</span>}
+            {e.ownerName && <span>אחראי: {e.ownerName}</span>}
+            {e.notes && <span className="event-notes">{e.notes.slice(0, 60)}</span>}
           </div>
           {now && (
             <div className="event-progress">
@@ -523,10 +524,10 @@ export function ExternalRow({ x, past, onOpen }: { x: ExternalEvent; past?: bool
       </div>
       <div style={{ minWidth: 0 }}>
         <div className="event-title">{x.title}</div>
-        <div className="task-meta dotted">
+        <div className="task-meta">
           <span>{x.sourceName}</span>
           {x.location && (
-            <span className="sep">
+            <span>
               <Icon name="pin" size={13} /> {x.location}
             </span>
           )}
@@ -548,9 +549,9 @@ function DeadlineRow({ t, time, onOpen }: { t: Task; time: string; onOpen: () =>
       <div className="event-time">{time}</div>
       <div style={{ minWidth: 0 }}>
         <div className="event-title">{t.title}</div>
-        <div className="task-meta dotted">
+        <div className="task-meta">
           <span>דד-ליין</span>
-          {t.ownerName && <span className="sep">{t.ownerName}</span>}
+          {t.ownerName && <span>{t.ownerName}</span>}
         </div>
       </div>
       {done ? <span className="badge t-green">הושלם</span> : t.overdue && <span className="badge t-red">באיחור</span>}

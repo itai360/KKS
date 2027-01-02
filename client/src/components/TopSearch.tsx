@@ -13,6 +13,7 @@ import { useMedia } from '../lib/media';
 import { readRecent, rememberSearch } from '../lib/recentSearches';
 import { useSession } from '../lib/session';
 import { ClearX } from './SearchInput';
+import { GAP } from '../lib/format';
 
 export function TopSearch({ pages }: { pages: FindPage[] }) {
   const navigate = useNavigate();
@@ -160,7 +161,7 @@ export function TopSearch({ pages }: { pages: FindPage[] }) {
                     <Icon name={i.icon} size={16} />
                     <span className="grow palette-label">
                       {i.label}
-                      {i.sub && <span className="tiny muted"> · {i.sub}</span>}
+                      {i.sub && <span className="tiny muted">{GAP}{i.sub}</span>}
                     </span>
                     {i.hint && <span className="kbd">{i.hint}</span>}
                   </div>
@@ -172,7 +173,7 @@ export function TopSearch({ pages }: { pages: FindPage[] }) {
           {q.trim() && (
             <div className="search-pop-foot tiny muted hide-mobile">
               <span className="kbd">↑</span>
-              <span className="kbd">↓</span> מעבר · <span className="kbd">Enter</span> {active >= 0 ? 'פתיחה' : 'כל התוצאות'} · <span className="kbd">Esc</span> סגירה
+              <span className="kbd">↓</span> מעבר{GAP}<span className="kbd">Enter</span> {active >= 0 ? 'פתיחה' : 'כל התוצאות'}{GAP}<span className="kbd">Esc</span> סגירה
             </div>
           )}
         </div>

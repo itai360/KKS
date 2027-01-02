@@ -16,7 +16,7 @@ import { CadetStatusLines } from './CadetStatus';
 import { CheckMark } from './CheckMark';
 import { Icon } from './Icon';
 import { KIND_LABELS } from './PlanParts';
-import { todayKey } from '../lib/format';
+import { GAP, todayKey } from '../lib/format';
 import { useApi } from '../lib/useApi';
 import { ErrorBox, Modal } from './ui';
 
@@ -36,7 +36,6 @@ export function WeekGoalsCard({ brief, error, weekId, canPlans }: { brief: Weekl
         {brief && canPlans && (
           <Link to={`/plans/${weekId}`} className="btn btn-ghost btn-sm">
             {brief.goalsEdited ? 'באישור התוכנית' : 'טיוטה - לעריכה'}
-            <Icon name="chevronLeft" size={14} />
           </Link>
         )}
       </div>
@@ -119,8 +118,8 @@ export function ProceduresPart({ data, error, since, until, afterWeekly }: { dat
     <div className="wproc">
       <div className="wproc-head">
         <span className="tiny muted grow">
-          {afterWeekly ? 'מאז השבועי הקודם' : 'בשבוע האחרון'} · <span className="mono">{span}</span>
-          {data.scope === 'teams' ? ' · הצוערים בצוותים שלך' : data.scope === 'mine' ? ' · הדיווחים שלך' : ''}
+          {afterWeekly ? 'מאז השבועי הקודם' : 'בשבוע האחרון'}{GAP}<span className="mono">{span}</span>
+          {data.scope === 'teams' ? `${GAP}הצוערים בצוותים שלך` : data.scope === 'mine' ? `${GAP}הדיווחים שלך` : ''}
         </span>
         {PROCEDURE_KINDS.filter((k) => counts[k]).map((k) => (
           <span key={k} className="badge wproc-kind">
@@ -141,7 +140,7 @@ export function ProceduresPart({ data, error, since, until, afterWeekly }: { dat
                   <Link to={`/cadets/${c.cadetId}`} className="strong">
                     {c.cadetName}
                   </Link>
-                  {c.teamName && <span className="tiny muted"> · {c.teamName}</span>}
+                  {c.teamName && <span className="tiny muted">{GAP}{c.teamName}</span>}
                 </span>
                 <span className="wproc-what">
                   {whatOf(c).map((w) => (
@@ -167,7 +166,6 @@ export function ProceduresPart({ data, error, since, until, afterWeekly }: { dat
       )}
       <Link to="/procedures" className="btn btn-ghost btn-sm wproc-all">
         לכל הדיווחים על אי עמידה בנהלים
-        <Icon name="chevronLeft" size={14} />
       </Link>
     </div>
   );
@@ -254,8 +252,8 @@ function CadetPunishmentsDialog({ cadetId, onClose }: { cadetId: number; onClose
           <div className={`info-box small col gap-6${data.committeeOpen || data.notes >= data.limit ? ' is-red' : ''}`}>
             <b>השורה התחתונה</b>
             <span>
-              {data.rows.length} הערות · {data.notes} מתוך {data.limit} הערות משמעת
-              {data.committeeOpen ? ' · הועבר לוועדת הערכה (ממתין להחלטה)' : ''}
+              {data.rows.length} הערות{GAP}{data.notes} מתוך {data.limit} הערות משמעת
+              {data.committeeOpen ? `${GAP}הועבר לוועדת הערכה (ממתין להחלטה)` : ''}
             </span>
             <span>{last ? `העונש האחרון: ${last.punishment} (${shortDate(last.occurredOn)})` : 'לא נדרש עונש עד עכשיו.'}</span>
           </div>

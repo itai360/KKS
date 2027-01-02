@@ -10,6 +10,7 @@ import { emitLocalChange } from '../lib/realtime';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Modal, Select } from './ui';
+import { GAP } from '../lib/format';
 
 type Sheet = { name: string; rows: string[][] };
 type Status = 'pending' | 'done' | 'skipped';
@@ -300,13 +301,13 @@ export function GradesImport({ onClose }: { onClose: () => void }) {
               {missing.length > 0 && (
                 <>
                   {' '}
-                  ·{' '}
+                  {GAP}{' '}
                   <button type="button" className="link-btn" onClick={() => setShowMissing(!showMissing)} aria-expanded={showMissing}>
                     {missing.length === 1 ? 'שורה אחת לא זוהתה' : `${missing.length} שורות לא זוהו`}
                   </button>
                 </>
               )}
-              <span className="muted"> · הכותרות בשורה {preview.headerRow}</span>
+              <span className="muted">{GAP}הכותרות בשורה {preview.headerRow}</span>
             </div>
             {showMissing && (
               <ul className="small grade-missing">
@@ -434,8 +435,8 @@ function GradeRow({
               {col.changes} שונים מהציון שבתיק
             </button>
           )}
-          {showChanges && notes.length > 0 && ' · '}
-          {notes.join(' · ')}
+          {showChanges && notes.length > 0 && GAP}
+          {notes.join(GAP)}
         </td>
       </tr>
       {showChanges && open && (

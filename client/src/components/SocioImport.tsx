@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { SocioImportResult, SocioPreview, SocioRound } from '@shared/sociometric';
 import { api } from '../lib/api';
 import { emitLocalChange } from '../lib/realtime';
-import { todayKey } from '../lib/format';
+import { GAP, todayKey } from '../lib/format';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { DateInput, ErrorBox, Field, Modal, Seg, Select } from './ui';
@@ -277,9 +277,9 @@ export function SocioImport({ rounds, onClose, onDone }: { rounds: SocioRound[];
               </Field>
               <div className="info-box grow">
                 זוהו <b>{found}</b> מתוך {preview.rows.length} שורות
-                {preview.teamBy === 'title' && ' · הצוות לפי שם הקובץ'}
-                {preview.teamBy === 'names' && ' · הצוות לפי השמות'}
-                {preview.criteria.length > 0 && ` · ${preview.criteria.length} תבחינים`}
+                {preview.teamBy === 'title' && `${GAP}הצוות לפי שם הקובץ`}
+                {preview.teamBy === 'names' && `${GAP}הצוות לפי השמות`}
+                {preview.criteria.length > 0 && `${GAP}${preview.criteria.length} תבחינים`}
               </div>
             </div>
             {missing.length > 0 && (

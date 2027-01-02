@@ -32,10 +32,10 @@ import { STAFF_CHECK_ITEMS } from '@shared/staffChecks';
 import { CadetFilesExport } from '../components/CadetFilesExport';
 import { SectionRail } from '../components/SectionRail';
 import { useToast } from '../components/Toasts';
-import { DateInput, Empty, ErrorBox, Field, initials, Loading, Modal, PageError, PageHead, Select } from '../components/ui';
+import { DateInput, Empty, ErrorBox, Facts, Field, initials, Loading, Modal, PageError, PageHead, Select } from '../components/ui';
 import { api } from '../lib/api';
 import { saveSheet } from '../lib/sheet';
-import { fmtAgo, fmtDateTime } from '../lib/format';
+import { GAP, fmtAgo, fmtDateTime } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -84,7 +84,7 @@ export function EvaluationsPage() {
     <div className="page">
       <PageHead
         title="תיקי הערכה"
-        sub={'תיק חי שמלווה כל צוער לאורך הקורס - פתוח למ"פ ולמפק"צ האחראי על הצוער בלבד. אפשר להשלים ולעדכן כל סעיף בכל שלב.'}
+        sub={'כל תיק פתוח רק למ"פ ולמפק"צ של הצוער.'}
         actions={
           <>
           {/* every cadet's file, for the course that follows (קמ"נים) */}
@@ -186,28 +186,29 @@ export function EvaluationsPage() {
                   <div className="grow">
                     <div className="strong">{c.fullName}</div>
                     <div className="tiny muted">
-                      {c.personalNumber && <span className="mono">{c.personalNumber} · </span>}
-                      {c.notes} התייחסויות · {c.exams}/{c.examsTotal} ציונים
-                      {/* how far the grades have come in, at a glance */}
-                      {c.examsTotal > 0 && (
-                        <span className="mini-bar" aria-hidden="true">
-                          <i style={{ width: `${Math.round((c.exams / c.examsTotal) * 100)}%` }} />
-                        </span>
-                      )}
-                      {c.lastDynamics && ` · דינמיקה ${c.lastDynamics.score}/5, מקום ${c.lastDynamics.rank}`}
-                      {c.updatedAt && <span className="hide-mobile"> · עודכן {fmtAgo(c.updatedAt)}</span>}
+                      <Facts
+                        items={[
+                          c.personalNumber,
+                          `${c.notes} התייחסויות`,
+                          c.examsTotal > 0 && `${c.exams}/${c.examsTotal} ציונים`,
+                          c.lastDynamics && `דינמיקה ${c.lastDynamics.score}/5, מקום ${c.lastDynamics.rank}`,
+                          c.updatedAt && <span className="hide-mobile">עודכן {fmtAgo(c.updatedAt)}</span>,
+                        ]}
+                      />
                     </div>
                   </div>
+                  <span className="health-tags">
                   {c.status !== 'active' && <span className={`badge t-${CADET_STATUS_TONES[c.status]}`}>{CADET_STATUS_LABELS[c.status]}</span>}
                   <NotesBadge count={c.disciplineNotes} />
-                  {c.points > 0 && <span className="badge t-red hide-mobile">{c.points} נקודות קריטיות</span>}
+                  {c.points > 0 && <span className="badge t-red">{c.points} נקודות קריטיות</span>}
                   {c.committee && (
                     <span className={`badge ${c.committee.decision ? 't-gray' : 't-purple'}`}>
                       {c.committee.kind}
                       {c.committee.decision ? `: ${COMMITTEE_DECISION_LABELS[c.committee.decision]}` : ''}
                     </span>
                   )}
-                  <span className={`badge t-${STANDING_TONES[c.standing]}`}>{STANDING_LABELS[c.standing]}</span>
+                  {c.standing !== 'ok' && <span className={`badge t-${STANDING_TONES[c.standing]}`}>{STANDING_LABELS[c.standing]}</span>}
+                  </span>
                   <Icon name="chevronLeft" size={16} className="faint" />
                 </div>
               ))}
@@ -301,7 +302,7 @@ export function EvaluationFilePage() {
           </Link>
         }
         title={`תיק הערכה - ${c.fullName}`}
-        sub={[c.personalNumber && `מ.א. ${c.personalNumber}`, data.teamCommanderName && `מפק"צ: ${data.teamCommanderName}`, CADET_STATUS_LABELS[c.status]].filter(Boolean).join(' · ')}
+        sub={[c.personalNumber && `מ.א. ${c.personalNumber}`, data.teamCommanderName && `מפק"צ: ${data.teamCommanderName}`, CADET_STATUS_LABELS[c.status]].filter(Boolean).join(GAP)}
         actions={
           <>
             <Link className="btn" to={`/cadets/${c.id}`}>
@@ -334,7 +335,7 @@ export function EvaluationFilePage() {
           <div className="grow">
             <div className="strong">
               הועבר {to(pending.kind)}
-              {pending.meetingDate && ` · מועד הוועדה ${dateLabel(pending.meetingDate)}`}
+              {pending.meetingDate && `${GAP}מועד הוועדה ${dateLabel(pending.meetingDate)}`}
             </div>
             <div className="small muted">הוועדה תקבל את התיק כפי שנשמר ב-{fmtDateTime(pending.snapshotAt)}. מה שנוסף מאז ייכנס רק אם מעדכנים את הגרסה.</div>
           </div>
@@ -378,9 +379,9 @@ export function EvaluationFilePage() {
 
 /** an experience's feedback in a line: in the format - its score and band and the points; before it, the score out of 5 and the strengths */
 function experienceSummary(x: EvaluationFile['experiences'][number]): string {
-  if (!x.form) return `${x.score !== null ? ` · ציון ${x.score}/5` : ''}${x.strengths ? ` · חוזקות: ${x.strengths.slice(0, 60)}` : ''}`;
+  if (!x.form) return `${x.score !== null ? `${GAP}ציון ${x.score}/5` : ''}${x.strengths ? `${GAP}חוזקות: ${x.strengths.slice(0, 60)}` : ''}`;
   const titles = (points: { title: string }[]) => points.map((p) => p.title).filter(Boolean).join(', ');
-  return `${x.score !== null ? ` · ${scoreText(x.score)}` : ''}${titles(x.form.keep) ? ` · לשימור: ${titles(x.form.keep)}` : ''}${titles(x.form.improve) ? ` · לשיפור: ${titles(x.form.improve)}` : ''}`;
+  return `${x.score !== null ? `${GAP}${scoreText(x.score)}` : ''}${titles(x.form.keep) ? `${GAP}לשימור: ${titles(x.form.keep)}` : ''}${titles(x.form.improve) ? `${GAP}לשיפור: ${titles(x.form.improve)}` : ''}`;
 }
 
 /** beside the file: what the cadet file already holds */
@@ -398,7 +399,7 @@ function ContextColumn({ file, readOnly = false, onFeedbacks, onFile }: { file: 
       <SideCard
         title="התנסויות"
         empty="אין התנסויות שהסתיימו."
-        items={file.experiences.map((x) => `${x.role} · ${dateLabel(x.startDate)}${experienceSummary(x)}`)}
+        items={file.experiences.map((x) => `${x.role}${GAP}${dateLabel(x.startDate)}${experienceSummary(x)}`)}
       />
       {file.committees.length > 0 && (
         <div className="card">
@@ -416,8 +417,8 @@ function ContextColumn({ file, readOnly = false, onFeedbacks, onFile }: { file: 
                     {x.kind}
                   </Link>
                 )}{' '}
-                · הועבר {dateLabel(x.referredAt.slice(0, 10))}
-                {x.decision ? ` · ${COMMITTEE_DECISION_LABELS[x.decision]}` : ' · ממתין להחלטה'}
+                {GAP}הועבר {dateLabel(x.referredAt.slice(0, 10))}
+                {x.decision ? `${GAP}${COMMITTEE_DECISION_LABELS[x.decision]}` : `${GAP}ממתין להחלטה`}
               </div>
             ))}
           </div>
@@ -503,13 +504,13 @@ function AbsencesCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: Eva
         ) : (
           <>
             <div className="small strong">
-              סה״כ: {absencesWord(totals.count)} · {daysWord(totals.days)}
+              סה״כ: {absencesWord(totals.count)}{GAP}{daysWord(totals.days)}
             </div>
             {list.map((a) => (
               <div key={a.id} className="small row gap-6 absence-row">
                 <span className="grow">
-                  {absenceWhat(a) && <b>{absenceWhat(a)} · </b>}
-                  {dateRange(a)} · {daysWord(a.days)}
+                  {absenceWhat(a) && <b>{absenceWhat(a)}{GAP}</b>}
+                  {dateRange(a)}{GAP}{daysWord(a.days)}
                   {a.authorName ? <span className="muted"> ({a.authorName})</span> : null}
                 </span>
                 {onFile && a.canDelete && (
@@ -572,7 +573,7 @@ function DisciplineCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: E
             <div key={r.id} className="small col gap-4">
               <div>
                 {r.formal && <span className="badge t-red">הערת משמעת{r.noteNumber ? ` ${r.noteNumber}` : ''}</span>} {dateLabel(r.occurredOn)}
-                {r.title || r.category ? ` · ${r.title || r.category}` : ''}
+                {r.title || r.category ? `${GAP}${r.title || r.category}` : ''}
                 {r.occurrence ? ` (${timeLabel(r.occurrence)})` : ''}
                 {r.body ? ` - ${r.body.slice(0, 80)}` : ''}
               </div>
@@ -584,8 +585,8 @@ function DisciplineCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: E
                     {r.noteTalk && (
                       <span className="tiny muted">
                         {' '}
-                        · {dateLabel(r.noteTalk.at.slice(0, 10))}
-                        {r.noteTalk.byName ? ` · ${r.noteTalk.byName}` : ''}
+                        {GAP}{dateLabel(r.noteTalk.at.slice(0, 10))}
+                        {r.noteTalk.byName ? `${GAP}${r.noteTalk.byName}` : ''}
                       </span>
                     )}
                   </span>
@@ -755,7 +756,7 @@ export function CommitteePage() {
           </Link>
         }
         title={`${x.kind} - ${file.cadet.fullName}`}
-        sub={[file.cadet.personalNumber && `מ.א. ${file.cadet.personalNumber}`, file.cadet.teamName, file.teamCommanderName && `מפק"צ: ${file.teamCommanderName}`].filter(Boolean).join(' · ')}
+        sub={[file.cadet.personalNumber && `מ.א. ${file.cadet.personalNumber}`, file.cadet.teamName, file.teamCommanderName && `מפק"צ: ${file.teamCommanderName}`].filter(Boolean).join(GAP)}
         actions={
           <button className="btn" onClick={() => window.print()}>
             <Icon name="print" /> הדפסה
@@ -768,7 +769,7 @@ export function CommitteePage() {
             <div className="label-caps">הועבר לוועדה</div>
             <div className="small">
               {fmtDateTime(x.referredAt)}
-              {x.referredByName && ` · ${x.referredByName}`}
+              {x.referredByName && `${GAP}${x.referredByName}`}
             </div>
           </div>
           {x.meetingDate && (

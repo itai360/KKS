@@ -11,7 +11,7 @@ import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageHead } from '../components/ui';
 import { api } from '../lib/api';
 import { reloadAt, switchCourse } from '../lib/courses';
-import { fmtDateTime } from '../lib/format';
+import { GAP, fmtDateTime } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 
@@ -42,7 +42,7 @@ function Stats({ s }: { s: CourseStats }) {
       {items.map(([main, sub]) => (
         <span key={main} className="chip">
           {main}
-          {sub && <span className="muted"> · {sub}</span>}
+          {sub && <span className="muted">{GAP}{sub}</span>}
         </span>
       ))}
     </div>
@@ -70,7 +70,7 @@ export function CoursesPage() {
 
   return (
     <div className="page narrow">
-      <PageHead title="קורסים קודמים" sub="כל קורס שהסתיים נשמר כאן במלואו. פותחים אותו לקריאה בכל המסכים, ועוברים בין קורס לקורס." />
+      <PageHead title="קורסים קודמים" />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={3} />
@@ -143,7 +143,7 @@ function ArchiveCard({ a, open, onOpen, onBack }: { a: CourseArchive; open: bool
       </div>
       <div className="card-body col gap-6">
         <div className="small muted">
-          {range(a)} · נשמר {fmtDateTime(a.archivedAt)}
+          {range(a)}{GAP}נשמר {fmtDateTime(a.archivedAt)}
           {a.archivedByName && ` על ידי ${a.archivedByName}`}
         </div>
         <Stats s={a.stats} />

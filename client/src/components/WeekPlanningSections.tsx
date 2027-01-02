@@ -12,6 +12,7 @@ import { goOnWithoutCr, PlansCrBadge, PlansCrRow } from './PlansCr';
 import { PlansReviewedRow } from './PlansReviewed';
 import { ErrorBox, Loading } from './ui';
 import './week-documents.css';
+import { GAP } from '../lib/format';
 
 function DocumentRow({ title, icon, status, to, open = false, children }: {
   title: string;
@@ -32,7 +33,7 @@ function DocumentRow({ title, icon, status, to, open = false, children }: {
           <span className="week-doc-label"><strong>{title}</strong>{status}</span>
           <Icon name="chevronDown" size={15} className="week-doc-chevron" />
         </button>
-        {to && <Link className="week-doc-open" to={to} aria-label={`פתיחת ${title}`}>פתיחה <Icon name="chevronLeft" size={14} /></Link>}
+        {to && <Link className="week-doc-open" to={to} aria-label={`פתיחת ${title}`}>פתיחה</Link>}
       </div>
       <div className="week-doc-body" id={detailsId} hidden={!expanded}>{children}</div>
     </section>
@@ -71,7 +72,7 @@ function WeekPlanSummary({ week, inCourse }: { week: Week; inCourse: boolean }) 
           {loading && !data && <Loading rows={1} />}
           <ErrorBox error={error} />
           {data?.bluf.text && <p className="week-document-summary small">{data.bluf.text}</p>}
-          {data?.approval && <p className="tiny muted">אושר ע״י {data.approval.by} · {shortDate(data.approval.on)}</p>}
+          {data?.approval && <p className="tiny muted">אושר ע״י {data.approval.by}{GAP}{shortDate(data.approval.on)}</p>}
           {!!data?.changes.length && <p className="small text-orange">התוכנית השתנתה מאז האישור</p>}
         </>
       ) : <p className="small muted">{inCourse ? 'אישור התוכניות זמין לבעלי הרשאה.' : 'השבוע מחוץ לתקופת הקורס ולכן אינו נכלל באישור התוכניות.'}</p>}
@@ -109,7 +110,7 @@ function WeekMeetingSummary({ weekId }: { weekId: number }) {
       {loading && !data && <Loading rows={1} />}
       <ErrorBox error={error} />
       {data && <>
-        {data.heldAt && <p className="tiny muted">התקיים ב־{shortDate(data.heldAt)}{data.heldByName ? ` · ${data.heldByName}` : ''}</p>}
+        {data.heldAt && <p className="tiny muted">התקיים ב־{shortDate(data.heldAt)}{data.heldByName ? `${GAP}${data.heldByName}` : ''}</p>}
         <p className="small muted">{items.length ? `${pending.length} מתוך ${items.length} נושאים עדיין פתוחים` : 'עדיין לא נוספו נושאים לשבועי הזה.'}</p>
         {!!pending.length && <ul className="week-meeting-preview small">{pending.slice(0, 3).map((item) => <li key={item.id}>{item.title}</li>)}</ul>}
       </>}

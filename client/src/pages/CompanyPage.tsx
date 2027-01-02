@@ -51,7 +51,7 @@ import { StageCell, StageEditor } from '../components/takpatz/Tracking';
 import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, FloatingActions, Loading, PageHead, Seg } from '../components/ui';
 import { api } from '../lib/api';
-import { todayKey } from '../lib/format';
+import { GAP, todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -66,7 +66,7 @@ export function CompanyPage() {
   if (!isCommander) return <Empty icon="shield" title="הדף שמור למ״פ" />;
   return (
     <div className="page company-page">
-      <PageHead title="מ״פ" sub="תצפית הדרכה ומשוב אמצע / סוף מחזור על אנשי הסגל, וההתנסויות של הצוערים שנבחרו לס׳ מ״פ ולקב״ט." />
+      <PageHead title="מ״פ" />
       <div className="no-print">
         <Seg<Tab>
           value={tab}
@@ -198,7 +198,7 @@ function Observations() {
                     <button type="button" className="obs-staff-link" onClick={() => setOpenStaff(open ? null : s.id)} aria-expanded={open}>
                       {[observations.length === 1 ? 'תצפית אחת' : observations.length ? `${observations.length} תצפיות` : '', feedbacks.length === 1 ? 'משוב אחד' : feedbacks.length ? `${feedbacks.length} משובים` : '']
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(GAP)}
                     </button>
                   ) : (
                     'טרם נערכו תצפית או משוב'
@@ -412,7 +412,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
             <section key={p.key}>
               <h2>
                 {p.title}
-                {avg !== null && <span className={`obs-part-avg no-print obs-avg ${scoreTone(avg)}`}> · ממוצע {avgText(avg)}</span>}
+                {avg !== null && <span className={`obs-part-avg no-print obs-avg ${scoreTone(avg)}`}>{GAP}ממוצע {avgText(avg)}</span>}
               </h2>
               <p className="obs-keywords">{p.keywords}</p>
               <table className="doc-table obs-items">
@@ -438,7 +438,7 @@ function ObservationEditor({ editing, onClose }: { editing: { id: number | null;
                               </button>
                             ))}
                           </div>
-                          <span className={`obs-chosen ${scoreTone(cur)}${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur} · ${scoreMeaning(cur)}`}</span>
+                          <span className={`obs-chosen ${scoreTone(cur)}${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur}${GAP}${scoreMeaning(cur)}`}</span>
                         </td>
                         <td>
                           <textarea
@@ -583,7 +583,7 @@ function CompanyRoles() {
                     </td>
                     <td>
                       {r.label}
-                      {r.category && <span className="tiny muted"> · {CATEGORY_INFO[r.category].label}</span>}
+                      {r.category && <span className="tiny muted">{GAP}{CATEGORY_INFO[r.category].label}</span>}
                     </td>
                     <td className="mono tiny">{weekRange(r.weekFrom, r.weekTo)}</td>
                     {TRACK_STAGES.map((s) => {

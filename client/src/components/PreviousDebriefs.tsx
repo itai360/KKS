@@ -9,6 +9,7 @@ import type { PreviousDebriefLink, PreviousTrackDebriefs, PreviousWeekDebriefs }
 import { Icon } from './Icon';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { GAP } from '../lib/format';
 
 const TOPICS = ['weeks', 'debriefs'];
 
@@ -41,7 +42,7 @@ function label(d: Pick<PreviousDebriefLink, 'kind' | 'title' | 'lessons'> & { pl
   const what = d.kind === 'weekly' || d.kind === 'company' || !d.title.trim() ? `${KIND_NAMES[d.kind] ?? 'תחקיר'} במחזור הקודם` : `${d.title.trim()} - מחזור קודם`;
   return [what, d.lessons ? count(d.lessons, 'לקח אחד', 'לקחים') : '', d.plans ? count(d.plans, 'מערך לשיפור', 'מערכים לשיפור') : '']
     .filter(Boolean)
-    .join(' · ');
+    .join(GAP);
 }
 
 type Item = Pick<PreviousDebriefLink, 'id' | 'kind' | 'title' | 'lessons'> & { plans?: number };

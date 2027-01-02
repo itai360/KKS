@@ -7,13 +7,13 @@ import type { PlansReviewed } from '@shared/types';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { api } from '../lib/api';
-import { fmtDate } from '../lib/format';
+import { GAP, fmtDate } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 
 export const PLANS_REVIEWED_LABEL = 'בוצע אישור תוכניות עם המ"פ';
 
-const whenBy = (v: PlansReviewed) => `${fmtDate(v.at)}${v.byName ? ` · ${v.byName}` : ''}`;
+const whenBy = (v: PlansReviewed) => `${fmtDate(v.at)}${v.byName ? `${GAP}${v.byName}` : ''}`;
 
 /** in a list of weeks or tracks: a badge once it was done */
 export function PlansReviewedBadge({ value }: { value: PlansReviewed | null }) {

@@ -8,7 +8,7 @@ import type { Cadet, EvaluationFile } from '@shared/types';
 import { shortDate } from '@shared/dates';
 import { ask } from './Confirm';
 import { api } from '../lib/api';
-import { todayKey } from '../lib/format';
+import { GAP, todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
@@ -168,9 +168,9 @@ function AbsenceModal({ initialCadet, onClose }: { initialCadet: number | null; 
         {cadet && t && (
           <div className={`ladder-hint ${absenceTone(withThis ?? t.days)}`} role="status">
             <div className="strong">
-              עד כה ל{cadet.firstName}: {t.count ? `${absencesWord(t.count)} · ${daysWord(t.days)}` : 'אין חיסורים'}
+              עד כה ל{cadet.firstName}: {t.count ? `${absencesWord(t.count)}${GAP}${daysWord(t.days)}` : 'אין חיסורים'}
             </div>
-            {withThis !== null && <div className="tiny">עם החיסור הזה: {absencesWord(t.count + 1)} · {daysWord(withThis)} בסך הכל</div>}
+            {withThis !== null && <div className="tiny">עם החיסור הזה: {absencesWord(t.count + 1)}{GAP}{daysWord(withThis)} בסך הכל</div>}
           </div>
         )}
         <ErrorBox error={error} />
@@ -212,13 +212,13 @@ export function CadetAbsencesCard({ cadet, absences }: { cadet: Pick<Cadet, 'id'
         ) : (
           <>
             <div className="small strong">
-              סה״כ: {absencesWord(totals.count)} · {daysWord(totals.days)}
+              סה״כ: {absencesWord(totals.count)}{GAP}{daysWord(totals.days)}
             </div>
             {absences.map((a) => (
               <div key={a.id} className="small row gap-6 absence-row">
                 <span className="grow">
-                  {absenceWhat(a) && <b>{absenceWhat(a)} · </b>}
-                  <span className="mono">{absenceRange(a)}</span> · {daysWord(a.days)}
+                  {absenceWhat(a) && <b>{absenceWhat(a)}{GAP}</b>}
+                  <span className="mono">{absenceRange(a)}</span>{GAP}{daysWord(a.days)}
                   {a.authorName ? <span className="muted"> ({a.authorName})</span> : null}
                 </span>
                 {a.canDelete && (

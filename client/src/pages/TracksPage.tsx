@@ -18,9 +18,9 @@ import { UserPicker, useNewTask } from '../components/NewTask';
 import { unlessHeld, useRowMenu } from '../components/RowMenu';
 import { byOpenStatus, GroupedTaskList, TaskBulkScope, TaskRowsAround } from '../components/TaskRow';
 import { useToast } from '../components/Toasts';
-import { Bar, Empty, ErrorBox, Field, Loading, Modal, openable, PageError, PageHead, Ring, Seg, Select } from '../components/ui';
+import { Bar, Empty, ErrorBox, Facts, Field, Loading, Modal, openable, PageError, PageHead, Ring, Seg, Select } from '../components/ui';
 import { api, changedFields } from '../lib/api';
-import { fmtDateTime, fmtDeadline, isoAt, todayKey } from '../lib/format';
+import { GAP, fmtDateTime, fmtDeadline, isoAt, todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -42,7 +42,6 @@ export function TracksPage() {
     <div className="page">
       <PageHead
         title="צירים בקורס"
-        sub="קווי העבודה של הקורס לצד השבועות: אחראי, משימות ואחוז מוכנות לכל ציר. משימה נכנסת לציר לפי השדה 'ציר בקורס' שלה."
         actions={
           isCommander && (
             <>
@@ -107,15 +106,13 @@ function TrackCard({ t, previous }: { t: Track; previous: PreviousTrackDebriefs 
             <div className={`card week-card track-card holdable${t.totalTasks === 0 ? ' is-empty' : ''}${menu.lifted ? ' is-lifted' : ''}`} {...openable(unlessHeld(menu, () => navigate(`/tracks/${t.id}`)))} {...menu.bind}>
               <div>
                 <div className="row gap-6 wrap">
-                  <span className="strong" style={{ fontSize: 20 }}>
+                  <span className="strong" style={{ fontSize: 17 }}>
                     {t.name}
                   </span>
                   <PlansReviewedBadge value={t.plansReviewed} />
                 </div>
                 <div className="small mt-8">
                   {t.leadName ? `אחראי: ${t.leadName}` : <span className="text-orange">ללא אחראי</span>}
-                  {/* nothing in it yet: said in the same line - no empty ring of 0% */}
-                  {t.totalTasks === 0 && <span className="muted"> · אין עדיין משימות</span>}
                 </div>
                 <TrackPreviousDebriefs trackId={t.id} all={previous} />
               </div>
@@ -123,13 +120,17 @@ function TrackCard({ t, previous }: { t: Track; previous: PreviousTrackDebriefs 
                 <div className="row">
                   <div className="grow">
                     <div className="tiny muted">
-                      {t.doneTasks}/{t.totalTasks} משימות
-                      {t.overdueTasks > 0 && <span className="text-red strong"> · {t.overdueTasks} באיחור</span>}
-                      {t.blockedTasks > 0 && <span className="text-orange"> · {t.blockedTasks} חסומות</span>}
+                      <Facts
+                        items={[
+                          `${t.doneTasks}/${t.totalTasks} משימות`,
+                          t.overdueTasks > 0 && <span className="text-red strong">{t.overdueTasks} באיחור</span>,
+                          t.blockedTasks > 0 && <span className="text-orange">{t.blockedTasks} חסומות</span>,
+                        ]}
+                      />
                     </div>
-                    {t.nextDeadline && <div className="tiny muted mt-8">הבא: {fmtDeadline(t.nextDeadline)}</div>}
+                    {t.nextDeadline && <div className="tiny muted mt-4">הבא: {fmtDeadline(t.nextDeadline)}</div>}
                   </div>
-                  <Ring value={t.readiness} size={64} />
+                  <Ring value={t.readiness} size={56} />
                 </div>
               )}
               {menu.menu}
@@ -432,11 +433,11 @@ export function TrackPage() {
                 </button>
               )}
               {isCommander && (
-                <button className="btn btn-ghost" onClick={() => void remove()}>
+                <button data-rare className="btn btn-ghost" onClick={() => void remove()}>
                   <Icon name="trash" /> מחיקה
                 </button>
               )}
-              <Link to={`/tasks?track=${t.id}&scope=all`} className="btn btn-ghost">
+              <Link data-rare to={`/tasks?track=${t.id}&scope=all`} className="btn btn-ghost">
                 <Icon name="tasks" /> בכל המשימות
               </Link>
               {canPlans && (
@@ -458,12 +459,14 @@ export function TrackPage() {
             <PreviousDebriefLinks items={data.previous.debriefs} to={(d) => `/tracks/${t.id}/previous-debrief/${d}`} archiveName={data.previous.courseName} />
           </div>
         )}
+        {/* nothing to measure until it has a task: the empty list below says that */}
+        {t.totalTasks > 0 && (
         <div className="grid-3 fade-in">
           <div className="card card-pad row">
-            <Ring value={t.readiness} size={104} tone={t.totalTasks === 0 ? 'gray' : undefined} />
+            <Ring value={t.readiness} size={104} />
             <div>
               <div className="label-caps">מוכנות</div>
-              <div className="strong" style={{ fontSize: 18 }}>
+              <div className="strong" style={{ fontSize: 17 }}>
                 {t.doneTasks} מתוך {t.totalTasks} הושלמו
               </div>
               {t.overdueTasks > 0 && <div className="small text-red strong">{t.overdueTasks} באיחור</div>}
@@ -486,7 +489,7 @@ export function TrackPage() {
                       <Bar value={w.readiness} label={`מוכנות ${w.name}`} />
                     </div>
                     <span className="mono" style={{ width: 90, textAlign: 'left' }}>
-                      {w.readiness}% · {w.done}/{w.total}
+                      {w.readiness}%{GAP}{w.done}/{w.total}
                     </span>
                   </button>
                 ))}
@@ -494,6 +497,7 @@ export function TrackPage() {
             )}
           </div>
         </div>
+        )}
 
         <div className="split mt-16">
           <div>
@@ -603,16 +607,16 @@ function LessonList({ lessons }: { lessons: TrackLesson[] }) {
           <div className="tiny muted row wrap gap-6">
             {l.horizon && <span className={`badge ${l.horizon === 'next' ? 't-blue' : 't-orange'}`}>{l.horizon === 'next' ? 'למחזור הבא' : 'להמשך המחזור'}</span>}
             <span>
-              {l.debriefId ? <Link to={`/debriefs/${l.debriefId}`}>{l.debriefTitle}</Link> : l.debriefTitle} · {DEBRIEF_KIND_LABELS[l.debriefKind as DebriefKind] ?? 'תחקיר'} ·{' '}
+              {l.debriefId ? <Link to={`/debriefs/${l.debriefId}`}>{l.debriefTitle}</Link> : l.debriefTitle}{GAP}{DEBRIEF_KIND_LABELS[l.debriefKind as DebriefKind] ?? 'תחקיר'}{GAP}{' '}
               {shortDate(l.occurredOn)}
             </span>
             {l.owner && <span>באחריות: {l.owner}</span>}
             {l.taskId ? (
               <Link to={`/tasks/${l.taskId}`} className="badge">
-                <Icon name="tasks" size={11} /> משימה{l.taskStatus ? ` · ${STATUS_LABELS[l.taskStatus]}` : ''}
+                <Icon name="tasks" size={11} /> משימה{l.taskStatus ? `${GAP}${STATUS_LABELS[l.taskStatus]}` : ''}
               </Link>
             ) : (
-              l.taskStatus && <span>משימה · {STATUS_LABELS[l.taskStatus]}</span>
+              l.taskStatus && <span>משימה{GAP}{STATUS_LABELS[l.taskStatus]}</span>
             )}
           </div>
         </li>

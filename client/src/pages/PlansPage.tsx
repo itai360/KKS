@@ -15,9 +15,9 @@ import { Icon } from '../components/Icon';
 import { SectionRail, type RailItem } from '../components/SectionRail';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useToast } from '../components/Toasts';
-import { Empty, Loading, openable, PageError, PageHead, Seg } from '../components/ui';
+import { Empty, Facts, Loading, openable, PageError, PageHead, Seg } from '../components/ui';
 import { api } from '../lib/api';
-import { todayKey } from '../lib/format';
+import { GAP, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -72,11 +72,6 @@ export function PlansPage() {
     <div className="page">
       <PageHead
         title="אישור תוכניות"
-        sub={
-          view === 'tracks'
-            ? 'מסמך לכל ציר בקורס, להצגה למפקד הממונה: הפעילויות של הציר בלו"ז, המשימות לאורך הקורס, מטרות, הישגים נדרשים, דגשים, סיכונים ומה נדרש ממנו.'
-            : 'מסמך לכל שבוע בקורס, להצגה למפקד הממונה: אירועי המפתח וארבעה שבועות קדימה, מטרות, הישגים נדרשים, דגשים, סיכונים ומה נדרש ממנו.'
-        }
         actions={
           <>
             <button className="btn" onClick={() => navigate('/three-week')}>
@@ -84,12 +79,12 @@ export function PlansPage() {
             </button>
             {view === 'weeks' && next && (
               <button className="btn btn-primary" onClick={() => navigate(`/plans/${next.week.id}`)}>
-                הבא להצגה: {next.week.name} <Icon name="chevronLeft" />
+                הבא להצגה: {next.week.name}
               </button>
             )}
             {view === 'tracks' && nextTrack && (
               <button className="btn btn-primary" onClick={() => navigate(`/plans/tracks/${nextTrack.track.id}`)}>
-                הבא להצגה: ציר {nextTrack.track.name} <Icon name="chevronLeft" />
+                הבא להצגה: ציר {nextTrack.track.name}
               </button>
             )}
           </>
@@ -125,9 +120,9 @@ export function PlansPage() {
             )}
           </div>
           <div className="row wrap gap-6 small muted plan-counts">
-            <span className="badge t-green">{count('approved')} אושרו</span>
-            <span className="badge t-blue">{count('ready')} מוכנים להצגה</span>
-            <span className="badge t-gray">{count('draft')} בטיוטה</span>
+            {count('approved') > 0 && <span className="badge t-green">{count('approved')} אושרו</span>}
+            {count('ready') > 0 && <span className="badge t-blue">{count('ready')} מוכנים להצגה</span>}
+            {count('draft') > 0 && <span className="badge t-gray">{count('draft')} בטיוטה</span>}
             {data.weeks.some((w) => w.changed) && <span className="badge t-yellow">{data.weeks.filter((w) => w.changed).length} השתנו מאז האישור</span>}
           </div>
           {/* what is over folds into a row of small links, as on the weeks page: the week now and the ones to come lead */}
@@ -136,10 +131,10 @@ export function PlansPage() {
               <span className="label-caps">שבועות שעברו</span>
               <div className="weeks-past-list">
                 {past.map(({ week: w, status: s }) => (
-                  <Link key={w.id} to={`/plans/${w.id}`} className={`week-pill${s !== 'approved' ? ' is-open' : ''}`}>
+                  <Link key={w.id} to={`/plans/${w.id}`} className="week-pill" aria-label={`${w.name} - ${STATUS[s].label}`}>
                     <span className="week-pill-num">{w.number}</span>
                     <span className="week-pill-name">{w.name}</span>
-                    <span className={`week-pill-pct ${STATUS[s].tone}`}>{STATUS[s].label}</span>
+                    {s !== 'draft' && <span className={`week-pill-pct ${STATUS[s].tone}`}>{STATUS[s].label}</span>}
                   </Link>
                 ))}
               </div>
@@ -150,21 +145,19 @@ export function PlansPage() {
               const current = w.id === data.currentWeekId;
               return (
                 <div key={w.id} className={`card week-card plan-card${current ? ' current' : ''}`} {...openable(() => navigate(`/plans/${w.id}`))} aria-label={`אישור תוכנית - ${w.name}`}>
-                  <span className="week-num">{w.number}</span>
-                  <div style={{ position: 'relative' }}>
+                  <div>
                     <div className="row gap-6 wrap">
                       {current && <span className="badge t-orange">השבוע</span>}
-                      <span className={`badge ${STATUS[s].tone}`}>{STATUS[s].label}</span>
                       {changed && <span className="badge t-yellow">השתנה מאז האישור</span>}
                       {edited && <span className="badge">נערך</span>}
                       {s !== 'approved' && <PlansCrBadge week={w} />}
                     </div>
-                    <div className="strong mt-8" style={{ fontSize: 20 }}>
+                    <div className="strong mt-8" style={{ fontSize: 17 }}>
                       {w.name}
                     </div>
                     {w.topic && <div className="small muted">{w.topic}</div>}
                     <div className="tiny muted mt-8">
-                      <span className="mono">{range(w.startDate, w.endDate)}</span>
+                      <Facts items={[w.name.trim() !== `שבוע ${w.number}` && `שבוע ${w.number}`, range(w.startDate, w.endDate)]} />
                     </div>
                   </div>
                   <div className="small">
@@ -173,7 +166,7 @@ export function PlansPage() {
                         <Icon name="check" size={14} /> אושר ע"י {approval.by} ב-<span className="mono">{shortDate(approval.on)}</span>
                       </>
                     ) : (
-                      <span className="muted">{s === 'ready' ? 'מוכן, ממתין להצגה' : 'טיוטה אוטומטית מהלו"ז'}</span>
+                      <span className={s === 'ready' ? 'text-blue strong' : 'muted'}>{STATUS[s].label}</span>
                     )}
                   </div>
                 </div>
@@ -209,9 +202,9 @@ function TrackPlans({ tracks }: { tracks: TrackPlanListItem[] }) {
         {(['approved', 'ready', 'draft'] as const).map((st) => (count(st) ? <span key={st} className={`is-${st}`} style={{ flexGrow: count(st) }} /> : null))}
       </div>
       <div className="row wrap gap-6 small muted plan-counts">
-        <span className="badge t-green">{count('approved')} אושרו</span>
-        <span className="badge t-blue">{count('ready')} מוכנים להצגה</span>
-        <span className="badge t-gray">{count('draft')} בטיוטה</span>
+        {count('approved') > 0 && <span className="badge t-green">{count('approved')} אושרו</span>}
+        {count('ready') > 0 && <span className="badge t-blue">{count('ready')} מוכנים להצגה</span>}
+        {count('draft') > 0 && <span className="badge t-gray">{count('draft')} בטיוטה</span>}
         {tracks.some((t) => t.changed) && <span className="badge t-yellow">{tracks.filter((t) => t.changed).length} השתנו מאז האישור</span>}
       </div>
       <div className="weeks-track fade-in">
@@ -219,17 +212,16 @@ function TrackPlans({ tracks }: { tracks: TrackPlanListItem[] }) {
           <div key={t.id} className="card week-card plan-card" {...openable(() => navigate(`/plans/tracks/${t.id}`))} aria-label={`אישור תוכנית - ציר ${t.name}`}>
             <div>
               <div className="row gap-6 wrap">
-                <span className={`badge ${STATUS[s].tone}`}>{STATUS[s].label}</span>
                 {changed && <span className="badge t-yellow">השתנה מאז האישור</span>}
                 {edited && <span className="badge">נערך</span>}
               </div>
-              <div className="strong mt-8" style={{ fontSize: 20 }}>
+              <div className="strong mt-8" style={{ fontSize: 17 }}>
                 ציר {t.name}
               </div>
               <div className="small muted">{t.leadName ? `אחראי: ${t.leadName}` : 'ללא אחראי'}</div>
               <div className="tiny muted mt-8">
                 {events > 1 ? `${events} פעילויות בלו"ז` : events ? 'פעילות אחת בלו"ז' : 'אין עדיין פעילויות בלו"ז'}
-                {t.totalTasks > 0 && ` · מוכנות ${t.readiness}%`}
+                {t.totalTasks > 0 && `${GAP}מוכנות ${t.readiness}%`}
               </div>
             </div>
             <div className="small">
@@ -238,7 +230,7 @@ function TrackPlans({ tracks }: { tracks: TrackPlanListItem[] }) {
                   <Icon name="check" size={14} /> אושר ע"י {approval.by} ב-<span className="mono">{shortDate(approval.on)}</span>
                 </>
               ) : (
-                <span className="muted">{s === 'ready' ? 'מוכן, ממתין להצגה' : 'טיוטה אוטומטית מהלו"ז ומהמשימות'}</span>
+                <span className={s === 'ready' ? 'text-blue strong' : 'muted'}>{STATUS[s].label}</span>
               )}
             </div>
           </div>

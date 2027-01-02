@@ -37,6 +37,7 @@ import { Icon } from './Icon';
 import { Select } from './pickers';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, Modal } from './ui';
+import { GAP } from '../lib/format';
 
 let openHost: (() => void) | null = null;
 /** asked for before the host was up (the app just opened): it opens as the host mounts */
@@ -250,7 +251,7 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
             )}
             {chosen && chosen.definition.length > 0 && (
               <p className="tiny muted proc-def">
-                <b>מה נחשב:</b> {chosen.definition.join(' · ')}
+                <b>מה נחשב:</b> {chosen.definition.join(', ')}
               </p>
             )}
           </>
@@ -309,7 +310,7 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
         {cadet && chosen && preview && (
           <div className={`ladder-hint ${threshold ? 't-gray' : said?.step?.note || said?.step?.committee ? 't-red' : 't-orange'}`} role="status">
             <div className="strong">
-              {timeLabel(preview.occurrence)} של {cadet.firstName} · {chosen.name}
+              {timeLabel(preview.occurrence)} של {cadet.firstName}{GAP}{chosen.name}
             </div>
             {said?.step ? (
               <div className="proc-step">
@@ -359,7 +360,7 @@ function ProcedureModal({ onClose }: { onClose: () => void }) {
               {said?.step?.note && <span className="small"> - המדרג קובע הערת משמעת</span>}
               <span className="small muted">
                 {' '}
-                · עד עכשיו {preview.notes} מתוך {DISCIPLINE_NOTE_LIMIT}
+                {GAP}עד עכשיו {preview.notes} מתוך {DISCIPLINE_NOTE_LIMIT}
                 {preview.refers && ` - הערה נוספת תעלה אותו ${committeeTo(DISCIPLINE_COMMITTEE_KIND)}`}
               </span>
             </span>
@@ -467,7 +468,7 @@ function EnforcementModal({ saved, cadet, offense, letters, details, onClose }: 
             </div>
             <div className="small muted">
               {cadet.fullName}
-              {cadet.teamName && ` · ${cadet.teamName}`} · <Icon name="check" size={12} /> נשמר בתיק
+              {cadet.teamName && `${GAP}${cadet.teamName}`}{GAP}<Icon name="check" size={12} /> נשמר בתיק
             </div>
           </div>
         </div>
@@ -475,7 +476,7 @@ function EnforcementModal({ saved, cadet, offense, letters, details, onClose }: 
         {saved.formal && (
           <div className="enf-flag t-red" role="status">
             <Icon name="shield" size={16} /> נרשמה הערת משמעת - {saved.notes} מתוך {DISCIPLINE_NOTE_LIMIT}
-            {saved.committee && <> · {cadet.firstName} עולה {committeeTo(DISCIPLINE_COMMITTEE_KIND)}</>}
+            {saved.committee && <>{GAP}{cadet.firstName} עולה {committeeTo(DISCIPLINE_COMMITTEE_KIND)}</>}
           </div>
         )}
         {!saved.formal && step?.note && (
@@ -485,7 +486,7 @@ function EnforcementModal({ saved, cadet, offense, letters, details, onClose }: 
         )}
         {step?.committee && (
           <div className="enf-flag t-red" role="status">
-            <Icon name="alert" size={16} /> לפי המדרג: עולה לוועדת הערכה ·{' '}
+            <Icon name="alert" size={16} /> לפי המדרג: עולה לוועדת הערכה{GAP}{' '}
             <Link to={`/evaluations/${cadet.id}`} onClick={onClose}>
               לתיק ההערכה
             </Link>
@@ -510,8 +511,8 @@ function EnforcementModal({ saved, cadet, offense, letters, details, onClose }: 
                   <span className="enf-step-body">
                     <span className="enf-step-when">
                       {timeWord(k)}
-                      {k === at && <b> · עכשיו</b>}
-                      {k === at + 1 && ' · בפעם הבאה'}
+                      {k === at && <b>{GAP}עכשיו</b>}
+                      {k === at + 1 && `${GAP}בפעם הבאה`}
                     </span>
                     <span className="enf-step-text">{s ? stepWords(s.text) : 'אין צעד במדרג'}</span>
                   </span>

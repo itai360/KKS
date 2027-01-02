@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BLOCK_REASONS, isOpenStatus, OTHER_DOMAIN, OVERDUE_RESPONSE_LABELS, OVERDUE_RESPONSES, PRIORITIES, PRIORITY_LABELS, VISIBILITIES, VISIBILITY_LABELS, type OverdueResponse, type Priority, type Visibility } from '@shared/constants';
 import type { TaskDetail } from '@shared/types';
 import { api } from '../lib/api';
-import { dateKeyOf, fmtTime, isoAt } from '../lib/format';
+import { GAP, dateKeyOf, fmtTime, isoAt } from '../lib/format';
 import { forgetFinished, noteFinished } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -572,7 +572,7 @@ function EditTaskDialog({ detail, m, onClose, focus }: { detail: TaskDetail; m: 
               <input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />
               <span>
                 <b>השינוי לכל {group.total} האנשים במשימה</b>{' '}
-                <span className="small muted">· מי שכבר השלים - הדד-ליין שלו נשאר. בלי הסימון, רק העותק של {t.ownerName}</span>
+                <span className="small muted">{GAP}מי שכבר השלים - הדד-ליין שלו נשאר. בלי הסימון, רק העותק של {t.ownerName}</span>
               </span>
             </label>
           )}

@@ -40,6 +40,7 @@ import { timeTone } from './ProcedureReport';
 import { DateInput, Select, TimeInput } from './pickers';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, Modal, Seg } from './ui';
+import { GAP } from '../lib/format';
 
 let openHost: ((text: string) => void) | null = null;
 /** asked for before the host was up (the app just opened): it opens as the host mounts */
@@ -506,7 +507,7 @@ function LadderLine({ ladder, kind }: { ladder: SmartLadder; kind: SmartKind }) 
   return (
     <div className={`sm-ladder ${timeTone(ladder.occurrence)}`}>
       <strong>{timeLabel(ladder.occurrence)}</strong>
-      {kind === 'procedure' ? <span> לסוג הזה אצל הצוער</span> : ladder.step ? <span> · לפי המדרג: {ladder.step}</span> : <span> · המדרג לא קובע לפעם הזו</span>}
+      {kind === 'procedure' ? <span> לסוג הזה אצל הצוער</span> : ladder.step ? <span>{GAP}לפי המדרג: {ladder.step}</span> : <span>{GAP}המדרג לא קובע לפעם הזו</span>}
       {ladder.note && <span className="sm-ladder-tag">הערת משמעת</span>}
       {ladder.committee && <span className="sm-ladder-tag">ועדה</span>}
     </div>
@@ -627,7 +628,7 @@ function SmartCard({ item, on, names, cadets, people, offenses, onToggle, onRemo
         <div className="sm-fields">
           {item.source && (
             <p className="sm-source">
-              ״{item.source}״{item.why && <span className="sm-why"> · זוהה לפי: {item.why}</span>}
+              ״{item.source}״{item.why && <span className="sm-why">{GAP}זוהה לפי: {item.why}</span>}
             </p>
           )}
           <Fields item={item} cadets={cadets} people={people} offenses={offenses} set={onFields} />
@@ -651,7 +652,7 @@ function CadetSelect({ value, cadets, onChange }: { value: number | null; cadets
       {cadets.map((c) => (
         <option key={c.id} value={c.id}>
           {c.fullName}
-          {c.teamName ? ` · ${c.teamName}` : ''}
+          {c.teamName ? `${GAP}${c.teamName}` : ''}
         </option>
       ))}
     </Select>
@@ -711,7 +712,7 @@ function Fields({ item, cadets, people, offenses, set }: { item: SmartItem; cade
               <option value="">{offenses.length ? 'לא מהמדרג - מקרה אחר' : 'המדרג עוד לא יובא'}</option>
               {offenses.map((o) => (
                 <option key={o.key} value={o.key}>
-                  {o.name} · {o.category}
+                  {o.name}{GAP}{o.category}
                 </option>
               ))}
             </Select>

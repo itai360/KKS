@@ -13,7 +13,7 @@ import { useNewTask } from './NewTask';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, Modal } from './ui';
 import { api } from '../lib/api';
-import { fmtAgo } from '../lib/format';
+import { GAP, fmtAgo } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 
 export const TOPICS_TITLE = 'נקודות לדיון';
@@ -131,7 +131,7 @@ function TopicRow({ topic: t, onEdit, setData }: { topic: DebriefTopic; onEdit: 
             )}
             {t.createdByName && (
               <span>
-                {t.createdByName} · {fmtAgo(t.createdAt)}
+                {t.createdByName}{GAP}{fmtAgo(t.createdAt)}
               </span>
             )}
           </div>
@@ -295,10 +295,10 @@ function TopicDialog({ topic, data, setData, onClose }: { topic: DebriefTopic; d
           </>
         )}
         <div className="tiny muted">
-          {topic.createdByName && `הועלה ע"י ${topic.createdByName} · ${fmtAgo(topic.createdAt)}`}
+          {topic.createdByName && `הועלה ע"י ${topic.createdByName}${GAP}${fmtAgo(topic.createdAt)}`}
           {topic.taskId && (
             <>
-              {' · '}
+              {GAP}
               <Link to={`/tasks/${topic.taskId}`}>משימה: {topic.taskTitle}</Link>
             </>
           )}

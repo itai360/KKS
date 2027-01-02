@@ -735,7 +735,7 @@ export function ThreeWeekPage() {
                 </h3>
                 <Wording edited={p.goals.edited} />
                 <Link className="btn btn-ghost btn-sm no-print" to={`/plans/${p.week.id}#plan-goals`}>
-                  לתוכנית השבוע <Icon name="chevronLeft" size={14} />
+                  לתוכנית השבוע
                 </Link>
               </div>
               <ol className="doc-list">

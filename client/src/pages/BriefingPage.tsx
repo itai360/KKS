@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon';
 import { TaskList } from '../components/TaskRow';
 import { CountUp, ErrorBox, Loading, openable } from '../components/ui';
 import { endMinutes, inMinutes, leftMinutes, nowAndNext, type NowAndNext } from '../lib/agenda';
-import { fmtLongDate, fmtTime } from '../lib/format';
+import { GAP, fmtLongDate, fmtTime } from '../lib/format';
 import { leaveClass, useLeaving } from '../lib/leaving';
 import { useSession } from '../lib/session';
 import { usePageTitle } from '../lib/title';
@@ -38,7 +38,7 @@ export function BriefingPage() {
       <div className="brief-head">
         <div>
           <div className="label-caps">
-            {settings.courseName} · {isCommander ? 'תדריך בוקר' : 'התדריך שלך'}
+            {settings.courseName}{GAP}{isCommander ? 'תדריך בוקר' : 'התדריך שלך'}
           </div>
           <div className="brief-title" data-bar-title="תדריך בוקר">
             {data ? fmtLongDate(data.date) : 'תדריך בוקר'}
@@ -130,10 +130,10 @@ function BriefEvents({ events, live, now }: { events: ScheduleEvent[]; live: Now
       <div>
         <div className="event-title">
           {e.title}
-          {live.now?.id === e.id && <span className="badge t-orange brief-when">עכשיו · {leftMinutes(live.left)}</span>}
+          {live.now?.id === e.id && <span className="badge t-orange brief-when">עכשיו, {leftMinutes(live.left)}</span>}
           {live.next?.id === e.id && <span className="badge t-blue brief-when">{inMinutes(live.until)}</span>}
         </div>
-        <div className="small muted">{[e.location, e.ownerName].filter(Boolean).join(' · ')}</div>
+        <div className="small muted">{[e.location, e.ownerName].filter(Boolean).join(GAP)}</div>
         {live.now?.id === e.id && (
           <span className="un-bar dashboard-event-bar" aria-hidden="true">
             <i style={{ inlineSize: `${Math.round(live.progress * 100)}%` }} />

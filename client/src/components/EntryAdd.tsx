@@ -16,6 +16,7 @@ import { useSession } from '../lib/session';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, Modal, Seg } from './ui';
+import { GAP } from '../lib/format';
 
 interface Opening {
   editing?: EntryRequest;
@@ -250,7 +251,7 @@ function EntryModal({ editing, paste, onClose }: { editing?: EntryRequest; paste
           <div className="entry-pasted small" role="status">
             <Icon name="check" size={15} />
             <span className="grow">
-              מולא מהפורמט שהודבק{batch.total > 1 ? ` · בקשה ${batch.at} מתוך ${batch.total}` : ''}
+              מולא מהפורמט שהודבק{batch.total > 1 ? `${GAP}בקשה ${batch.at} מתוך ${batch.total}` : ''}
             </span>
             <button type="button" className="link-btn tiny" onClick={() => void fromClipboard()}>
               הדבקה אחרת

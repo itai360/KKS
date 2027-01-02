@@ -8,6 +8,7 @@ import { shortDate } from '@shared/dates';
 import type { DisciplineOverview } from '@shared/types';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
+import { GAP } from '../lib/format';
 
 export const noteTone = (n: number) => (n >= DISCIPLINE_NOTE_LIMIT - 1 ? 't-red' : 't-orange');
 
@@ -85,7 +86,7 @@ export function DisciplineCard() {
       </div>
       <div className="card-body col gap-6">
         <button type="button" className="small discipline-week" aria-haspopup="dialog" onClick={() => setWeek('')}>
-          השבוע: <b>{d.week.events}</b> {d.week.events === 1 ? 'אירוע' : 'אירועים'} · <b>{d.week.notes}</b> {d.week.notes === 1 ? 'הערת משמעת' : 'הערות משמעת'}
+          השבוע: <b>{d.week.events}</b> {d.week.events === 1 ? 'אירוע' : 'אירועים'}{GAP}<b>{d.week.notes}</b> {d.week.notes === 1 ? 'הערת משמעת' : 'הערות משמעת'}
         </button>
         <DisciplineSubjects list={d.week.byCategory} onOpen={setWeek} />
         {d.cadets.length === 0 ? (

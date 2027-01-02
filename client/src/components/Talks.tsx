@@ -10,7 +10,7 @@ import type { Cadet, CadetDetail, CadetRecord } from '@shared/types';
 import { appendImportedText } from '@shared/importMerge';
 import { api } from '../lib/api';
 import { useDraft } from '../lib/draft';
-import { isoAt, todayKey } from '../lib/format';
+import { GAP, isoAt, todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { Icon } from './Icon';
@@ -177,7 +177,7 @@ export function TalkDialog({ cadet, records, record, onClose }: { cadet: Cadet; 
           </Field>
         </div>
         <div className="talk-who small muted">
-          <b>{cadet.fullName}</b> · {cadet.teamName ?? 'ללא צוות'} · השיחה גלויה רק לך, למפקד הצוות ולמפקד הקורס
+          <b>{cadet.fullName}</b>{GAP}{cadet.teamName ?? 'ללא צוות'}{GAP}השיחה גלויה רק לך, למפקד הצוות ולמפקד הקורס
         </div>
 
         <TalkRecording

@@ -8,6 +8,7 @@ import { CADET_STATUS, type CadetStatusView, type CadetStatusGroup, type CadetSt
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
 import { ErrorBox, Facts, Modal } from './ui';
+import { GAP } from '../lib/format';
 
 // ---------------- a line: a light, what it is, and its number ----------------
 
@@ -72,7 +73,7 @@ function Rows({ rows, team }: { rows: CadetStatusRow[]; team: boolean }) {
             <span className="grow">
               <span className="cst-name">
                 {r.name}
-                {team && r.teamName && <span className="tiny muted"> · {r.teamName}</span>}
+                {team && r.teamName && <span className="tiny muted">{GAP}{r.teamName}</span>}
               </span>
               {r.detail && <span className="cst-detail">{r.detail}</span>}
             </span>
@@ -90,7 +91,7 @@ function Group({ group: g, team }: { group: CadetStatusGroup; team: boolean }) {
       <span className={`dot t-${g.light}`} aria-hidden="true" />
       <span className="grow">
         {g.label}
-        {g.sub && <span className="tiny muted"> · {g.sub}</span>}
+        {g.sub && <span className="tiny muted">{GAP}{g.sub}</span>}
       </span>
       <span className="cst-count">{g.count ?? g.rows.length}</span>
     </>
@@ -120,7 +121,7 @@ export function asGroups(list: CadetStatusView[]): CadetStatusGroup[] {
     .map((s) => ({
       label: CADET_STATUS[s.key].short ?? CADET_STATUS[s.key].label,
       light: s.light,
-      rows: s.groups.flatMap((g) => g.rows.map((r) => ({ ...r, id: `${s.key}-${r.id}`, detail: [g.label, r.detail].filter(Boolean).join(' · ') }))),
+      rows: s.groups.flatMap((g) => g.rows.map((r) => ({ ...r, id: `${s.key}-${r.id}`, detail: [g.label, r.detail].filter(Boolean).join(', ') }))),
     }));
 }
 
@@ -172,13 +173,13 @@ const NAMED_SHOWN = 8;
 
 function lineDetail(s: CadetStatusView): ReactNode {
   if (NAMED.includes(s.key)) {
-    const rows = s.groups.flatMap((g) => g.rows.map((r) => ({ r, what: [g.label, r.detail].filter(Boolean).join(' · ') })));
+    const rows = s.groups.flatMap((g) => g.rows.map((r) => ({ r, what: [g.label, r.detail].filter(Boolean).join(', ') })));
     return (
       <>
         {rows.slice(0, NAMED_SHOWN).map(({ r, what }) => (
           <span key={r.id} className="cst-line-row">
             <b>{r.name}</b>
-            {r.teamName && ` · ${r.teamName}`} - {what}
+            {r.teamName && `${GAP}${r.teamName}`} - {what}
           </span>
         ))}
         {rows.length > NAMED_SHOWN && <span className="cst-line-row">ועוד {rows.length - NAMED_SHOWN}</span>}

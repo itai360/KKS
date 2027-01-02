@@ -17,6 +17,7 @@ import { Icon } from './Icon';
 import { StaffChanges } from './StaffChanges';
 import { useToast } from './Toasts';
 import { DateInput, Empty, ErrorBox, Field, Loading, Modal, Select } from './ui';
+import { GAP } from '../lib/format';
 
 /** what a new course can take from the current one - all of it by default */
 const AREAS: { key: CopyArea; label: string; hint: string }[] = [
@@ -137,7 +138,7 @@ export function ParallelCoursesCard() {
                 <div className="grow col">
                   <b>{c.name}</b>
                   <span className="tiny muted">
-                    {range(c)} · {c.stats.tasks} משימות · {c.stats.weeks} שבועות · {c.stats.events} אירועים
+                    {range(c)}{GAP}{c.stats.tasks} משימות{GAP}{c.stats.weeks} שבועות{GAP}{c.stats.events} אירועים
                   </span>
                 </div>
                 <div className="row wrap gap-6 pcourse-actions">
@@ -285,7 +286,7 @@ function OpenCourse({ main, onClose, onDone, onStaff }: { main: string; onClose:
               <input type="checkbox" checked={take.has(a.key)} onChange={() => toggle(a.key)} />
               <span className="small">
                 {a.label}
-                {a.hint && <span className="muted"> · {a.hint}</span>}
+                {a.hint && <span className="muted">{GAP}{a.hint}</span>}
               </span>
             </label>
           ))}
@@ -326,7 +327,7 @@ function CopyIntoCourse({ course, main, onClose, onDone }: { course: ParallelCou
       <input type="checkbox" disabled={i.exists} checked={i.exists || picked.has(i.id)} onChange={() => flip([i.id], !picked.has(i.id))} />
       <span className="grow small">
         {i.name}
-        {i.sub && <span className="muted"> · {i.sub}</span>}
+        {i.sub && <span className="muted">{GAP}{i.sub}</span>}
       </span>
       {i.exists && <span className="tiny muted">כבר שם</span>}
     </label>

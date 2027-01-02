@@ -13,7 +13,7 @@ import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { api } from '../lib/api';
 import { shareOrSave } from '../lib/download';
-import { todayKey } from '../lib/format';
+import { GAP, todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 
@@ -79,7 +79,7 @@ export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; o
                 <b className="small grow">{FEEDBACK_DOC_TITLES[kind]}</b>
                 {f && band ? (
                   <span className={`badge t-${band.tone}`} title={`ציון ${f.score} מתוך 100 - ${band.label}`}>
-                    <span className="mono">{f.score}</span> · {band.label}
+                    <span className="mono">{f.score}</span>{GAP}{band.label}
                   </span>
                 ) : (
                   <span className="badge">עוד לא נכתב</span>
@@ -87,7 +87,7 @@ export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; o
               </div>
               {f && (
                 <div className="tiny muted">
-                  {f.byName ? `${f.byName} · ` : ''}
+                  {f.byName ? `${f.byName}${GAP}` : ''}
                   {fmtDateIL(f.givenOn)}
                 </div>
               )}

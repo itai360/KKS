@@ -122,7 +122,7 @@ function RemarkRow({ remark: r, setData }: { remark: Remark; setData: (d: Remark
       <div className="remark-meta tiny muted row gap-6">
         <b className="remark-who">{r.createdByName ?? 'איש סגל לשעבר'}</b>
         <span title={fmtDateTime(r.createdAt)}>{fmtAgo(r.createdAt)}</span>
-        {r.edited && <span>· נערך</span>}
+        {r.edited && <span>נערך</span>}
         <span className="grow" />
         {r.canEdit && !editing && (
           <button type="button" className="icon-btn no-print" onClick={() => setEditing(true)} aria-label="עריכת ההתייחסות" title="עריכה">

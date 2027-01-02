@@ -25,6 +25,7 @@ import { useMedia } from '../../lib/media';
 import { BOTTOM_BAR_MEDIA } from '../../lib/bottomBar';
 import { CategoryDot, StatusPill } from './common';
 import { SearchInput } from '../SearchInput';
+import { GAP } from '../../lib/format';
 
 export type TrackFilter = 'all' | 'open' | 'write' | 'deliver' | 'done';
 const FILTERS: { value: TrackFilter; label: string }[] = [
@@ -248,7 +249,7 @@ export function Tracking({ view, filter, setFilter, mutate }: { view: TakpatzTea
               <div className="tk-track-title">
                 {r.category && <CategoryDot category={r.category} />}
                 <span className="strong">{r.label}</span>
-                <span className="muted small">· {r.cadetName}</span>
+                <span className="muted small">{GAP}{r.cadetName}</span>
               </div>
               <div className="tiny muted">{weekRange(r.weekFrom, r.weekTo)}</div>
               <div className="tk-track-stages">
@@ -289,7 +290,7 @@ export function Tracking({ view, filter, setFilter, mutate }: { view: TakpatzTea
                     </div>
                     <div className="tiny muted">
                       {weekRange(r.weekFrom, r.weekTo)}
-                      {r.category ? ` · ${CATEGORY_INFO[r.category].label}` : ' · מחוץ לתכנון'}
+                      {r.category ? `${GAP}${CATEGORY_INFO[r.category].label}` : `${GAP}מחוץ לתכנון`}
                     </div>
                   </td>
                   <td>{r.cadetName}</td>

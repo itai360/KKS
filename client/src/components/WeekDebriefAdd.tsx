@@ -12,6 +12,7 @@ import { useSession } from '../lib/session';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { DateInput, ErrorBox, Field, Loading, Modal, Seg, Select } from './ui';
+import { GAP } from '../lib/format';
 
 let openHost: (() => void) | null = null;
 /** asked for before the host was up - the app just opened on its home-screen shortcut: it opens as the host mounts */
@@ -191,7 +192,7 @@ function WeekDebriefAddModal({ onClose }: { onClose: () => void }) {
               <Select value={weekId ?? ''} onChange={(e) => setWeekId(Number(e.target.value) || null)}>
                 {weeks.map((w) => (
                   <option key={w.id} value={w.id}>
-                    {`שבוע ${w.number} - ${w.name} (${shortDate(w.startDate)}-${shortDate(w.endDate)})${w.id === target?.weekId ? ' · השבוע' : ''}`}
+                    {`שבוע ${w.number} - ${w.name} (${shortDate(w.startDate)}-${shortDate(w.endDate)})${w.id === target?.weekId ? `${GAP}השבוע` : ''}`}
                   </option>
                 ))}
               </Select>

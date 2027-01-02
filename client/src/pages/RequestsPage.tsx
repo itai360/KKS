@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon';
 import { NoteDialog } from '../components/TaskActions';
 import { Empty, Loading, PageHead } from '../components/ui';
 import { api } from '../lib/api';
-import { dateKeyOf, fmtAgo, fmtDateTime, fmtDeadline } from '../lib/format';
+import { GAP, dateKeyOf, fmtAgo, fmtDateTime, fmtDeadline } from '../lib/format';
 import { leaveClass, useLeaving } from '../lib/leaving';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -41,7 +41,7 @@ export function RequestsPage() {
 
   return (
     <div className="page narrow">
-      <PageHead title={isCommander ? 'אישורים ובקשות' : 'הבקשות שלי'} sub={isCommander ? 'בקשות סגירה, הארכת דד-ליין, העברת אחריות ותיקי פעילות לאישור.' : 'בקשות סגירה, הארכת דד-ליין והעברת אחריות.'} />
+      <PageHead title={isCommander ? 'אישורים ובקשות' : 'הבקשות שלי'} />
       {(pending.loading && !pending.data) || (approvals.loading && !approvals.data) ? (
         <Loading rows={3} />
       ) : (
@@ -152,7 +152,7 @@ function ApprovalRow({ task: t, onDecided }: { task: Task; onDecided: () => void
               {t.title}
             </Link>
             <div className="attn-sub">
-              {t.ownerName} ביקש לסגור · דד-ליין {fmtDeadline(t.deadline)}
+              {t.ownerName} ביקש לסגור{GAP}דד-ליין {fmtDeadline(t.deadline)}
             </div>
             {d.error && <div className="tiny text-red">{d.error}</div>}
           </div>
@@ -205,8 +205,8 @@ function ActivityApprovalRow({ file: f, weekId, weekName, onDecided }: { file: A
             </Link>
             <div className="attn-sub">
               {f.statusByName ? `${f.statusByName} שלח לאישור` : 'ממתין לאישור'}
-              {f.statusAt && ` · ${fmtAgo(f.statusAt)}`}
-              {f.link && ` · ${f.link}`}
+              {f.statusAt && `${GAP}${fmtAgo(f.statusAt)}`}
+              {f.link && `${GAP}${f.link}`}
             </div>
             {f.note && <div className="tiny muted">{f.note}</div>}
             {d.error && <div className="tiny text-red">{d.error}</div>}
@@ -267,8 +267,8 @@ function MyRequest({ r }: { r: TaskRequest }) {
           {r.taskTitle}
         </Link>
         <div className="tiny muted">
-          {REQUEST_TYPE_LABELS[r.type]} · {r.status === 'pending' ? 'ממתינה' : r.status === 'approved' ? `אושרה ע"י ${r.decidedByName}` : `נדחתה ע"י ${r.decidedByName}`}
-          {r.decisionNote && ` · ${r.decisionNote}`}
+          {REQUEST_TYPE_LABELS[r.type]}{GAP}{r.status === 'pending' ? 'ממתינה' : r.status === 'approved' ? `אושרה ע"י ${r.decidedByName}` : `נדחתה ע"י ${r.decidedByName}`}
+          {r.decisionNote && `${GAP}${r.decisionNote}`}
         </div>
       </div>
     </div>
@@ -290,7 +290,7 @@ function RequestRow({ request: r, onDecided }: { request: TaskRequest; onDecided
               {r.taskTitle}
             </Link>
             <div className="attn-sub">
-              {r.requestedByName} · {fmtAgo(r.createdAt)} ·{' '}
+              {r.requestedByName}{GAP}{fmtAgo(r.createdAt)}{GAP}{' '}
               {r.type === 'deadline' ? (
                 <>
                   <span className="mono">

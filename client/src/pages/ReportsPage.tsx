@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { GroupTitle, TaskList } from '../components/TaskRow';
 import { Bar, CountUp, Empty, ErrorBox, Loading, openable, PageHead, Ring } from '../components/ui';
-import { dateKeyOf, fmtAgo, fmtDateTime, fmtLongDate, todayKey } from '../lib/format';
+import { GAP, dateKeyOf, fmtAgo, fmtDateTime, fmtLongDate, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { api, qs } from '../lib/api';
 import { saveSheet } from '../lib/sheet';
@@ -54,7 +54,7 @@ function WeeklyDiscipline({ d, from, to }: { d: DisciplineSummary; from: string;
         <Icon name="shield" />
         <h3 className="grow">משמעת</h3>
         <span className="small muted">
-          {d.events} {d.events === 1 ? 'אירוע' : 'אירועים'} · {d.notes} {d.notes === 1 ? 'הערת משמעת' : 'הערות משמעת'}
+          {d.events} {d.events === 1 ? 'אירוע' : 'אירועים'}{GAP}{d.notes} {d.notes === 1 ? 'הערת משמעת' : 'הערות משמעת'}
         </span>
         <span className="row gap-4 no-print">
           <button className="btn btn-sm" disabled={!d.events} onClick={() => save(from, to)} title="רישומי המשמעת של השבוע - נפתח ב-Google Sheets ובאקסל">
@@ -134,8 +134,8 @@ export function WeeklyReportPage() {
         // the week's dates are between the arrows on the screen; on paper, here
         sub={
           <>
-            <span className="print-only">{range(from)} · </span>
-            {isCommander ? '' : 'המשימות שלך · '}ללא משימות שגרה חוזרות
+            <span className="print-only">{range(from)}{GAP}</span>
+            {isCommander ? '' : `המשימות שלך${GAP}`}ללא משימות שגרה חוזרות
           </>
         }
         actions={
@@ -267,7 +267,7 @@ export function LookAheadPage() {
   const max = Math.max(1, ...(data?.days.map((d) => d.total) ?? [1]));
   return (
     <div className="page">
-      <PageHead title="מבט קדימה" sub={isCommander ? '14 הימים הקרובים - לזהות עומס מראש, לא רק לטפל בבעיות כשהן מגיעות.' : 'המשימות שלך ב-14 הימים הקרובים - לזהות עומס מראש.'} />
+      <PageHead title="מבט קדימה" sub={isCommander ? '14 הימים הקרובים' : 'המשימות שלך ב-14 הימים הקרובים'} />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={3} />
@@ -278,12 +278,12 @@ export function LookAheadPage() {
               <div key={w.label} className="card card-pad row" style={{ cursor: w.week ? 'pointer' : 'default' }} {...(w.week ? openable(() => navigate(`/weeks/${w.week!.id}`)) : {})}>
                 <div className="grow">
                   <div className="label-caps">{w.label}</div>
-                  <div className="stat-num" style={{ fontSize: 58 }}>
+                  <div className="stat-num">
                     {w.total}
                   </div>
                   <div className="small muted">
-                    משימות · {shortDate(w.from)}-{shortDate(w.to)}
-                    {w.week && ` · ${w.week.name}`}
+                    משימות{GAP}{shortDate(w.from)}-{shortDate(w.to)}
+                    {w.week && `${GAP}${w.week.name}`}
                   </div>
                 </div>
                 {w.week && <Ring value={w.week.readiness} size={84} tone={w.week.totalTasks === 0 ? 'gray' : undefined} />}
@@ -379,7 +379,7 @@ export function DayEndPage() {
   }, [data]);
   return (
     <div className="page narrow">
-      <PageHead eyebrow={data ? fmtLongDate(data.date) : undefined} title="סיכום היום" sub="אין צורך בדוח יומי נפרד - המידע כבר במערכת." />
+      <PageHead eyebrow={data ? fmtLongDate(data.date) : undefined} title="סיכום היום" />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={3} />
@@ -396,16 +396,16 @@ export function DayEndPage() {
               )}
               {data.dueToday ? (
                 <>
-                  <div className="stat-num" style={{ fontSize: 56 }}>
+                  <div className="stat-num">
                     {data.doneToday} מתוך {data.dueToday}
                   </div>
                   <div className="small muted">
-                    משימות שהיו לביצוע היום · <DoneToday n={data.completedToday.length} />
+                    משימות שהיו לביצוע היום{GAP}<DoneToday n={data.completedToday.length} />
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="strong" style={{ fontSize: 20 }}>לא היו משימות לביצוע היום</div>
+                  <div className="strong" style={{ fontSize: 17 }}>לא היו משימות לביצוע היום</div>
                   <div className="small muted">
                     <DoneToday n={data.completedToday.length} />
                   </div>
@@ -455,7 +455,7 @@ export function ActivityPage() {
   }
   return (
     <div className="page narrow">
-      <PageHead title="יומן פעילות" sub={isCommander ? 'כל שינוי נשמר: מי, מה ומתי.' : 'השינויים במשימות שלך: מי, מה ומתי.'} />
+      <PageHead title="יומן פעילות" sub={isCommander ? undefined : 'השינויים במשימות שלך'} />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={4} />
@@ -476,7 +476,7 @@ export function ActivityPage() {
                       {a.text}
                       {a.taskId && a.taskTitle && (
                         <>
-                          {' · '}
+                          {GAP}
                           <Link to={`/tasks/${a.taskId}`} className="strong">
                             {a.taskTitle}
                           </Link>

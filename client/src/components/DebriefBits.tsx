@@ -15,7 +15,7 @@ import { DateTimeInputs } from './NewTask';
 import { useToast } from './Toasts';
 import { Bar, ErrorBox, Field, Modal, Select } from './ui';
 import { api } from '../lib/api';
-import { isoAt, todayKey } from '../lib/format';
+import { GAP, isoAt, todayKey } from '../lib/format';
 import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -89,15 +89,15 @@ export function PriorLessons({
           <Link to={`/debriefs/${l.debriefId}`} onClick={onOpen}>
             {l.debriefTitle}
           </Link>
-          {' · '}
+          {GAP}
           <span className="mono">{shortDate(l.occurredOn)}</span>
-          {l.ownerName && ` · ${l.ownerName}`}
+          {l.ownerName && `${GAP}${l.ownerName}`}
         </div>
         {l.review ? (
           <div className="row wrap gap-6">
             {l.review.decision === 'task' && l.review.taskId ? (
               <Link to={`/tasks/${l.review.taskId}`} className="badge t-blue" onClick={onOpen}>
-                <Icon name="tasks" size={11} /> {l.review.taskTitle} · {l.review.taskStatus ? STATUS_LABELS[l.review.taskStatus] : ''}
+                <Icon name="tasks" size={11} /> {l.review.taskTitle}{GAP}{l.review.taskStatus ? STATUS_LABELS[l.review.taskStatus] : ''}
               </Link>
             ) : (
               <span className={`badge ${DECISION_TONES[l.review.decision]}`}>{LESSON_DECISION_LABELS[l.review.decision]}</span>

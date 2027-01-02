@@ -9,7 +9,7 @@ import { useRowMenu, type RowMenuItem } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Select } from '../components/ui';
 import { api, qs } from '../lib/api';
-import { fileSize, fmtAgo } from '../lib/format';
+import { GAP, fileSize, fmtAgo } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -72,7 +72,6 @@ export function DocumentsPage() {
     <div className="page">
       <PageHead
         title="מסמכים"
-        sub="נהלים, פקודות, מצגות, חומרי הדרכה וקישורים - במקום אחד, בלי לחפש בקבוצות וואטסאפ."
         actions={
           <>
             <BulkToggle />
@@ -232,7 +231,7 @@ function DocCard({ d, onEdit, onOpened }: { d: CourseDocument; onEdit: () => voi
       </a>
       {d.description && <p className="small muted">{d.description}</p>}
       <div className="tiny muted mt-8">
-        {[d.fileName && `${d.fileName} · ${fileSize(d.size)}`, d.weekName, d.uploadedByName, fmtAgo(d.createdAt)].filter(Boolean).join(' · ')}
+        {[d.fileName && `${d.fileName}${GAP}${fileSize(d.size)}`, d.weekName, d.uploadedByName, fmtAgo(d.createdAt)].filter(Boolean).join(GAP)}
       </div>
       {menu.menu}
     </div>

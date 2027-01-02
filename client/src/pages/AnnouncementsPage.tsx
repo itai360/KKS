@@ -86,7 +86,7 @@ export function AnnouncementsPage() {
 
   return (
     <div className="page narrow">
-      <PageHead title="הודעות לסגל" sub={isCommander ? 'הודעה לכל הסגל - ומי אישר שקרא.' : 'הודעות ממפקד הקורס. "קראתי" מאשר שראית.'} />
+      <PageHead title="הודעות לסגל" />
       {isCommander && <Composer onPost={(body) => run(() => api.post<Announcement[]>('/api/announcements', body), 'ההודעה נשלחה לכל הסגל')} />}
       <ErrorBox error={error} />
       {loading && !data ? (

@@ -12,7 +12,7 @@ import { unlessHeld, useRowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Select, TimeInput } from '../components/ui';
 import { api } from '../lib/api';
-import { fmtTime, todayKey } from '../lib/format';
+import { GAP, fmtTime, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { quickDelete } from '../lib/quickDelete';
 import { dayWord, nextRun } from '../lib/recurring';
@@ -21,9 +21,9 @@ import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 
 function describe(r: Pick<RecurringRule, 'frequency' | 'weekdays' | 'time'>): string {
-  if (r.frequency === 'daily') return `כל יום · ${r.time}`;
-  if (r.weekdays.length === 7) return `כל יום · ${r.time}`;
-  return `כל ${r.weekdays.map((d) => `יום ${WEEKDAY_NAMES[d]}`).join(', ')} · ${r.time}`;
+  if (r.frequency === 'daily') return `כל יום${GAP}${r.time}`;
+  if (r.weekdays.length === 7) return `כל יום${GAP}${r.time}`;
+  return `כל ${r.weekdays.map((d) => `יום ${WEEKDAY_NAMES[d]}`).join(', ')}${GAP}${r.time}`;
 }
 
 const DAY_LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
@@ -72,7 +72,7 @@ export function RecurringPage() {
     <div className="page narrow">
       <PageHead
         title="משימות חוזרות"
-        sub="המערכת פותחת אותן לבד בכל יום מתאים. הן לא נספרות במדד המוכנות ולא מציפות התראות."
+        sub="נפתחות לבד בימים שנבחרו, ולא נספרות במוכנות."
         actions={
           isCommander && (
             <>
@@ -92,8 +92,8 @@ export function RecurringPage() {
       ) : (
         <>
           <div className="tiny muted mb-12">
-            {active === data.length ? `${active} פעילות` : `${active} פעילות · ${data.length - active} מושהות`}
-            {isCommander && <span className="hide-mobile"> · לחיצה ארוכה או קליק ימני - פעולות מהירות</span>}
+            {active === data.length ? `${active} פעילות` : `${active} פעילות${GAP}${data.length - active} מושהות`}
+            {isCommander && <span className="hide-mobile">{GAP}לחיצה ארוכה או קליק ימני - פעולות מהירות</span>}
           </div>
           <div className="card">
             {rules.map((r) => (
@@ -173,8 +173,8 @@ function RuleRow({ r, onEdit, onCopy }: { r: RecurringRule; onEdit: () => void; 
           {r.priority !== 'normal' && <span className="badge">{PRIORITY_LABELS[r.priority]}</span>}
         </div>
         <div className="tiny muted">
-          {describe(r)} · {r.assigneeLabel}
-          {r.domain && ` · ${r.domain}`}
+          {describe(r)}{GAP}{r.assigneeLabel}
+          {r.domain && `${GAP}${r.domain}`}
         </div>
         <div className="rule-when">
           <span className="rule-days" role="img" aria-label={r.frequency === 'daily' ? 'כל יום' : `בימים ${r.weekdays.map((d) => WEEKDAY_NAMES[d]).join(', ')}`}>
@@ -189,10 +189,10 @@ function RuleRow({ r, onEdit, onCopy }: { r: RecurringRule; onEdit: () => void; 
               <span className="muted">מושהית</span>
             ) : (
               <>
-                {r.lastGeneratedDate === today && <span className="text-green">נפתחה היום · </span>}
+                {r.lastGeneratedDate === today && <span className="text-green">נפתחה היום{GAP}</span>}
                 {next && (
                   <span className="muted">
-                    הבאה: <b>{dayWord(next, today)}</b> · {r.time}
+                    הבאה: <b>{dayWord(next, today)}</b>{GAP}{r.time}
                   </span>
                 )}
               </>

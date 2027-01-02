@@ -12,6 +12,7 @@ import { useSession } from '../lib/session';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Field, Loading, Modal, Seg, Select } from './ui';
+import { GAP } from '../lib/format';
 
 export interface WeeklyAddInitial {
   weekId?: number;
@@ -396,7 +397,7 @@ function WeeklyAddModal({ initial, onClose }: { initial: WeeklyAddInitial; onClo
             <div className="weekly-add-also small" role="status">
               <Icon name="check" size={14} />
               <span>
-                יתווספו יחד: {counts.map((c) => kindCount(c.kind, c.n)).join(' · ')}
+                יתווספו יחד: {counts.map((c) => kindCount(c.kind, c.n)).join(GAP)}
               </span>
             </div>
           )}
@@ -404,7 +405,7 @@ function WeeklyAddModal({ initial, onClose }: { initial: WeeklyAddInitial; onClo
             <Select value={weekId ?? ''} onChange={(e) => setWeekId(Number(e.target.value) || null)}>
               {weeks.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {`שבוע ${w.number} - ${w.name}${w.heldAt ? ' (התקיים)' : ''}${w.id === target?.weekId ? ' · הקרוב' : ''}`}
+                  {`שבוע ${w.number} - ${w.name}${w.heldAt ? ' (התקיים)' : ''}${w.id === target?.weekId ? `${GAP}הקרוב` : ''}`}
                 </option>
               ))}
             </Select>

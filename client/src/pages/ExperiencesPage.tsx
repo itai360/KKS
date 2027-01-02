@@ -20,7 +20,7 @@ import { useToast } from '../components/Toasts';
 import { ExperienceStages } from '../components/takpatz/Tracking';
 import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Select } from '../components/ui';
 import { api } from '../lib/api';
-import { dateKeyOf, todayKey } from '../lib/format';
+import { GAP, dateKeyOf, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { useLeaving, type LeavePhase } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
@@ -145,7 +145,6 @@ export function ExperiencesPage() {
     <div className="page">
       <PageHead
         title="התנסויות"
-        sub="שיבוץ צוערים לתפקידים, מטרות, מפקד חונך, משוב והערכה. המשוב נכנס אוטומטית לתיק הצוער."
         actions={
           <>
             {canCreate && view === 'list' && <BulkToggle />}
@@ -252,7 +251,7 @@ function Period({ x }: { x: Experience }) {
       <span className="mini-bar exp-bar" aria-hidden="true">
         <i style={{ width: `${(day / total) * 100}%` }} />
       </span>
-      {day === total && <span>· מסתיימת היום</span>}
+      {day === total && <span>{GAP}מסתיימת היום</span>}
     </div>
   );
 }
@@ -291,7 +290,7 @@ export function ExperienceCard({ x, compact, leaving, children }: { x: Experienc
       <div className="row wrap gap-6">
         {x.canEdit && <BulkCheck id={x.id} />}
         <span className={`badge t-${p.tone}`}>{p.label}</span>
-        {x.kind === 'broad' && <span className="badge t-blue">רוחב{x.span ? ` · ${SPAN_SHORT[x.span]}` : ''}</span>}
+        {x.kind === 'broad' && <span className="badge t-blue">רוחב{x.span ? `${GAP}${SPAN_SHORT[x.span]}` : ''}</span>}
         <span className="tiny muted mono">
           {shortDate(x.startDate)}
           {x.endDate !== x.startDate && `-${shortDate(x.endDate)}`}
@@ -300,13 +299,13 @@ export function ExperienceCard({ x, compact, leaving, children }: { x: Experienc
         <span className="grow" />
         <ScoreBadge x={x} />
       </div>
-      <div className="strong mt-8" style={{ fontSize: compact ? 15 : 17 }}>
+      <div className="strong mt-8" style={{ fontSize: compact ? 'var(--fs-row)' : 17 }}>
         {x.role}
       </div>
       {!compact && (
         <Link to={`/cadets/${x.cadetId}`} className="small">
           {x.cadetName}
-          {x.teamName && <span className="muted"> · {x.teamName}</span>}
+          {x.teamName && <span className="muted">{GAP}{x.teamName}</span>}
         </Link>
       )}
       <div className="tiny muted">מפקד חונך: {x.mentorName ?? 'לא נקבע'}</div>
@@ -606,12 +605,12 @@ function TrackingTeam({ team, rows, onOpen, onAdd }: { team: Team | null; rows: 
         <Icon name="users" />
         <h3 className="grow">
           {team ? team.name : 'בלי צוות'}
-          {team?.commanderName && <span className="muted track-cmd"> · {team.commanderName}</span>}
+          {team?.commanderName && <span className="muted track-cmd">{GAP}{team.commanderName}</span>}
         </h3>
         <span className="tiny muted track-sum">
-          {rows.length} צוערים · {done}/{all.length} משובים
-          {waiting > 0 && <b className="text-orange"> · {waiting} ממתינות למשוב</b>}
-          {none > 0 && <> · {none} בלי התנסות</>}
+          {rows.length} צוערים{GAP}{done}/{all.length} משובים
+          {waiting > 0 && <b className="text-orange">{GAP}{waiting} ממתינות למשוב</b>}
+          {none > 0 && <>{GAP}{none} בלי התנסות</>}
         </span>
       </div>
       <div className="track-rows">
@@ -625,7 +624,7 @@ function TrackingTeam({ team, rows, onOpen, onAdd }: { team: Team | null; rows: 
                 </Link>
                 <span className="tiny muted">
                   {xs.length ? `${xs.filter((x) => x.status === 'done').length}/${xs.length} משובים` : 'אין התנסויות עדיין'}
-                  {late > 0 && <span className="text-orange"> · {late} ממתינות</span>}
+                  {late > 0 && <span className="text-orange">{GAP}{late} ממתינות</span>}
                 </span>
               </div>
               <div className="track-halves">
@@ -696,7 +695,7 @@ function TrackChip({ x, onOpen }: { x: Experience; onOpen: () => void }) {
       <button type="button" className="track-chip-body" onClick={onOpen} title={`${x.role} · ${days} · ${p.label}`}>
         <span className="track-role">{x.role}</span>
         <span className="track-meta">
-          {days} · {x.mentorName ?? 'בלי חונך'} · {p.label}
+          {days}{GAP}{x.mentorName ?? 'בלי חונך'}{GAP}{p.label}
         </span>
       </button>
     </span>
@@ -756,7 +755,7 @@ function TrackingSheet({ x, onClose }: { x: Experience; onClose: () => void }) {
                 <Icon name="check" /> {x.markedAt ? 'ביטול הסימון' : 'סימון'}
               </button>
             )}
-            {x.markedAt && <span className="muted">סומן{x.markedByName ? ` על ידי ${x.markedByName}` : ''} · {shortDate(dateKeyOf(x.markedAt))}</span>}
+            {x.markedAt && <span className="muted">סומן{x.markedByName ? ` על ידי ${x.markedByName}` : ''}{GAP}{shortDate(dateKeyOf(x.markedAt))}</span>}
           </div>
         )}
       </div>
@@ -831,7 +830,7 @@ function TrackersDialog({ onClose }: { onClose: () => void }) {
             <input type="checkbox" checked={chosen.has(u.id)} onChange={() => toggle(u.id)} />
             <span>
               {u.displayName}
-              {u.title && <span className="muted"> · {u.title}</span>}
+              {u.title && <span className="muted">{GAP}{u.title}</span>}
             </span>
           </label>
         ))}

@@ -16,7 +16,7 @@ import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Field, Loading, Modal, PageHead } from '../components/ui';
 import { api } from '../lib/api';
-import { fmtDateTime } from '../lib/format';
+import { GAP, fmtDateTime } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useApi } from '../lib/useApi';
 import { matchesSearch } from '@shared/search';
@@ -104,7 +104,7 @@ export function StaffChecksPage() {
 
   return (
     <div className="page">
-      <PageHead title="מעקב על צוערים" sub="לכל צוער - מה הסגל כבר עשה איתו. לוחצים על ריבוע כשהמשימה קרתה." />
+      <PageHead title="מעקב על צוערים" />
       <ErrorBox error={error} />
       {loading && !shown ? (
         <Loading rows={4} />
@@ -149,7 +149,7 @@ export function StaffChecksPage() {
           onSave={async (body) => {
             const mark = await save(open.cadet.id, open.item.key, { done: true, ...body });
             setOpen(null);
-            const filled = filledNow.current.length ? ` · הוזן בתיק ההערכה: ${filledNow.current.join(', ')}` : '';
+            const filled = filledNow.current.length ? `${GAP}הוזן בתיק ההערכה: ${filledNow.current.join(', ')}` : '';
             if (body.grade == null) toast({ title: `נשמר - ומופיע בתיק ההערכה${filled}`, tone: 'green' });
             else if (mark?.sheet === 'written') toast({ title: `הציון ${body.grade} נשמר ונכתב בגליון`, tone: 'green' });
             else if (mark?.sheet === 'error') toast({ title: `הציון נשמר - בגליון לא נכתב: ${mark.sheetNote}`, tone: 'red' });
@@ -191,7 +191,7 @@ function TeamTable({ team, part, onTap, onRetry }: { team: StaffChecksTeam; part
         <Icon name="users" />
         <h2 className="grow" id={`team-${team.id ?? 'none'}`}>
           {team.name}
-          {team.commanderName && <span className="small muted"> · {team.commanderName}</span>}
+          {team.commanderName && <span className="small muted">{GAP}{team.commanderName}</span>}
         </h2>
         {team.mine && <span className="badge t-blue">הצוות שלי</span>}
       </div>
@@ -403,7 +403,7 @@ function CheckDialog({
         {mark && (
           <p className="tiny muted">
             סומן {fmtDateTime(mark.at)}
-            {mark.byName ? ` · ${mark.byName}` : ''}
+            {mark.byName ? `${GAP}${mark.byName}` : ''}
           </p>
         )}
         {item.experience && (
@@ -508,7 +508,7 @@ function FeedbackPart({ cadetId, kind, canWrite, onSaved }: { cadetId: number; k
       <ErrorBox error={error} />
       <div className="row gap-6 wrap">
         <b className="grow small">{title}</b>
-        {!file ? <span className="tiny muted">טוען...</span> : f ? <span className="badge t-green">נכתב · ציון {f.score}</span> : <span className="badge">עוד לא נכתב</span>}
+        {!file ? <span className="tiny muted">טוען...</span> : f ? <span className="badge t-green">ציון {f.score}</span> : <span className="badge">עוד לא נכתב</span>}
       </div>
       {file && canWrite && (
         <button type="button" className={`btn btn-sm${f ? '' : ' btn-primary'}`} onClick={() => setWriting(true)}>
@@ -569,7 +569,7 @@ function GradeSheetCard({ sheet, onChanged }: { sheet: GradeSheetStatus; onChang
         <b className="grow" id="grade-sheet-h">
           גליון הציונים ב-Google
         </b>
-        {sheet.connected && <span className={`badge ${sheet.lastError ? 't-red' : 't-green'}`}>{sheet.lastError ? 'יש בעיה' : `מחובר${sheet.email ? ` · ${sheet.email}` : ''}`}</span>}
+        {sheet.connected && <span className={`badge ${sheet.lastError ? 't-red' : 't-green'}`}>{sheet.lastError ? 'יש בעיה' : `מחובר${sheet.email ? `${GAP}${sheet.email}` : ''}`}</span>}
       </div>
       <p className="small muted">{state}</p>
       <div className="row wrap gap-6">

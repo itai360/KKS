@@ -22,6 +22,7 @@ import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { touchScreen } from '../lib/keyboard';
 import { SearchInput } from '../components/SearchInput';
+import { GAP } from '../lib/format';
 
 export function DirectoryPage() {
   const { users, settings, user, isCommander } = useSession();
@@ -54,7 +55,6 @@ export function DirectoryPage() {
     <div className="page narrow">
       <PageHead
         title="אנשי קשר"
-        sub="הסגל, הצוערים והמילואים - חיוג ווואטסאפ בלחיצה."
         actions={
           <button className="btn" onClick={exportContacts} title="קובץ אחד שמוסיף את כולם לאנשי הקשר בטלפון">
             <Icon name="download" /> לאנשי הקשר בטלפון
@@ -97,7 +97,7 @@ export function DirectoryPage() {
                   <Highlight text={u.displayName} q={q} />
                 </div>
                 <div className="tiny muted">
-                  {[u.title || ROLE_LABELS[u.role], teams.filter((t) => t.commanderId === u.id).map((t) => `מפקד ${t.name}`).join(', '), u.phone].filter(Boolean).join(' · ')}
+                  {[u.title || ROLE_LABELS[u.role], teams.filter((t) => t.commanderId === u.id).map((t) => `מפקד ${t.name}`).join(', '), u.phone].filter(Boolean).join(GAP)}
                 </div>
               </Contact>
             ))}
@@ -121,7 +121,7 @@ export function DirectoryPage() {
                   <Link to={`/cadets/${c.id}`} className="strong">
                     <Highlight text={c.fullName} q={q} />
                   </Link>
-                  <div className="tiny muted">{[c.personalNumber, c.phone || 'אין מספר'].filter(Boolean).join(' · ')}</div>
+                  <div className="tiny muted">{[c.personalNumber, c.phone || 'אין מספר'].filter(Boolean).join(GAP)}</div>
                 </Contact>
               ))}
             </div>
@@ -162,7 +162,7 @@ function ReserveList({ list, all, loading, q, onAdd, onEdit }: { list: Reservist
               </div>
               <div className="tiny muted">
                 <Highlight text={r.role || 'מילואים'} q={q} />
-                {' · '}
+                {GAP}
                 {/* a number reads left to right, whole, inside the Hebrew line */}
                 {r.phone ? (
                   <bdi className="phone-ltr" dir="ltr">
@@ -173,7 +173,7 @@ function ReserveList({ list, all, loading, q, onAdd, onEdit }: { list: Reservist
                 )}
                 {r.notes && (
                   <>
-                    {' · '}
+                    {GAP}
                     <Highlight text={r.notes} q={q} />
                   </>
                 )}

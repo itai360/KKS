@@ -15,7 +15,7 @@ import { useRowMenu, type RowMenuItem } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, FloatingActions, Loading, Modal, PageHead, initials } from '../components/ui';
 import { api } from '../lib/api';
-import { dateKeyOf, fmtAgo, fmtTime, todayKey } from '../lib/format';
+import { GAP, dateKeyOf, fmtAgo, fmtTime, todayKey } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -146,7 +146,6 @@ export function AlignmentPage() {
     <div className="page narrow">
       <PageHead
         title="יישור קו"
-        sub="ההודעות מקבוצת הוואטסאפ של הסגל - במקום אחד, עם חיפוש."
         actions={
           !readOnly && (
             <button className="btn btn-primary" onClick={() => setImporting(true)}>
@@ -157,7 +156,7 @@ export function AlignmentPage() {
       />
       {data?.lastImport && (
         <div className="tiny muted mb-12">
-          {data.total} הודעות · עודכן {fmtAgo(data.lastImport.at)}
+          {data.total} הודעות{GAP}עודכן {fmtAgo(data.lastImport.at)}
           {data.lastImport.byName && ` על ידי ${data.lastImport.byName}`}
         </div>
       )}

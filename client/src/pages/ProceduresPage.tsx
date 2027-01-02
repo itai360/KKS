@@ -43,8 +43,8 @@ const SORTS: { key: SortKey; label: string }[] = [
 
 const NO_TEAM = 'none';
 
-const SCOPE_NOTE: Record<ProcedureOverview['scope'], string> = {
-  all: 'כל הדיווחים, לפי צוער - על מה ובכמה.',
+/** whose reports these are, when they are not everyone's */
+const SCOPE_NOTE: Partial<Record<ProcedureOverview['scope'], string>> = {
   teams: 'הדיווחים על הצוערים בצוותים שלך, ומה שרשמת על צוערים אחרים.',
   mine: 'הדיווחים שרשמת. התמונה המלאה אצל מפקד הצוות ומפקד הקורס.',
 };

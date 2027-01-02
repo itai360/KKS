@@ -43,7 +43,6 @@ export function EmergencyPage() {
     <div className="page">
       <PageHead
         title="כתובת למקרה אסון"
-        sub="איש הקשר של כל צוער: מי, הקרבה, הטלפון והכתובת. נרשם בפרטי הצוער, או מגיע מהגיליון בייבוא רשימת הצוערים."
         actions={
           can('imports') && !readOnly ? (
             <button className="btn" onClick={() => setImporting(true)}>

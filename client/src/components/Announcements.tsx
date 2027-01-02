@@ -9,7 +9,7 @@ import { CheckMark } from './CheckMark';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { api } from '../lib/api';
-import { fmtAgo } from '../lib/format';
+import { GAP, fmtAgo } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { leaveClass, useLeaving } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
@@ -51,7 +51,7 @@ export function PendingAnnouncements({ spaced }: { spaced?: boolean }) {
               </div>
               {a.body && <div className="small prewrap announce-body">{a.body}</div>}
               <div className="tiny muted">
-                {a.createdByName} · {fmtAgo(a.createdAt)} · <Link to="/announcements">כל ההודעות</Link>
+                {a.createdByName}{GAP}{fmtAgo(a.createdAt)}{GAP}<Link to="/announcements">כל ההודעות</Link>
               </div>
             </div>
             {a.ackedAt ? (

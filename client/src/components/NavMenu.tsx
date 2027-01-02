@@ -19,6 +19,7 @@ import { Highlight } from './Highlight';
 import { Icon } from './Icon';
 import { Empty, initials } from './ui';
 import { ClearX } from './SearchInput';
+import { GAP } from '../lib/format';
 
 export interface MenuSection {
   title?: string;
@@ -127,7 +128,7 @@ export function NavMenu({ sections: nav, onNavigate }: { sections: MenuSection[]
       </div>
       {searching && (
         <p className="tiny muted nav-search-status" role="status">
-          {found.length === 0 ? 'לא נמצא מסך' : found.length === 1 ? 'מסך אחד נמצא · Enter פותח אותו' : `${found.length} מסכים נמצאו · Enter פותח את הראשון`}
+          {found.length === 0 ? 'לא נמצא מסך' : found.length === 1 ? `מסך אחד נמצא${GAP}Enter פותח אותו` : `${found.length} מסכים נמצאו${GAP}Enter פותח את הראשון`}
         </p>
       )}
       <div id="navigation-results" className="nav-sections">

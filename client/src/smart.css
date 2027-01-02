@@ -51,7 +51,7 @@
   min-height: 150px;
   padding: 14px 16px;
   border-radius: 14px;
-  font-size: 16px;
+  font-size: var(--fs-row);
   line-height: 1.6;
   resize: vertical;
   background: var(--g-field, var(--field));
@@ -110,7 +110,7 @@
   background: var(--card);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: start;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -156,7 +156,7 @@
   flex-wrap: wrap;
 }
 .sm-found {
-  font-size: 15px;
+  font-size: var(--fs-row);
   font-weight: 600;
 }
 .sm-cards {
@@ -250,7 +250,7 @@
   border-radius: 8px;
   background: transparent;
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--fs-row);
   color: var(--ink);
 }
 @media (hover: hover) {
@@ -289,7 +289,7 @@
   flex: none;
 }
 .sm-where {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
   padding-inline-start: 72px;
   margin-top: -6px;
@@ -304,7 +304,7 @@
   max-width: 100%;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink);
   background: var(--card-2, var(--gray-bg));
   overflow: hidden;
@@ -331,7 +331,7 @@
   margin: 0;
   padding: 6px 10px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
   background: var(--card-2, var(--gray-bg));
   overflow-wrap: anywhere;
@@ -343,7 +343,7 @@
   gap: 4px 6px;
   padding: 7px 10px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
   background: var(--gray-bg);
   color: var(--ink);
 }
@@ -367,7 +367,7 @@
   gap: 6px;
   padding: 7px 10px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--red-ink, #b3261e);
   background: var(--red-bg);
 }
@@ -375,7 +375,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--orange-ink, #b06000);
 }
@@ -467,7 +467,7 @@
 }
 .sm-foot-note {
   align-self: center;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--orange-ink, #b06000);
 }
 
@@ -568,13 +568,13 @@
 }
 .sm-check-note {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink-2);
 }
 .sm-ai-off code {
   padding: 0 4px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.08);
-  font-size: 13px;
+  font-size: 14px;
   unicode-bidi: isolate;
 }

@@ -40,6 +40,7 @@ import { DateInput, ErrorBox, FloatingActions, Seg } from './ui';
 import { api } from '../lib/api';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
+import { GAP } from '../lib/format';
 
 const avgText = (n: number | null) => (n === null ? '-' : n.toFixed(1));
 
@@ -98,7 +99,7 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
         <Seg value={form.period} onChange={(p) => set('period', p)} options={FEEDBACK_PERIODS.map((p) => ({ value: p, label: PERIOD_LABELS[p] }))} />
         <span className="grow" />
         <span className="small muted">
-          ממוצע: <b className={`obs-avg ${scoreTone(total)}`}>{avgText(total)}</b> · 5: {used(5)}/{SCORE_LIMITS[5]} · 4: {used(4)}/{SCORE_LIMITS[4]}
+          ממוצע: <b className={`obs-avg ${scoreTone(total)}`}>{avgText(total)}</b>{GAP}5: {used(5)}/{SCORE_LIMITS[5]}{GAP}4: {used(4)}/{SCORE_LIMITS[4]}
         </span>
         <WordButton title={title} target=".fb-doc" />
         <button className="btn" onClick={() => window.print()}>
@@ -219,7 +220,7 @@ export function StaffFeedbackEditor({ id: firstId, staffId, initial, onClose }: 
                               );
                             })}
                           </div>
-                          <span className={`obs-chosen ${scoreTone(cur)}${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur} · ${feedbackMeaning(cur)}`}</span>
+                          <span className={`obs-chosen ${scoreTone(cur)}${cur === undefined ? ' is-empty' : ''}`}>{cur === undefined ? '' : `${cur}${GAP}${feedbackMeaning(cur)}`}</span>
                         </td>
                         <td>
                           <textarea

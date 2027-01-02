@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { Empty, ErrorBox, Loading, PageHead } from '../components/ui';
 import { api } from '../lib/api';
-import { fmtDateTime } from '../lib/format';
+import { GAP, fmtDateTime } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useApi } from '../lib/useApi';
 
@@ -72,13 +72,13 @@ export function TrashPage() {
               <span className={`g-dot c-${t.calendar === 'personal' ? 'teal' : 'blue'}`} aria-hidden="true" />
               <span className="g-trash-when">
                 {weekdayName(t.date)} {shortDate(t.date)}
-                <span className="muted">{t.allDay ? ' · כל היום' : ` · ${t.startTime}`}</span>
+                <span className="muted">{t.allDay ? `${GAP}כל היום` : `${GAP}${t.startTime}`}</span>
               </span>
               <span className="grow g-trash-title">
                 {t.title}
                 <span className="tiny muted g-trash-by">
-                  {t.count > 1 ? `${t.count} אירועים בסדרה · ` : ''}נמחק {fmtDateTime(t.deletedAt)}
-                  {t.deletedByName ? ` · ${t.deletedByName}` : ''}
+                  {t.count > 1 ? `${t.count} אירועים בסדרה${GAP}` : ''}נמחק {fmtDateTime(t.deletedAt)}
+                  {t.deletedByName ? `${GAP}${t.deletedByName}` : ''}
                 </span>
               </span>
               <button type="button" className="icon-btn" onClick={() => void restore(t)} aria-label={`שחזור ${t.title}`} title="שחזור">

@@ -49,7 +49,7 @@ import { DebriefTopics, TOPICS_TITLE } from './DebriefTopics';
 import { useToast } from './Toasts';
 import { Bar, DateInput, PageHead, Select } from './ui';
 import { api } from '../lib/api';
-import { fmtAgo, todayKey } from '../lib/format';
+import { GAP, fmtAgo, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -308,13 +308,13 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
     }
     await run(
       () => api.patch<DebriefDetail>(`/api/debriefs/${d.id}`, { status: 'final' }),
-      sending ? 'התחקיר נשלח לאישור מפקד הקורס' : toOpen ? `התחקיר סוכם · ${toOpen === 1 ? 'נפתחה משימה אחת' : `נפתחו ${toOpen} משימות`}` : 'התחקיר סוכם',
+      sending ? 'התחקיר נשלח לאישור מפקד הקורס' : toOpen ? `התחקיר סוכם${GAP}${toOpen === 1 ? 'נפתחה משימה אחת' : `נפתחו ${toOpen} משימות`}` : 'התחקיר סוכם',
     );
     setBusy(false);
   };
   const waiting = d.status === 'draft' && !!d.submittedAt;
 
-  const about = d.kind === 'track' ? (d.trackName ? `ציר ${d.trackName}` : 'ציר שנמחק — יש לבחור ציר בפרטי התחקיר') : isWeekDebrief(d.kind) ? (data.week ? `שבוע ${data.week.number} · ${data.week.name}` : d.weekName) : d.eventTitle;
+  const about = d.kind === 'track' ? (d.trackName ? `ציר ${d.trackName}` : 'ציר שנמחק — יש לבחור ציר בפרטי התחקיר') : isWeekDebrief(d.kind) ? (data.week ? `שבוע ${data.week.number}${GAP}${data.week.name}` : d.weekName) : d.eventTitle;
   // what earlier cycles kept for this week or event - decided about on the week page, or here by the commander
   const prior = isWeekDebrief(d.kind) && d.weekId ? { weekId: d.weekId } : d.kind === 'event' && d.eventId ? { eventId: d.eventId } : null;
   const tone = KIND_TONES[d.kind];
@@ -344,7 +344,7 @@ export function DebriefFormView({ data, setData, onEdit, archived }: { data: Deb
           d.status === 'final' ? 'סוכם' : waiting ? 'ממתין לאישור מפקד הקורס' : 'טיוטה',
         ]
           .filter(Boolean)
-          .join(' · ')}
+          .join(GAP)}
         actions={
           <>
             {d.canContribute && <Link className="btn btn-primary" to={`/debriefs/${d.id}?contribute=1`}><Icon name="plus" /> הוספת התחקיר שלי</Link>}
@@ -652,7 +652,7 @@ function Question({ q, value, editable, onChange, onDone, alert, idPrefix = '', 
     <span className={`dq-label${hideLabel ? ' sr-only' : ''}`} id={`${id}-l`}>
       {q.label}
       {q.required && <span className="req"> *</span>}
-      {q.hint && <span className="tiny muted"> · {q.hint}</span>}
+      {q.hint && <span className="tiny muted">{GAP}{q.hint}</span>}
     </span>
   );
   // a single field takes its label; several controls are a group named by it
@@ -812,7 +812,7 @@ function PlansInput({ value, editable, onChange, onDone, label }: { value: PlanA
           <li key={i}>
             <span className="strong">{r.plan}</span>
             {r.improvement && <span className="prewrap"> - {r.improvement}</span>}
-            {r.owner?.name && <span className="muted"> · אחראי: {r.owner.name}</span>}
+            {r.owner?.name && <span className="muted">{GAP}אחראי: {r.owner.name}</span>}
           </li>
         ))}
       </ul>
@@ -1359,13 +1359,13 @@ function LessonRow({
       <div className="lesson-meta">
         {l.taskId ? (
           <Link to={`/tasks/${l.taskId}`} className="badge t-blue">
-            <Icon name="tasks" size={11} /> משימה · {l.ownerName} · {l.taskStatus ? STATUS_LABELS[l.taskStatus] : ''}
+            <Icon name="tasks" size={11} /> משימה{GAP}{l.ownerName}{GAP}{l.taskStatus ? STATUS_LABELS[l.taskStatus] : ''}
           </Link>
         ) : locked ? (
           <span className="tiny muted">
             {[(l.owners.length || l.ownerName) && `באחריות: ${l.owners.length ? ownerNames(l.owners) : l.ownerName}`, l.dueDate && `עד ${shortDate(l.dueDate)}`, l.trackName && `ציר ${l.trackName}`, !now && l.target && `יוצג ב: ${l.target}`]
               .filter(Boolean)
-              .join(' · ')}
+              .join(GAP)}
           </span>
         ) : (
           <>

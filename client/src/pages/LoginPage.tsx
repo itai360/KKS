@@ -220,7 +220,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
           </Field>
           <ErrorBox error={error} />
           <button className="btn btn-primary btn-lg btn-block" disabled={busy || !info}>
-            {setup ? 'הקם את הקורס' : 'כניסה'} <Icon name="chevronLeft" />
+            {setup ? 'הקמת הקורס' : 'כניסה'}
           </button>
           {!setup && info?.googleClientId && <GoogleButton clientId={info.googleClientId} onLogin={afterPassword} onError={setError} />}
         </form>

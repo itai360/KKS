@@ -16,9 +16,9 @@ import { DateTimeInputs, UserPicker, useNewTask } from '../components/NewTask';
 import { BulkCheck, bulkClick, BulkScope, BulkToggle, SwipeRow, useBulk } from '../components/Bulk';
 import { byOpenStatus, GroupedTaskList, TaskBulkScope, TaskRowsAround } from '../components/TaskRow';
 import { useToast } from '../components/Toasts';
-import { Bar, DateInput, Empty, ErrorBox, Field, Loading, Modal, MoreMenu, openable, PageError, PageHead, readinessTone, Ring, Seg, Select } from '../components/ui';
+import { Bar, DateInput, Empty, ErrorBox, Facts, Field, Loading, Modal, MoreMenu, openable, PageError, PageHead, readinessTone, Ring, Seg, Select } from '../components/ui';
 import { api, changedFields } from '../lib/api';
-import { dateKeyOf, fmtDeadline, fmtTime, isoAt, todayKey } from '../lib/format';
+import { GAP, dateKeyOf, fmtDeadline, fmtTime, isoAt, todayKey } from '../lib/format';
 import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -53,26 +53,22 @@ export function WeeksPage() {
     <div className="page">
       <PageHead
         title="שבועות הקורס"
-        sub="ציר הזמן של הקורס: אחראי, משימות ואחוז מוכנות לכל שבוע."
         actions={
           <>
-            <Link to="/tracks" className="btn btn-ghost">
-              <Icon name="route" /> צירים בקורס
-            </Link>
             {can('weeks') && (
             <>
               <BulkToggle />
               {/* the course's Google calendar is the commander's connection */}
               {isCommander && (
-                <button className="btn" onClick={() => setFromCalendar(true)}>
+                <button data-rare className="btn" onClick={() => setFromCalendar(true)}>
                   <Icon name="calendar" /> מיומן Google
                 </button>
               )}
-              <button className="btn" onClick={() => setGenerating(true)}>
+              <button data-rare className="btn" onClick={() => setGenerating(true)}>
                 <Icon name="layers" /> יצירת שבועות
               </button>
               {list.length > 0 && (
-                <button className="btn btn-ghost" onClick={() => setRenumbering(true)} title="מספר כל שבוע - מספר השבוע של התאריכים שלו ביומן">
+                <button data-rare className="btn" onClick={() => setRenumbering(true)} title="מספר כל שבוע - מספר השבוע של התאריכים שלו ביומן">
                   <Icon name="calendar" /> מספור לפי היומן
                 </button>
               )}
@@ -234,27 +230,30 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                 onPointerEnter={() => prefetch(`/api/weeks/${w.id}`)}
                 onFocus={() => prefetch(`/api/weeks/${w.id}`)}
               >
-                <span className="week-num">{w.number}</span>
                 <BulkCheck id={w.id} />
                 <div style={{ position: 'relative' }}>
                   <div className="row gap-6 wrap">
                     {current && <span className="badge t-orange">השבוע</span>}
-                    <span className={`badge${w.status === 'closed' ? ' t-green' : w.status === 'open' ? ' t-blue' : ''}`}>{WEEK_STATUS_LABELS[w.status]}</span>
+                    {/* open while it goes on, planned until then: said only when it is otherwise */}
+                    {w.status !== (current ? 'open' : 'planning') && <span className={`badge${w.status === 'closed' ? ' t-green' : w.status === 'open' ? ' t-blue' : ''}`}>{WEEK_STATUS_LABELS[w.status]}</span>}
                     {w.approvedAt && <span className="badge t-green">אושר</span>}
                     <PlansCrBadge week={w} />
                     <PlansReviewedBadge value={w.plansReviewed} />
                     {w.staffPrep && <PrepBadge prep={w.staffPrep} />}
                   </div>
-                  <div className="strong mt-8" style={{ fontSize: 20 }}>
+                  <div className="strong mt-8" style={{ fontSize: 17 }}>
                     {w.name}
                   </div>
                   {w.topic && <div className="small muted">{w.topic}</div>}
                   <WeekPreviousDebriefs weekId={w.id} all={previous ?? null} />
                   <div className="tiny muted mt-8">
-                    <span className="mono">
-                      {shortDate(w.startDate)}-{shortDate(w.endDate)}
-                    </span>
-                    {until > 0 && until <= 21 && ` · ${until === 1 ? 'מתחיל מחר' : `בעוד ${until} ימים`}`}
+                    <Facts
+                      items={[
+                        w.name.trim() !== `שבוע ${w.number}` && `שבוע ${w.number}`,
+                        `${shortDate(w.startDate)}-${shortDate(w.endDate)}`,
+                        until > 0 && until <= 21 && (until === 1 ? 'מתחיל מחר' : `בעוד ${until} ימים`),
+                      ]}
+                    />
                   </div>
                   {/* the week now: how far into it, day by day */}
                   {current && (
@@ -272,10 +271,15 @@ function WeekCards({ list, today }: { list: Week[]; today: string }) {
                   <div className="grow">
                     <div className="small">{w.leadName ? `אחראי: ${w.leadName}` : <span className="text-orange">בלי אחראי שבוע</span>}</div>
                     <div className="tiny muted">
-                      {w.doneTasks}/{w.totalTasks} משימות{w.overdueTasks > 0 && <span className="text-red strong"> · {w.overdueTasks} באיחור</span>}
+                      <Facts
+                        items={[
+                          w.totalTasks > 0 ? `${w.doneTasks}/${w.totalTasks} משימות` : 'אין עדיין משימות',
+                          w.overdueTasks > 0 && <span className="text-red strong">{w.overdueTasks} באיחור</span>,
+                        ]}
+                      />
                     </div>
                   </div>
-                  <Ring value={w.readiness} size={64} tone={w.totalTasks === 0 ? 'gray' : undefined} />
+                  {w.totalTasks > 0 && <Ring value={w.readiness} size={56} />}
                 </div>
               </div>
               </SwipeRow>
@@ -364,7 +368,7 @@ export function WeekForm({ week, onClose }: { week?: Week; onClose: () => void }
               <input type="checkbox" checked={weekendIn} onChange={(e) => setWeekendIn(e.target.checked)} />
               <span>
                 הפלוגה סוגרת שבת בסוף השבוע
-                <span className="small muted"> · נקרא גם מהיומן "תכנון קק"ס כללי" (סגירת שבת). בשבת שיוצאים, ביום שישי ב-07:00 כל מפק"צ מקבל את השעות ביציאה של הצוערים שלו</span>
+                <span className="small muted">{GAP}נקרא גם מהיומן "תכנון קק"ס כללי" (סגירת שבת). בשבת שיוצאים, ביום שישי ב-07:00 כל מפק"צ מקבל את השעות ביציאה של הצוערים שלו</span>
               </span>
             </label>
           </>
@@ -485,8 +489,8 @@ function PreviousWeekDebrief({ week: w }: { week: Week }) {
         <span className="small strong">{d.title}</span>
         <span className="tiny muted row gap-6 wrap">
           <KindBadge kind={d.kind} />
-          {data.archiveName} · {shortDate(d.occurredOn)}
-          {d.status === 'draft' && ' · לא סוכם'}
+          {data.archiveName}{GAP}{shortDate(d.occurredOn)}
+          {d.status === 'draft' && `${GAP}לא סוכם`}
         </span>
       </span>
       <Icon name="chevronLeft" size={16} />
@@ -527,7 +531,7 @@ function PreviousWeekDebrief({ week: w }: { week: Week }) {
                     <li key={i} className="small">
                       <span className="strong">{p.plan}</span>
                       {p.improvement && ` - ${p.improvement}`}
-                      {p.ownerName && <span className="muted"> · אחראי: {p.ownerName}</span>}
+                      {p.ownerName && <span className="muted">{GAP}אחראי: {p.ownerName}</span>}
                     </li>
                   ))}
                 </ul>
@@ -596,9 +600,9 @@ function PreviousCycle({ week: w, canCopy }: { week: Week; canCopy: boolean }) {
           <span className="small strong">{t.title}</span>
           <span className="tiny muted prev-meta">
             {when(t.dayOffset, t.time)}
-            {t.people > 1 ? ` · עותק לכל אחד (${t.people})` : t.assigneeName && ` · ${t.assigneeName}`}
+            {t.people > 1 ? `${GAP}עותק לכל אחד (${t.people})` : t.assigneeName && `${GAP}${t.assigneeName}`}
             {t.ownerName && t.assigneeName && t.ownerName !== t.assigneeName && ` (במקום ${t.ownerName})`}
-            {t.exists && ' · כבר בשבוע הזה'}
+            {t.exists && `${GAP}כבר בשבוע הזה`}
           </span>
         </span>
       </Row>
@@ -718,7 +722,7 @@ function WeekWorkspace({ id }: { id: number }) {
         sub={<span className="week-byline">
           {w.name.trim() !== `שבוע ${w.number}` && <span>שבוע {w.number}</span>}
           <span><Icon name="calendar" size={14} /><bdi>{shortDate(w.startDate)} – {shortDate(w.endDate)}</bdi></span>
-          <span><Icon name="users" size={14} />{w.leadName ? `אחראי השבוע · ${w.leadName}` : 'טרם נקבע אחראי'}</span>
+          <span><Icon name="users" size={14} />{w.leadName ? `אחראי השבוע${GAP}${w.leadName}` : 'טרם נקבע אחראי'}</span>
           {w.approvedAt && <span><Icon name="check" size={14} />{w.approvedByName ? `אושר ע״י ${w.approvedByName}` : 'השבוע אושר'}</span>}
         </span>}
         actions={<>
@@ -765,7 +769,7 @@ function WeekWorkspace({ id }: { id: number }) {
             {w.totalTasks > 0 && <Ring value={w.readiness} size={64} />}
             <div>
               <h2>מוכנות השבוע</h2>
-              <Link to="?section=tasks">{w.totalTasks ? `${w.doneTasks} מתוך ${w.totalTasks} משימות הושלמו` : 'עדיין אין משימות לשבוע'} <Icon name="chevronLeft" size={13} /></Link>
+              <Link to="?section=tasks">{w.totalTasks ? `${w.doneTasks} מתוך ${w.totalTasks} משימות הושלמו` : 'עדיין אין משימות לשבוע'}</Link>
               {w.overdueTasks > 0 && <div className="small text-red">{w.overdueTasks} באיחור</div>}
             </div>
           </div>
@@ -789,7 +793,7 @@ function WeekWorkspace({ id }: { id: number }) {
               {data.experiences.map((x) => (
                 <Link key={x.id} to={`/cadets/${x.cadetId}`} className="health">
                   <span className="grow small">
-                    <b>{x.cadetName}</b> · {x.role}
+                    <b>{x.cadetName}</b>{GAP}{x.role}
                   </span>
                   <span className="tiny muted">{x.mentorName ?? ''}</span>
                   {x.status === 'done' ? <span className="badge t-green">הושלמה</span> : <span className="badge">{shortDate(x.startDate)}</span>}
@@ -839,7 +843,7 @@ function WeekWorkspace({ id }: { id: number }) {
                         <Bar value={d.readiness} label={`מוכנות ${d.domain}`} />
                       </div>
                       <span className="mono" style={{ width: 90, textAlign: 'left' }}>
-                        {d.readiness}% · {d.done}/{d.total}
+                        {d.readiness}%{GAP}{d.done}/{d.total}
                       </span>
                     </Link>
                   ))}
@@ -973,7 +977,7 @@ function LeadWorkflow({ week }: { week: Week }) {
             {p.label}
             {p.active && <span className="badge t-orange">עכשיו</span>}
           </div>
-          <div className="tiny muted">{p.items.join(' · ')}</div>
+          <div className="tiny muted">{p.items.join(', ')}</div>
         </div>
       ))}
     </div>
@@ -1073,13 +1077,13 @@ function OpenWeek({ detail, onClose }: { detail: WeekDetail; onClose: () => void
                         {existing.has(it.title) && <span className="badge t-green" style={{ marginInlineStart: 6 }}>קיימת</span>}
                         <span className="tiny muted mono">
                           {' '}
-                          · {weekdayName(deadlineDate)} {shortDate(deadlineDate)} {it.time || ''}
+                          {GAP}{weekdayName(deadlineDate)} {shortDate(deadlineDate)} {it.time || ''}
                         </span>
                       </span>
                     </label>
                     <Select
                       className="select"
-                      style={{ width: 170, height: 32, fontSize: 13 }}
+                      style={{ width: 170, height: 32 }}
                       value={owners[String(i)] ?? ''}
                       onChange={(e) => {
                         const next = { ...owners };
@@ -1202,7 +1206,7 @@ function CloseWeek({ detail, onClose }: { detail: WeekDetail; onClose: () => voi
                       <div className="grow">
                         <div className="strong">{t.title}</div>
                         <div className="tiny muted">
-                          {t.ownerName} · <span className={t.overdue ? 'text-red' : ''}>{fmtDeadline(t.deadline)}</span>
+                          {t.ownerName}{GAP}<span className={t.overdue ? 'text-red' : ''}>{fmtDeadline(t.deadline)}</span>
                         </div>
                       </div>
                       <Seg
@@ -1294,7 +1298,7 @@ function Lessons({ detail }: { detail: WeekDetail }) {
                     {l.createdByName}
                     {l.taskId && (
                       <>
-                        {' · משימה: '}
+                        {`${GAP}משימה: `}
                         <Link to={`/tasks/${l.taskId}`}>{l.taskTitle}</Link>
                       </>
                     )}

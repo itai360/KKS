@@ -9,7 +9,7 @@ import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { Select } from './ui';
 import { api } from '../lib/api';
-import { fmtDate } from '../lib/format';
+import { GAP, fmtDate } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 
@@ -77,9 +77,9 @@ export function PlansCrRow({ week: w }: { week: Week }) {
 
   const of = w.leadName ? `התוכניות של ${w.leadName}` : 'תוכניות השבוע';
   const state = done
-    ? `בוצע ${fmtDate(cr!.at!)}${cr!.reviewerName ? ` · ${cr!.reviewerName}` : ''}`
+    ? `בוצע ${fmtDate(cr!.at!)}${cr!.reviewerName ? `${GAP}${cr!.reviewerName}` : ''}`
     : cr?.reviewerName
-      ? `${cr.reviewerName} · CR על ${of} · טרם בוצע`
+      ? `${cr.reviewerName}${GAP}CR על ${of}${GAP}טרם בוצע`
       : `עוד לא נבחר מי עובר על ${of}`;
   return (
     <section className={`card plans-reviewed plans-cr no-print${done ? ' is-done' : ''}`} aria-label={PLANS_CR_LABEL} data-autosave>

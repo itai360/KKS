@@ -13,6 +13,7 @@ import { emitLocalChange } from '../lib/realtime';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { Select } from './ui';
+import { GAP } from '../lib/format';
 
 const LATER_KEY = 'kks.taskCalendarLater';
 const LATER_DAYS = 14;
@@ -39,7 +40,7 @@ export function taskCalendarCounts(t: TaskGoogleStatus): string {
   const parts = [t.written ? `${t.written} משימות ביומן` : 'אין עדיין משימות ביומן'];
   if (t.waiting) parts.push(`${t.waiting} ממתינות להיכנס`);
   if (t.failed) parts.push(`${t.failed} לא נכנסו - ננסה שוב`);
-  return parts.join(' · ');
+  return parts.join(GAP);
 }
 
 /** where one's tasks go, and changing it: the main calendar, another of one's own, or none */
@@ -115,7 +116,7 @@ export function TaskCalendarSection() {
           {t.on && (
             <div className="row wrap gap-6 tiny muted">
               <span className="grow">
-                <Icon name="cloud" size={13} /> {s.email ? `${s.email} · ` : ''}
+                <Icon name="cloud" size={13} /> {s.email ? `${s.email}${GAP}` : ''}
                 {taskCalendarCounts(t)}
               </span>
               {(t.waiting > 0 || t.failed > 0) && (

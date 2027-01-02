@@ -23,7 +23,7 @@ import { demoHooks, IS_DEMO } from '../lib/demo';
 import { leaveClass, useLeaving } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
-import { fmtAgo, fmtDateTime } from '../lib/format';
+import { GAP, fmtAgo, fmtDateTime } from '../lib/format';
 import { useApi } from '../lib/useApi';
 import { useHashScroll } from '../lib/hashScroll';
 import { onThemeChange, setThemePref, themePref, type ThemePref } from '../lib/theme';
@@ -110,7 +110,7 @@ function MoreScreensCard() {
               <Icon name={m.icon} size={16} />
               <span className="grow">
                 <span className="strong">{m.label}</span>
-                <span className="tiny muted"> · {m.hint}</span>
+                <span className="tiny muted">{GAP}{m.hint}</span>
               </span>
               <Icon name="chevronLeft" size={14} />
             </Link>
@@ -364,7 +364,7 @@ function GoogleRequests({ onAdd }: { onAdd: (g: GoogleRequest) => void }) {
             </div>
             <span className="tiny muted">
               {fmtWhen(g.lastAt)}
-              {g.tries > 1 ? ` · ${g.tries} ניסיונות` : ''}
+              {g.tries > 1 ? `${GAP}${g.tries} ניסיונות` : ''}
             </span>
             <button className="btn btn-sm btn-primary" onClick={() => onAdd(g)}>
               <Icon name="plus" /> הוספה
@@ -1086,7 +1086,7 @@ function Backups() {
               <div className="grow">
                 <div className="strong small">{fmtDateTime(s.savedAt)}</div>
                 <div className="tiny muted">
-                  {fmtAgo(s.savedAt)} · {SNAPSHOT_LABELS[s.label] ?? s.label} · {Math.max(1, Math.round(s.bytes / 1024))} KB
+                  {fmtAgo(s.savedAt)}{GAP}{SNAPSHOT_LABELS[s.label] ?? s.label}{GAP}{Math.max(1, Math.round(s.bytes / 1024))} KB
                 </div>
               </div>
               <button className="btn btn-sm" onClick={() => void restore(s)} disabled={!!busy}>

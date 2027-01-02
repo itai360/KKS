@@ -231,7 +231,7 @@ export function BoardCards({ view, board, onOpenCadet, onAdd, onEdit }: Omit<Pro
                 <Icon name="plus" />
               </button>
             </div>
-            {goals.length > 0 && <div className="tk-card-goals">{goals.join(' · ')}</div>}
+            {goals.length > 0 && <div className="tk-card-goals">{goals.join(', ')}</div>}
             <div className="tk-strip" style={{ gridTemplateColumns: `repeat(${weeks.length}, 1fr)` }} aria-hidden="true">
               {weeks.map((w) => (
                 <span key={w.n} className="tk-strip-cell" style={{ gridColumn: `${w.n - first + 1}` }}>

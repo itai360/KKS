@@ -48,8 +48,8 @@ describe("the cadets' statuses", () => {
     await away(dan, '2026-10-03', '2026-10-04', 'b');
     const today = await status('away');
     expect(today).toMatchObject({ value: '3', light: 'orange' });
-    expect(said(today)).toEqual(['ב׳: גל ברק (1.10 · יום אחד)', 'ג׳: נועה ברק (30.9-2.10 · 3 ימים)', 'אחר: טל ברק (1.10 · יום אחד · אירוע משפחתי)']);
-    expect(said(await status('away', '&from=2026-10-02&to=2026-10-05'))).toEqual(['ב׳: דן ברק (3.10-4.10 · 2 ימים)', 'ג׳: נועה ברק (30.9-2.10 · 3 ימים)']);
+    expect(said(today)).toEqual(['ב׳: גל ברק (1.10, יום אחד)', 'ג׳: נועה ברק (30.9-2.10, 3 ימים)', 'אחר: טל ברק (1.10, יום אחד, אירוע משפחתי)']);
+    expect(said(await status('away', '&from=2026-10-02&to=2026-10-05'))).toEqual(['ב׳: דן ברק (3.10-4.10, 2 ימים)', 'ג׳: נועה ברק (30.9-2.10, 3 ימים)']);
     expect(await status('away', '&from=2026-11-01&to=2026-11-02')).toMatchObject({ value: '0', light: 'green', groups: [] });
     // the whole staff sees who is absent
     expect((await status('away', '', c.s3)).value).toBe('3');
@@ -68,7 +68,7 @@ describe("the cadets' statuses", () => {
     await ok(c.cmd.post(`/api/cadets/${gal}/exemptions`, { subject: 'גילוח' }));
     const s = await status('exempt');
     expect(s.value).toBe('2');
-    expect(said(s)).toEqual(['גילוח: נועה ברק (עד 5.10 · עד ביקור), גל ברק (עד להודעה חדשה)', 'ריצה: נועה ברק (עד להודעה חדשה)']);
+    expect(said(s)).toEqual(['גילוח: נועה ברק (עד 5.10, עד ביקור), גל ברק (עד להודעה חדשה)', 'ריצה: נועה ברק (עד להודעה חדשה)']);
     expect(JSON.stringify(s)).not.toContain('סוד רפואי');
   });
 
@@ -80,10 +80,10 @@ describe("the cadets' statuses", () => {
     await ok(c.cmd.post(`/api/evaluations/${noa}/committees`, { kind: 'ועדת הערכה' }));
     const s = await status('standing');
     expect(s).toMatchObject({ value: '2', light: 'red' });
-    expect(said(s)).toEqual(['בסיכון: גל ברק (הערת משמעת אחת · ממתין לוועדת הדחה)', 'במעקב: נועה ברק (ממתין לוועדת הערכה)']);
+    expect(said(s)).toEqual(['בסיכון: גל ברק (הערת משמעת אחת, ממתין לוועדת הדחה)', 'במעקב: נועה ברק (ממתין לוועדת הערכה)']);
     const m = await status('committees');
     expect(m.value).toBe('2');
-    expect(said(m).sort()).toEqual(['ועדת הדחה: גל ברק (מתכנסת ב-5.10 · קושי מתמשך)', 'ועדת הערכה: נועה ברק (עוד לא נקבע מועד)']);
+    expect(said(m).sort()).toEqual(['ועדת הדחה: גל ברק (מתכנסת ב-5.10, קושי מתמשך)', 'ועדת הערכה: נועה ברק (עוד לא נקבע מועד)']);
     expect(m.groups.flatMap((g) => g.rows).find((r) => r.cadetId === gal)!.link).toBe(`/evaluations/committee/${committee}`);
     // decided: off the list
     await ok(c.cmd.post(`/api/evaluations/committees/${committee}/decision`, { decision: 'continue' }));
@@ -129,7 +129,7 @@ describe("the cadets' statuses", () => {
       ['פעילות עכשיו', ['גל ברק']],
       ['מתחילות בשבוע הקרוב', ['דן ברק']],
     ]);
-    expect(s.groups[0].rows[0]).toMatchObject({ detail: 'מ"מ · 20.9-21.9 · חונך: מפק"צ 1', link: expect.stringMatching(/^\/experiences\?feedback=\d+$/) });
+    expect(s.groups[0].rows[0]).toMatchObject({ detail: 'מ"מ, 20.9-21.9, חונך: מפק"צ 1', link: expect.stringMatching(/^\/experiences\?feedback=\d+$/) });
     // whoever does not give the feedback is not sent to its form
     expect((await status('experiences', '', c.s3)).groups[0].rows[0].link).toBe(`/cadets/${noa}`);
     expect((await status('company')).groups.map((g) => g.rows.map((r) => r.name))).toEqual([['טל ברק']]);

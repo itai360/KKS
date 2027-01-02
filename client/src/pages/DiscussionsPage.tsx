@@ -15,11 +15,11 @@ import { UserPicker } from '../components/NewTask';
 import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageError, PageHead, Select, TimeInput } from '../components/ui';
 import { api } from '../lib/api';
-import { fmtDateTime, todayKey } from '../lib/format';
+import { GAP, fmtDateTime, todayKey } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 
-const when = (d: { heldOn: string; heldAt: string | null }) => `${weekdayName(d.heldOn)} ${shortDate(d.heldOn)}${d.heldAt ? ` · ${d.heldAt}` : ''}`;
+const when = (d: { heldOn: string; heldAt: string | null }) => `${weekdayName(d.heldOn)} ${shortDate(d.heldOn)}${d.heldAt ? `${GAP}${d.heldAt}` : ''}`;
 
 function KindBadge({ kind }: { kind: DiscussionKind }) {
   return (
@@ -57,7 +57,6 @@ export function DiscussionsPage() {
     <div className="page">
       <PageHead
         title="דיונים"
-        sub="דיון תכנוני, דיון תחקירי ועוד - נושא, נקודות לדיון, החלטות ופעולות להמשך עם אחראים."
         actions={
           <button className="btn btn-primary" onClick={() => setCreating(true)}>
             <Icon name="plus" /> דיון חדש
@@ -130,18 +129,18 @@ function DiscussionCard({ d }: { d: DiscussionSummary }) {
         <span className="strong disc-card-title">{d.title}</span>
         <CourseOrigin course={d.originCourse} />
         <span className="tiny muted">
-          {DISCUSSION_KIND_LABELS[d.kind]} · {when(d)}
-          {d.leadName && ` · מוביל: ${d.leadName}`}
-          {d.weekName && ` · ${d.weekName}`}
+          {DISCUSSION_KIND_LABELS[d.kind]}{GAP}{when(d)}
+          {d.leadName && `${GAP}מוביל: ${d.leadName}`}
+          {d.weekName && `${GAP}${d.weekName}`}
         </span>
         <span className="disc-card-facts tiny">
           {d.points > 0 && <span>{d.status === 'summarized' || d.pointsDone ? `${d.pointsDone}/${d.points} נקודות נדונו` : `${d.points} נקודות לדיון`}</span>}
           {a.total > 0 && (
             <span>
               {a.total === 1 ? 'פעולה אחת' : `${a.total} פעולות`}
-              {a.open > 0 && (a.open === 1 ? ' · אחת פתוחה' : ` · ${a.open} פתוחות`)}
-              {a.late > 0 && <span className="text-red strong"> · {a.late} באיחור</span>}
-              {a.open === 0 && a.done > 0 && ' · הושלמו'}
+              {a.open > 0 && (a.open === 1 ? `${GAP}אחת פתוחה` : `${GAP}${a.open} פתוחות`)}
+              {a.late > 0 && <span className="text-red strong">{GAP}{a.late} באיחור</span>}
+              {a.open === 0 && a.done > 0 && `${GAP}הושלמו`}
             </span>
           )}
           {d.mine && <span className="disc-mine">אני בדיון</span>}
@@ -357,10 +356,10 @@ export function DiscussionPage() {
         sub={
           <>
             {when(d)}
-            {d.leadName && ` · מוביל: ${d.leadName}`}
+            {d.leadName && `${GAP}מוביל: ${d.leadName}`}
             {d.weekId && d.weekName && (
               <>
-                {' · '}
+                {GAP}
                 <Link to={`/weeks/${d.weekId}`}>{d.weekName}</Link>
               </>
             )}
@@ -456,13 +455,13 @@ export function DiscussionPage() {
           <p className="tiny muted disc-summed">
             סוכם {d.summarizedAt && fmtDateTime(d.summarizedAt)}
             {d.summarizedByName && ` על ידי ${d.summarizedByName}`}
-            {' · '}
+            {GAP}
             <button type="button" className="link-btn" onClick={() => setMailing(d)}>
               שליחת הסיכום במייל
             </button>
             {d.canEdit && (
               <>
-                {' · '}
+                {GAP}
                 <button type="button" className="link-btn" onClick={() => void save(() => api.post<Discussion>(`/api/discussions/${d.id}/reopen`))}>
                   פתיחה מחדש
                 </button>
@@ -774,7 +773,7 @@ function ActionRow({ a, d, save, people }: { a: DiscussionAction; d: Discussion;
             {a.ownerName ?? 'לא נקבע'}
             {a.dueOn && (
               <>
-                <span className="muted"> · עד </span>
+                <span className="muted">{GAP}עד </span>
                 {shortDate(a.dueOn)}
               </>
             )}
@@ -795,7 +794,7 @@ function ActionRow({ a, d, save, people }: { a: DiscussionAction; d: Discussion;
         <span className="grow" />
         {a.taskId ? (
           <Link to={`/tasks/${a.taskId}`} className="btn btn-ghost btn-sm">
-            למשימה <Icon name="chevronLeft" size={14} />
+            למשימה
           </Link>
         ) : (
           d.canEdit && (
@@ -1064,7 +1063,7 @@ function MailSummary({ d, text, onClose }: { d: Discussion; text: string; onClos
                 <input type="checkbox" checked={picked.has(o.key)} onChange={() => toggle(o.key)} />
                 <span className="small">
                   {o.label} <span className="muted mono tiny" dir="ltr">{o.email}</span>
-                  {!o.outside && <span className="muted tiny"> · מהסגל</span>}
+                  {!o.outside && <span className="muted tiny">{GAP}מהסגל</span>}
                 </span>
               </label>
             ))}

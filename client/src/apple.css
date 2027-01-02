@@ -8,6 +8,11 @@
 /* ---------------- colours and type ---------------- */
 
 :root {
+  /* text: 12 for what is beside the point, 14 for text, 17 for a card's name, 22 for a section's, 34 for the
+     screen's - and the numbers people came for. A phone reads its rows, buttons and fields at 16 */
+  --fs-row: 14px;
+  --fs-meta: 12px;
+  --fs-num: 32px;
   /* grounds: the grey the content sits on, white for the content itself */
   --paper: #f2f2f7;
   --paper-2: #e5e5ea;
@@ -246,7 +251,7 @@
 
 body {
   font-family: var(--font);
-  font-size: 15px;
+  font-size: var(--fs-row);
   line-height: 1.45;
   letter-spacing: -0.005em;
   background: var(--paper);
@@ -292,14 +297,14 @@ h4 {
   letter-spacing: -0.022em;
 }
 .eyebrow {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--muted);
   margin-bottom: 4px;
 }
 .page-sub {
-  font-size: 15px;
+  font-size: var(--fs-row);
   color: var(--muted);
   margin-top: 4px;
 }
@@ -320,21 +325,21 @@ h4 {
 .group-title {
   margin: 22px 0 7px;
   padding-inline: 4px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--muted);
   letter-spacing: 0;
 }
 .group-title .n {
   font-family: var(--font);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--faint);
 }
 .group-title .line {
   display: none;
 }
 .label-caps {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--muted);
@@ -347,20 +352,15 @@ h4 {
   font-family: var(--display);
   letter-spacing: -0.02em;
 }
-.week-num {
-  font-family: var(--display);
-  font-size: 44px;
-  letter-spacing: -0.03em;
-}
 .brief-title {
   font-family: var(--display);
-  font-size: 44px;
+  font-size: var(--fs-num);
   line-height: 1.05;
   letter-spacing: -0.03em;
 }
 .brief-num b {
   font-family: var(--display);
-  font-size: 40px;
+  font-size: var(--fs-num);
   letter-spacing: -0.03em;
 }
 .ring span {
@@ -582,7 +582,7 @@ html[data-scrolled] .topbar {
   border: none;
   background: var(--fill);
   border-radius: 10px;
-  font-size: 16px;
+  font-size: var(--fs-row);
 }
 .search input:focus {
   background: var(--fill-2);
@@ -615,9 +615,16 @@ html[data-scrolled] .topbar {
   border-radius: var(--radius);
   box-shadow: none;
 }
+/* every card's head is as tall as the next, with a button in it or without */
 .card-head {
+  min-height: 50px;
   border-bottom: 0.5px solid var(--line);
-  padding: 13px 16px;
+  padding: 8px 16px;
+}
+/* a link at a card's head ends where its rows end */
+.card-head > .btn-ghost:last-child {
+  margin-inline-end: -12px;
+  padding-inline: 12px;
 }
 .card-head h2,
 .card-head h3 {
@@ -645,7 +652,7 @@ html[data-scrolled] .topbar {
   border-radius: 10px;
   background: var(--fill);
   color: var(--tint);
-  font-size: 15px;
+  font-size: var(--fs-row);
   font-weight: 600;
   letter-spacing: -0.01em;
   transition:
@@ -714,7 +721,7 @@ html[data-scrolled] .topbar {
   background: var(--field);
   border-radius: 10px;
   height: 42px;
-  font-size: 16px;
+  font-size: var(--fs-row);
   transition:
     background 0.15s,
     border-color 0.15s,
@@ -742,7 +749,7 @@ html[data-scrolled] .topbar {
 }
 .field > span:first-child,
 .field > label:first-child {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -861,14 +868,14 @@ input[type='radio'] {
 }
 .chip-sm {
   height: 28px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .badge {
   height: 22px;
   padding: 0 8px;
   border-radius: 7px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   background: var(--fill);
   color: var(--ink-2);
@@ -934,12 +941,12 @@ a.badge {
   background-color: color-mix(in srgb, var(--card) 92%, var(--ink));
 }
 .task-title {
-  font-size: 16px;
+  font-size: var(--fs-row);
   font-weight: 500;
   letter-spacing: -0.012em;
 }
 .task-meta {
-  font-size: 14px;
+  font-size: var(--fs-meta);
   color: var(--muted);
 }
 .task-meta .deadline {
@@ -985,7 +992,7 @@ a.badge {
   }
 }
 .stat-label {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--muted);
   letter-spacing: 0;
@@ -1328,8 +1335,13 @@ input[type='radio'] {
 /* ---------------- the phone ---------------- */
 
 @media (max-width: 860px) {
+  :root {
+    --fs-row: 16px;
+    --fs-meta: 14px;
+    --fs-num: 26px;
+  }
   body {
-    font-size: 16px;
+    font-size: var(--fs-row);
   }
   .app {
     grid-template-columns: minmax(0, 1fr);
@@ -1341,7 +1353,7 @@ input[type='radio'] {
     font-size: 32px;
   }
   .page-sub {
-    font-size: 15px;
+    font-size: var(--fs-row);
   }
   /* the bar keeps clear of the clock and the notch (and of the rounded corners sideways) */
   :root {
@@ -1352,19 +1364,16 @@ input[type='radio'] {
     padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
   }
   .card-head {
-    padding: 12px 14px;
-  }
-  .card-body {
-    padding: 12px 14px 14px;
+    padding: 8px 16px;
   }
   .btn {
     height: 44px;
-    font-size: 16px;
+    font-size: var(--fs-row);
     border-radius: 12px;
   }
   .btn-sm {
     height: 36px;
-    font-size: 15px;
+    font-size: var(--fs-row);
     border-radius: 10px;
   }
   .input,
@@ -1374,9 +1383,6 @@ input[type='radio'] {
   .task-row {
     padding: 12px 14px 12px 12px;
     min-height: 56px;
-  }
-  .task-title {
-    font-size: 17px;
   }
 
   .plus-menu {

@@ -5,7 +5,7 @@ import type { DebriefContributions as Contributions, DebriefContributionLesson, 
 import { api } from '../lib/api';
 import { useApi } from '../lib/useApi';
 import { useDraft } from '../lib/draft';
-import { fmtAgo } from '../lib/format';
+import { GAP, fmtAgo } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { DateInput, ErrorBox, Modal, Select } from './ui';
@@ -94,7 +94,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
         {collection?.contributions.map((c) => {
           const waiting = c.points.filter((p) => p.status === 'pending').length;
           return <details key={c.id} className="contribution-group" open={waiting > 0 ? true : undefined}>
-            <summary><strong>{c.authorName}</strong><span className="small muted"> · {fmtAgo(c.createdAt)} · {waiting ? `${waiting} לבדיקה` : 'נבדק'}</span></summary>
+            <summary><strong>{c.authorName}</strong><span className="small muted">{GAP}{fmtAgo(c.createdAt)}{GAP}{waiting ? `${waiting} לבדיקה` : 'נבדק'}</span></summary>
             <div className="col gap-12 mt-12">{c.points.map((p) => <article className="contribution-point col gap-8" key={p.id}>
               <div className="row wrap gap-8">
                 {canReview && p.status === 'pending' && <input type="checkbox" aria-label={`סימון ${p.label} מאת ${c.authorName}`} disabled={busy} checked={selected.includes(p.id)} onChange={(e) => setSelected((old) => e.target.checked ? [...old, p.id] : old.filter((id) => id !== p.id))} />}
@@ -102,7 +102,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
                 <span className={`badge ${p.status === 'accepted' ? 't-green' : p.status === 'rejected' ? 't-gray' : 't-orange'}`}>{p.status === 'accepted' ? 'שולב בטיוטה' : p.status === 'rejected' ? 'לא לשילוב' : 'ממתין לבדיקה'}</span>
               </div>
               {p.lesson ? <LessonPreview lesson={p.lesson} /> : renderPoint(p)}
-              {p.reviewedAt && <p className="tiny muted">נבדק על ידי {p.reviewedByName} · {fmtAgo(p.reviewedAt)}</p>}
+              {p.reviewedAt && <p className="tiny muted">נבדק על ידי {p.reviewedByName}{GAP}{fmtAgo(p.reviewedAt)}</p>}
               {canReview && p.status === 'pending' && <div className="row wrap gap-8">
                 <button className="btn btn-sm" disabled={busy} onClick={() => void review([p.id], 'accepted')}>שילוב בטיוטה</button>
                 <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void review([p.id], 'rejected')}>לא לשלב</button>
@@ -123,7 +123,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
 
 function LessonPreview({ lesson }: { lesson: DebriefContributionLesson }) {
   const { users, tracks } = useSession();
-  return <><p className="prewrap">{lesson.body}</p><p className="small muted">{lesson.horizon === 'now' ? 'להמשך המחזור' : 'למחזור הבא'}{lesson.ownerId ? ` · ${users.find((u) => u.id === lesson.ownerId)?.displayName ?? 'אחראי שנבחר'}` : ''}{lesson.dueDate ? ` · עד ${lesson.dueDate}` : ''}{lesson.trackId ? ` · ציר ${tracks.find((t) => t.id === lesson.trackId)?.name ?? 'שנבחר'}` : ''}</p></>;
+  return <><p className="prewrap">{lesson.body}</p><p className="small muted">{lesson.horizon === 'now' ? 'להמשך המחזור' : 'למחזור הבא'}{lesson.ownerId ? `${GAP}${users.find((u) => u.id === lesson.ownerId)?.displayName ?? 'אחראי שנבחר'}` : ''}{lesson.dueDate ? `${GAP}עד ${lesson.dueDate}` : ''}{lesson.trackId ? `${GAP}ציר ${tracks.find((t) => t.id === lesson.trackId)?.name ?? 'שנבחר'}` : ''}</p></>;
 }
 
 function ContributionEditor({ data, sections, renderSection, onClose, onSubmitted }: Pick<Props, 'data' | 'sections' | 'renderSection'> & { onClose: () => void; onSubmitted: (data: Contributions) => void }) {

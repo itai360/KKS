@@ -20,6 +20,7 @@ import { Icon } from './Icon';
 import { TaskCheck, useTaskTick } from './TaskRow';
 import { DeadlineText } from './Badges';
 import { GuestAvatar, reminderText } from './EventDialogs';
+import { GAP } from '../lib/format';
 
 /** "יום שני, 26 באוקטובר" */
 export function longDay(d: string): string {
@@ -30,8 +31,8 @@ export function longDay(d: string): string {
 /** when a thing is, in words: its day and hours, the days it lasts, or all day */
 export function whenText(i: Pick<CalItem, 'date' | 'endDate' | 'start' | 'end'>): string {
   if (i.endDate !== i.date) return `${weekdayName(i.date)} ${shortDate(i.date)} - ${weekdayName(i.endDate)} ${shortDate(i.endDate)}`;
-  if (!i.start) return `${longDay(i.date)} · כל היום`;
-  return `${longDay(i.date)} · ${i.start}${i.end ? ` - ${i.end}` : ''}`;
+  if (!i.start) return `${longDay(i.date)}${GAP}כל היום`;
+  return `${longDay(i.date)}${GAP}${i.start}${i.end ? ` - ${i.end}` : ''}`;
 }
 
 function Row({ icon, children }: { icon: string; children: React.ReactNode }) {
@@ -72,7 +73,7 @@ function TaskBody({ item, onClose }: { item: CalItem & { src: { kind: 'task' } }
         <PriorityBadge priority={t.priority} />
       </div>
       <Row icon="my">{t.ownerName}</Row>
-      {(t.domain || t.weekName || t.trackName) && <Row icon="layers">{[t.domain, t.weekName, t.trackName].filter(Boolean).join(' · ')}</Row>}
+      {(t.domain || t.weekName || t.trackName) && <Row icon="layers">{[t.domain, t.weekName, t.trackName].filter(Boolean).join(GAP)}</Row>}
       {t.eventTitle && <Row icon="calendar">משימת הכנה: {t.eventTitle}</Row>}
       {t.subtaskTotal > 0 && (
         <Row icon="tasks">
@@ -182,8 +183,8 @@ export function ItemCard({ item, onClose, actions }: { item: CalItem; onClose: (
                   <GuestAvatar name={g.name} response={g.response} />
                   <span className="grow">
                     {g.name}
-                    {g.userId === e.createdBy && <span className="tiny muted"> · מארגן</span>}
-                    {g.optional && <span className="tiny muted"> · אופציונלי</span>}
+                    {g.userId === e.createdBy && <span className="tiny muted">{GAP}מארגן</span>}
+                    {g.optional && <span className="tiny muted">{GAP}אופציונלי</span>}
                   </span>
                 </li>
               ))}
@@ -199,9 +200,9 @@ export function ItemCard({ item, onClose, actions }: { item: CalItem; onClose: (
         {!e.hidden && <Row icon="bell">{(e.reminders ?? (e.allDay ? [] : [{ minutes: 30 }])).map((r) => reminderText(r.minutes)).join(', ') || 'ללא התראות'}</Row>}
         <Row icon="calendar">
           {e.calendar === 'personal' ? 'היומן שלי' : 'יומן הקורס'}
-          {e.createdByName && <span className="muted small"> · נוצר על ידי {e.createdByName}</span>}
-          {e.visibility === 'private' && <span className="muted small"> · פרטי</span>}
-          {e.transparency === 'transparent' && <span className="muted small"> · פנוי</span>}
+          {e.createdByName && <span className="muted small">{GAP}נוצר על ידי {e.createdByName}</span>}
+          {e.visibility === 'private' && <span className="muted small">{GAP}פרטי</span>}
+          {e.transparency === 'transparent' && <span className="muted small">{GAP}פנוי</span>}
         </Row>
         {e.google && (
           <Row icon="cloud">
@@ -285,7 +286,7 @@ export function ItemCard({ item, onClose, actions }: { item: CalItem; onClose: (
           {w.totalTasks > 0 && (
             <span className="small muted">
               {' '}
-              · {w.doneTasks}/{w.totalTasks} משימות{w.overdueTasks ? ` · ${w.overdueTasks} באיחור` : ''}
+              {GAP}{w.doneTasks}/{w.totalTasks} משימות{w.overdueTasks ? `${GAP}${w.overdueTasks} באיחור` : ''}
             </span>
           )}
         </Row>
@@ -389,8 +390,8 @@ function GoogleLine({ g }: { g: EventGoogle }) {
       <span>
         ב-Google Calendar: <b>{g.calendarName || 'יומן Google'}</b>
       </span>
-      {g.state === 'synced' && <span className="tiny ic-google-ok"> · מעודכן</span>}
-      {g.state === 'pending' && <span className="tiny muted"> · נכנס בעוד רגע</span>}
+      {g.state === 'synced' && <span className="tiny ic-google-ok">{GAP}מעודכן</span>}
+      {g.state === 'pending' && <span className="tiny muted">{GAP}נכנס בעוד רגע</span>}
       {(g.state === 'error' || g.state === 'off') && (
         <span className="ic-google-err">
           <span className="tiny">{g.error ?? 'Google לא קיבל את האירוע'}</span>

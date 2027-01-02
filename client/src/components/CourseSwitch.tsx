@@ -8,6 +8,7 @@ import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
+import { GAP } from '../lib/format';
 
 /** the previous cycles, the latest first - to open for reading */
 export function usePreviousCycles(): { id: number; name: string; archivedAt: string }[] {
@@ -78,7 +79,7 @@ export function CourseSwitchCard() {
                 <Icon name="history" size={18} />
                 <span className="grow col">
                   <span className="strong">{p.name}</span>
-                  <span className="tiny muted">מחזור קודם - לקריאה{p.archivedAt ? ` · הסתיים ${shortDate(p.archivedAt.slice(0, 10))}` : ''}</span>
+                  <span className="tiny muted">מחזור קודם - לקריאה{p.archivedAt ? `${GAP}הסתיים ${shortDate(p.archivedAt.slice(0, 10))}` : ''}</span>
                 </span>
                 {isHere ? (
                   <button type="button" className="btn btn-sm" onClick={() => void switchCourse(null).catch((e: Error) => toast({ title: e.message, tone: 'red' }))}>

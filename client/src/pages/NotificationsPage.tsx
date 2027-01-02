@@ -38,7 +38,6 @@ export function NotificationsPage() {
       <div className="page narrow">
         <PageHead
           title="התראות"
-          sub="מקבלים רק מה שחשוב: חריגות, חסמים, בקשות שמחייבות אישור ודד-ליינים. מתעדכן בזמן אמת."
           actions={
             <>
               {!!shown?.length && <BulkToggle />}

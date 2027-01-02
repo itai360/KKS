@@ -12,6 +12,7 @@ import { Icon } from './Icon';
 import { Empty, ErrorBox, Loading, Seg } from './ui';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { GAP } from '../lib/format';
 
 type GroupBy = 'week' | 'track';
 const NO_TRACK = 'ללא ציר';
@@ -100,7 +101,7 @@ export function CourseDebrief() {
                   <td colSpan={3}>
                     {ENTRY_TYPES.filter((t) => types.includes(t))
                       .map((t) => `${ENTRY_TYPE_LABELS[t]}: ${shown.filter((e) => e.type === t).length}`)
-                      .join(' · ')}
+                      .join(GAP)}
                   </td>
                 </tr>
               </tbody>
@@ -114,7 +115,7 @@ export function CourseDebrief() {
               <section key={g.key}>
                 <h2>
                   {g.title}
-                  {g.sub && <span className="muted small"> · {g.sub}</span>}
+                  {g.sub && <span className="muted small">{GAP}{g.sub}</span>}
                 </h2>
                 {ENTRY_TYPES.filter((t) => types.includes(t)).map((t) => {
                   const list = g.entries.filter((e) => e.type === t);

@@ -8,6 +8,7 @@ import type { SocioCadetRound } from '@shared/sociometric';
 import { useApi } from '../lib/useApi';
 import { Flags, Standing } from '../pages/SociometricPage';
 import { Icon } from './Icon';
+import { GAP } from '../lib/format';
 
 export function SocioCard({ cadetId }: { cadetId: number }) {
   const { data } = useApi<SocioCadetRound[]>(`/api/cadets/${cadetId}/sociometric`, ['cadets']);
@@ -31,7 +32,6 @@ export function SocioCard({ cadetId }: { cadetId: number }) {
         </h3>
         <Link to={`/sociometric?round=${latest.round.id}`} className="btn btn-ghost btn-sm">
           {latest.round.name}
-          <Icon name="chevronLeft" size={15} />
         </Link>
       </div>
       <div className="card-body col gap-12">
@@ -66,7 +66,7 @@ export function SocioCard({ cadetId }: { cadetId: number }) {
                     <span className="fill" style={{ width: `${(v / scale) * 100}%` }} />
                     {company !== undefined && <span className="mark" style={{ insetInlineStart: `${(company / scale) * 100}%` }} title={`ממוצע הפלוגה ${company}`} />}
                   </span>
-                  <span className="mono small" title={`צוות ${team ?? '-'} · פלוגה ${company ?? '-'}`}>
+                  <span className="mono small" title={`צוות ${team ?? '-'}{GAP}פלוגה ${company ?? '-'}`}>
                     {v}
                   </span>
                 </li>
@@ -82,7 +82,7 @@ export function SocioCard({ cadetId }: { cadetId: number }) {
               <Link key={o.round.id} to={`/sociometric?round=${o.round.id}`} className="row small socio-history-row">
                 <span className="grow">{o.round.name}</span>
                 <span className="mono">
-                  צוות {o.row.rankInTeam ?? '-'}/{o.row.teamCount ?? '-'} · ממוצע {o.row.avg ?? '-'}
+                  צוות {o.row.rankInTeam ?? '-'}/{o.row.teamCount ?? '-'}{GAP}ממוצע {o.row.avg ?? '-'}
                 </span>
               </Link>
             ))}

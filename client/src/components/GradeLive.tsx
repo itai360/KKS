@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GradeLiveStatus } from '@shared/types';
 import { api } from '../lib/api';
-import { fmtAgo } from '../lib/format';
+import { GAP, fmtAgo } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
@@ -69,12 +69,12 @@ export function GradeLiveBar({ live, checkedAt, reload }: { live: GradeLiveStatu
           {live.on ? (
             <>
               <b>מתעדכן מגליון הציונים</b>
-              {live.updatedAt && <span className="muted"> · ציונים נכנסו {fmtAgo(live.updatedAt)}</span>}
-              {checkedAt && !live.error && <span className="muted"> · נבדק {fmtAgo(checkedAt)}</span>}
-              {live.error && <span className="tk-source-error"> · {live.canManage ? live.error : 'הגליון לא נקרא כרגע - הציונים כאן כפי שנקראו לאחרונה'}</span>}
+              {live.updatedAt && <span className="muted">{GAP}ציונים נכנסו {fmtAgo(live.updatedAt)}</span>}
+              {checkedAt && !live.error && <span className="muted">{GAP}נבדק {fmtAgo(checkedAt)}</span>}
+              {live.error && <span className="tk-source-error">{GAP}{live.canManage ? live.error : 'הגליון לא נקרא כרגע - הציונים כאן כפי שנקראו לאחרונה'}</span>}
               {notes.length > 0 && (
                 <>
-                  {' · '}
+                  {GAP}
                   <button type="button" className="link-btn" onClick={() => setOpen(true)}>
                     {notes.join(', ')}
                   </button>
@@ -199,7 +199,7 @@ function GradeLiveDialog({ live, reload, onClose }: { live: GradeLiveStatus; rel
             <ul className="small grade-live-notes">
               {live.unread.map((u, i) => (
                 <li key={i}>
-                  {u.name} · {u.column}: "{u.text}"
+                  {u.name}{GAP}{u.column}: "{u.text}"
                 </li>
               ))}
             </ul>

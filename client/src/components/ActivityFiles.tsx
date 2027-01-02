@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 import { ACTIVITY_FILE_STATUS_LABELS, ACTIVITY_FILE_STATUS_TONES, ACTIVITY_FILE_STATUSES, commanderOnlyStatus, type ActivityFileStatus } from '@shared/activityFiles';
 import type { ActivityFile, ActivityFilesWeek } from '@shared/types';
 import { api } from '../lib/api';
-import { fmtDateTime } from '../lib/format';
+import { GAP, fmtDateTime } from '../lib/format';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
@@ -148,7 +148,7 @@ export function ActivityFileItem({ file }: { file: ActivityFile }) {
       )}
       <div className="tiny muted af-meta">
         {file.owners.length ? `באחריות: ${file.owners.map((o) => o.name).join(', ')}` : 'עוד לא נבחר מי אחראי על תיקי הפעילות'}
-        {file.statusAt && ` · ${ACTIVITY_FILE_STATUS_LABELS[file.status]}${file.statusByName ? ` (${file.statusByName})` : ''} ${fmtDateTime(file.statusAt)}`}
+        {file.statusAt && `${GAP}${ACTIVITY_FILE_STATUS_LABELS[file.status]}${file.statusByName ? ` (${file.statusByName})` : ''} ${fmtDateTime(file.statusAt)}`}
       </div>
     </div>
   );

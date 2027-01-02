@@ -98,8 +98,8 @@ export function NotificationItem({ n, fresh, leaving, onOpen, snoozedView }: { n
                 <Icon name="layers" size={12} /> {course}
               </span>
             )}
-            <span className={course ? 'sep' : undefined}>{NOTIFICATION_CATEGORY_LABELS[n.category]}</span>
-            <span className="sep">
+            <span>{NOTIFICATION_CATEGORY_LABELS[n.category]}</span>
+            <span>
               {n.snoozedUntil ? (
                 `חוזרת ${fmtDateTime(n.snoozedUntil)}`
               ) : (
@@ -271,7 +271,7 @@ function PanelBody({ onClose, only, tools, inSheet }: { onClose: () => void; onl
     <div className="notif-foot">
       <PushBellOffer onNavigate={onClose} />
       <Link to="/notifications" className="btn btn-ghost btn-sm" onClick={onClose}>
-        לכל ההתראות <Icon name="chevronLeft" size={15} />
+        לכל ההתראות
       </Link>
     </div>
   );

@@ -19,7 +19,7 @@ import { Bar, ErrorBox, PageError, Loading, Modal } from '../components/ui';
 import { api } from '../lib/api';
 import { haptic } from '../lib/haptics';
 import { leaveClass, useLeaving, type LeavePhase } from '../lib/leaving';
-import { fileSize, fmtAgo, fmtDateTime, fmtTimeLeft } from '../lib/format';
+import { GAP, fileSize, fmtAgo, fmtDateTime, fmtTimeLeft } from '../lib/format';
 import { taskGoogleUrl } from '../lib/googleCalendar';
 import { useSession } from '../lib/session';
 import { usePageTitle } from '../lib/title';
@@ -145,7 +145,7 @@ function TaskView({ detail, onChange, onDeleted }: { detail: TaskDetail; onChang
               {t.visibility !== 'normal' && <span className="badge">{t.visibility === 'team' ? 'כללית לכל הסגל' : 'מוגבלת'}</span>}
               {t.recurringRuleId && <span className="badge">משימה חוזרת</span>}
             </div>
-            <h1 style={{ fontSize: 28, lineHeight: 1.25 }}>
+            <h1 style={{ fontSize: 22, lineHeight: 1.3 }}>
               {t.title}
               {justDone && (
                 <span className="done-burst" aria-hidden="true">
@@ -161,7 +161,7 @@ function TaskView({ detail, onChange, onDeleted }: { detail: TaskDetail; onChang
                 <span className="muted">אחראי: </span>
                 <b>{t.ownerName}</b>
               </span>
-              <span className="task-meta" style={{ margin: 0, fontSize: 14 }}>
+              <span className="task-meta" style={{ margin: 0 }}>
                 <span className="muted">דד-ליין:&nbsp;</span>
                 <DeadlineText task={t} />
               </span>
@@ -201,7 +201,7 @@ function TaskView({ detail, onChange, onDeleted }: { detail: TaskDetail; onChang
         {t.needsCommander && t.status !== 'waiting' && (
           <div className="update mt-16" style={{ background: 'var(--red-bg)', borderColor: 'rgba(201,50,27,.3)' }}>
             <b className="text-red">הועבר להחלטת מפקד הקורס</b>
-            {t.overdueResponse && <span className="small"> · {OVERDUE_RESPONSE_LABELS[t.overdueResponse]}</span>}
+            {t.overdueResponse && <span className="small">{GAP}{OVERDUE_RESPONSE_LABELS[t.overdueResponse]}</span>}
           </div>
         )}
         {t.status === 'cancelled' && t.cancelReason && (
@@ -277,8 +277,8 @@ function RequestBox({ r, canApprove, gone }: { r: TaskRequest; canApprove: boole
         <div className="row wrap">
           <div className="grow small">
             <b>{REQUEST_TYPE_LABELS[r.type]}</b> של {r.requestedByName} {verdict ? '' : 'ממתינה להחלטה'}
-            {r.newDeadline && <> · דד-ליין מבוקש: <span className="mono">{fmtDateTime(r.newDeadline)}</span></>}
-            {r.newOwnerName && <> · אל: {r.newOwnerName}</>}
+            {r.newDeadline && <>{GAP}דד-ליין מבוקש: <span className="mono">{fmtDateTime(r.newDeadline)}</span></>}
+            {r.newOwnerName && <>{GAP}אל: {r.newOwnerName}</>}
             <div className="muted">{r.reason}</div>
             {d.error && <div className="tiny text-red">{d.error}</div>}
           </div>
@@ -312,7 +312,7 @@ function GroupCard({ group, name }: { group: NonNullable<TaskDetail['group']>; n
   const chip = (m: NonNullable<TaskDetail['group']>['members'][number]) => (
     <Link key={m.taskId} to={`/tasks/${m.taskId}`} className={`chip t-${m.status === 'done' ? 'green' : m.overdue ? 'red' : 'gray'}`}>
       <span className="dot" />
-      {m.ownerName} · {m.status === 'done' ? 'הושלם' : m.overdue ? 'באיחור' : STATUS_LABELS[m.status]}
+      {m.ownerName}{GAP}{m.status === 'done' ? 'הושלם' : m.overdue ? 'באיחור' : STATUS_LABELS[m.status]}
     </Link>
   );
   return (
@@ -320,7 +320,7 @@ function GroupCard({ group, name }: { group: NonNullable<TaskDetail['group']>; n
       <div className="row wrap">
         <div className="grow">
           <div className="label-caps">{name ? `משימה לקבוצה: ${name}` : 'משימה לכמה אנשים - עותק לכל אחד'}</div>
-          <div className="strong" style={{ fontSize: 20 }}>
+          <div className="strong" style={{ fontSize: 17 }}>
             {group.done} מתוך {group.total} השלימו
           </div>
         </div>
@@ -374,7 +374,7 @@ function Details({ task: t, onEdit, canChange, attach }: { task: Task; onEdit: (
           <dd>{attach}</dd>
           <dt>נוצר על ידי</dt>
           <dd>
-            {t.createdByName} <span className="muted tiny">· {fmtAgo(t.createdAt)}</span>
+            {t.createdByName} <span className="muted tiny">{GAP}{fmtAgo(t.createdAt)}</span>
           </dd>
           <dt>דד-ליין</dt>
           <dd>
@@ -631,7 +631,7 @@ function AddDependency({ detail, onClose, onChange }: { detail: TaskDetail; onCl
             >
               <span className="grow">
                 {t.title}
-                <span className="tiny muted"> · {t.ownerName}</span>
+                <span className="tiny muted">{GAP}{t.ownerName}</span>
               </span>
             </button>
           ))}
@@ -735,7 +735,7 @@ function Attachments({ detail, onChange }: { detail: TaskDetail; onChange: (d: T
               {a.title}
             </a>
             <span className="tiny muted">
-              {a.userName} · {fileSize(a.size)}
+              {a.userName}{GAP}{fileSize(a.size)}
             </span>
             {(isCommander || a.userId === user.id || detail.permissions.canEdit) && (
               <button className="icon-btn" aria-label="הסרה" onClick={() => void m.run(async () => { await api.del(`/api/attachments/${a.id}`); return api.get<TaskDetail>(`/api/tasks/${detail.task.id}`); })}>
@@ -810,7 +810,7 @@ function NextUp({ after }: { after: number }) {
       <span className="next-up-title">{next.title}</span>
       <span className="next-up-meta">
         <DeadlineText task={next} />
-        {next.weekName && <> · {next.weekName}</>}
+        {next.weekName && <>{GAP}{next.weekName}</>}
       </span>
       <Icon name="chevronLeft" className="next-up-go" />
     </button>

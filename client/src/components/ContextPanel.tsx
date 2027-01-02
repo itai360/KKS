@@ -8,7 +8,7 @@ import { dayOrder, inRange, type CalItem } from '@shared/calendarLayers';
 import type { Task, TaskRequest, Week } from '@shared/types';
 import type { PanelTab } from '../lib/calendarPrefs';
 import { setCalendarPrefs } from '../lib/calendarPrefs';
-import { fmtDeadline } from '../lib/format';
+import { GAP, fmtDeadline } from '../lib/format';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { Icon } from './Icon';
@@ -68,7 +68,7 @@ function DayTab({ date, items, onOpen }: { date: string; items: CalItem[]; onOpe
                 <span className="cp-swatch" aria-hidden="true" />
                 <span className="grow">
                   <span className="cp-item-title">{i.title}</span>
-                  <span className="tiny muted">{[i.start && i.src.kind !== 'task' ? `${i.start}${i.end ? ` - ${i.end}` : ''}` : i.src.kind === 'task' ? `עד ${i.start}` : '', i.sub].filter(Boolean).join(' · ')}</span>
+                  <span className="tiny muted">{[i.start && i.src.kind !== 'task' ? `${i.start}${i.end ? ` - ${i.end}` : ''}` : i.src.kind === 'task' ? `עד ${i.start}` : '', i.sub].filter(Boolean).join(GAP)}</span>
                 </span>
                 {i.overdue && <span className="badge t-red">באיחור</span>}
               </button>
@@ -90,7 +90,7 @@ function WeekTab({ week }: { week: Week | undefined }) {
         <Ring value={week.readiness} size={64} tone={week.totalTasks === 0 ? 'gray' : undefined} />
         <div className="grow">
           <h3>{week.name}</h3>
-          <div className="small muted">{[week.leadName && `מפק"צ מוביל: ${week.leadName}`, week.totalTasks ? `${week.doneTasks}/${week.totalTasks} משימות` : 'אין משימות', week.overdueTasks ? `${week.overdueTasks} באיחור` : ''].filter(Boolean).join(' · ')}</div>
+          <div className="small muted">{[week.leadName && `מפק"צ מוביל: ${week.leadName}`, week.totalTasks ? `${week.doneTasks}/${week.totalTasks} משימות` : 'אין משימות', week.overdueTasks ? `${week.overdueTasks} באיחור` : ''].filter(Boolean).join(GAP)}</div>
         </div>
       </div>
       {week.goals && (
@@ -150,7 +150,7 @@ function ApprovalsTab() {
             <Link key={`f${file.id}`} to="/requests" className="cp-item">
               <span className="grow">
                 <span className="cp-item-title">{file.title} - {week.name}</span>
-                <span className="tiny muted">תיק פעילות · ממתין לאישור מ"פ</span>
+                <span className="tiny muted">תיק פעילות{GAP}ממתין לאישור מ"פ</span>
               </span>
               <Icon name="chevronLeft" size={16} />
             </Link>
@@ -159,7 +159,7 @@ function ApprovalsTab() {
             <Link key={`t${t.id}`} to={`/tasks/${t.id}`} className="cp-item">
               <span className="grow">
                 <span className="cp-item-title">{t.title}</span>
-                <span className="tiny muted">ממתינה לאישור · {t.ownerName}</span>
+                <span className="tiny muted">ממתינה לאישור{GAP}{t.ownerName}</span>
               </span>
               <Icon name="chevronLeft" size={16} />
             </Link>
@@ -169,7 +169,7 @@ function ApprovalsTab() {
               <span className="grow">
                 <span className="cp-item-title">{r.taskTitle}</span>
                 <span className="tiny muted">
-                  {r.requestedByName} · {r.newDeadline ? `הארכה ל-${fmtDeadline(r.newDeadline)}` : r.newOwnerName ? `העברה ל${r.newOwnerName}` : 'בקשה'}
+                  {r.requestedByName}{GAP}{r.newDeadline ? `הארכה ל-${fmtDeadline(r.newDeadline)}` : r.newOwnerName ? `העברה ל${r.newOwnerName}` : 'בקשה'}
                 </span>
               </span>
               <Icon name="chevronLeft" size={16} />

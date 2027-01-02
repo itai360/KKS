@@ -10,6 +10,7 @@ import { useSession } from '../lib/session';
 import { Icon, type IconName } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Modal } from './ui';
+import { GAP } from '../lib/format';
 
 export interface StaffChoiceProps {
   setting: 'gradeEditors' | 'takpatzManagers';
@@ -93,7 +94,7 @@ function StaffChoiceDialog({ setting, title, explain, among, onClose }: StaffCho
             <input type="checkbox" checked={chosen.has(u.id)} onChange={() => toggle(u.id)} />
             <span>
               {u.displayName}
-              {u.title && <span className="muted"> · {u.title}</span>}
+              {u.title && <span className="muted">{GAP}{u.title}</span>}
             </span>
           </label>
         ))}

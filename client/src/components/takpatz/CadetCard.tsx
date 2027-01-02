@@ -17,6 +17,7 @@ import { Field, Modal } from '../ui';
 import { api } from '../../lib/api';
 import { catStyle, EditCell, OptionSelect, StatusPill } from './common';
 import type { PlacementDraft } from './PlacementEditor';
+import { GAP } from '../../lib/format';
 
 type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
 
@@ -59,7 +60,7 @@ export function CadetCard({
       <div className="tk-cadet">
         <div className="tk-cadet-meta muted small">
           {view.team.name}
-          {c.updatedAt && ` · עודכן ${formatAgo(c.updatedAt)}${c.updatedByName ? ` על ידי ${c.updatedByName}` : ''}`}
+          {c.updatedAt && `${GAP}עודכן ${formatAgo(c.updatedAt)}${c.updatedByName ? ` על ידי ${c.updatedByName}` : ''}`}
         </div>
         <div className="tk-cadet-grid">
           {/* as the course's document: the first mapping, and the third now */}
@@ -110,7 +111,7 @@ export function CadetCard({
                           <span className="tk-dot" aria-hidden="true" />
                           <span className="strong">{p.label}</span>
                           <span className="muted small">
-                            {weekRange(p.weekFrom, p.weekTo)} · {CATEGORY_INFO[p.category].label}
+                            {weekRange(p.weekFrom, p.weekTo)}{GAP}{CATEGORY_INFO[p.category].label}
                           </span>
                         </button>
                         {row && (

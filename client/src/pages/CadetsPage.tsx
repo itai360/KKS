@@ -35,12 +35,12 @@ import { DateTimeInputs, useNewTask } from '../components/NewTask';
 import { unlessHeld, useRowMenu, type RowMenuItem } from '../components/RowMenu';
 import { OpenTaskList } from '../components/TaskRow';
 import { useToast } from '../components/Toasts';
-import { DateInput, Empty, ErrorBox, Field, FloatingActions, initials, Loading, Modal, openable, PageError, PageHead, Seg, Select, SuggestInput } from '../components/ui';
+import { DateInput, Empty, ErrorBox, Facts, Field, FloatingActions, initials, Loading, Modal, openable, PageError, PageHead, Seg, Select, SuggestInput } from '../components/ui';
 import { api, changedFields, qs } from '../lib/api';
 import { saveFile } from '../lib/download';
 import { telHref, waHref } from '../lib/contact';
 import { saveSheet } from '../lib/sheet';
-import { fmtAgo, fmtDateTime, isoAt, todayKey } from '../lib/format';
+import { GAP, fmtAgo, fmtDateTime, isoAt, todayKey } from '../lib/format';
 import { useLeaving } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -101,11 +101,11 @@ export function CadetsPage() {
     <div className="page">
       <PageHead
         title="צוערים"
-        sub="רשימת צוערים לפי צוותים, הערות, שיחות אישיות, משמעת, הערכות ומעקב התפתחות."
         actions={
           <>
             {canAdd && <BulkToggle />}
             <button
+              data-rare
               className="btn"
               title="ייצוא הרשימה המסוננת - נפתח ב-Google Sheets ובאקסל"
               disabled={!shown.length}
@@ -138,17 +138,17 @@ export function CadetsPage() {
               </button>
             )}
             {!!guide.data?.offenses.length && (
-              <button className="btn" onClick={() => setDialog('guide')} title="מה עושים בכל מקרה, לפי הפעם">
+              <button data-rare className="btn" onClick={() => setDialog('guide')} title="מה עושים בכל מקרה, לפי הפעם">
                 <Icon name="shield" /> מדרג אכיפה
               </button>
             )}
             {can('teams') && (
-              <button className="btn" onClick={() => setDialog('teams')}>
+              <button data-rare className="btn" onClick={() => setDialog('teams')}>
                 <Icon name="users" /> צוותים
               </button>
             )}
             {can('imports') && (
-              <button className="btn" onClick={() => setDialog('import')}>
+              <button data-rare className="btn" onClick={() => setDialog('import')}>
                 <Icon name="upload" /> ייבוא רשימה
               </button>
             )}
@@ -246,16 +246,18 @@ function CadetRow({ c, onExempt }: { c: Cadet; onExempt: () => void }) {
       <div className="grow">
         <div className="strong">{c.fullName}</div>
         <div className="tiny muted">
-          {c.personalNumber && <span className="mono">{c.personalNumber} · </span>}
-          {c.recordCount ? (
-            <>
-              {c.recordCount} רישומים<span className="hide-mobile"> · עודכן {fmtAgo(c.lastRecordAt!)}</span>
-            </>
-          ) : (
-            'אין רישומים עדיין'
-          )}
+          <Facts
+            items={[
+              c.personalNumber,
+              c.recordCount ? `${c.recordCount} רישומים` : 'אין רישומים',
+              c.disciplineCount > 0 && `${c.disciplineCount} משמעת`,
+              c.talkCount > 0 && `${c.talkCount} שיחות`,
+              c.recordCount > 0 && <span className="hide-mobile">עודכן {fmtAgo(c.lastRecordAt!)}</span>,
+            ]}
+          />
         </div>
       </div>
+      <span className="health-tags">
       {c.status !== 'active' && <span className={`badge t-${CADET_STATUS_TONES[c.status]}`}>{CADET_STATUS_LABELS[c.status]}</span>}
       <NotesBadge count={c.disciplineNotes} />
       {c.exemptions.length > 0 && (
@@ -263,8 +265,7 @@ function CadetRow({ c, onExempt }: { c: Cadet; onExempt: () => void }) {
           <span className="clip-text">פטור: {c.exemptions.join(', ')}</span>
         </span>
       )}
-      {c.disciplineCount > 0 && <span className="badge t-orange hide-mobile">{c.disciplineCount} משמעת</span>}
-      {c.talkCount > 0 && <span className="badge t-blue">{c.talkCount} שיחות</span>}
+      </span>
       {c.avgScore !== null && (
         <span className="mono strong" title="ממוצע הערכות (1-5)">
           {c.avgScore.toFixed(1)}
@@ -794,7 +795,7 @@ export function CadetPage() {
           </>
         }
         docTitle={c.fullName}
-        sub={[c.personalNumber && `מ.א. ${c.personalNumber}`, c.phone].filter(Boolean).join(' · ')}
+        sub={[c.personalNumber && `מ.א. ${c.personalNumber}`, c.phone].filter(Boolean).join(GAP)}
         actions={
           <>
             <ContactButtons phone={c.phone} name={c.fullName} />
@@ -1107,8 +1108,8 @@ function ExemptionsCard({ cadet, exemptions }: { cadet: Cadet; exemptions: Exemp
         </div>
         <div className="tiny muted">
           {x.until ? `עד ${shortDate(x.until)}` : 'עד להודעה חדשה'}
-          {x.reason && ` · ${x.reason}`}
-          {x.createdByName && ` · ${x.createdByName}`}
+          {x.reason && `${GAP}${x.reason}`}
+          {x.createdByName && `${GAP}${x.createdByName}`}
         </div>
       </div>
       {x.canDelete && (
@@ -1448,7 +1449,7 @@ function RecordForm({
       {chosen && (
         <div className={`ladder-hint ${step?.note || step?.committee ? 't-red' : 't-orange'}`} role="status">
           <div className="strong">
-            {timeLabel(occurrence)} של {cadet.firstName} · {chosen.name}
+            {timeLabel(occurrence)} של {cadet.firstName}{GAP}{chosen.name}
           </div>
           {step ? (
             <div style={{ whiteSpace: 'pre-wrap' }}>
@@ -1461,7 +1462,7 @@ function RecordForm({
           {why && <div className="tiny">{why}</div>}
           {step?.committee && (
             <div>
-              עולה לוועדת הערכה · <Link to={`/evaluations/${cadet.id}`}>לתיק ההערכה</Link>
+              עולה לוועדת הערכה{GAP}<Link to={`/evaluations/${cadet.id}`}>לתיק ההערכה</Link>
             </div>
           )}
           {cadet.canManage && prior.length > 0 && <div className="tiny muted">קודם: {prior.map((r) => shortDate(r.occurredOn)).join(', ')}</div>}
@@ -1486,7 +1487,7 @@ function RecordForm({
             <b>הערת משמעת</b>{' '}
             {notesSoFar !== undefined && (
               <span className="small muted">
-                · עד עכשיו {notesSoFar} מתוך {DISCIPLINE_NOTE_LIMIT}
+                {GAP}עד עכשיו {notesSoFar} מתוך {DISCIPLINE_NOTE_LIMIT}
                 {toCommittee && ` - הערה נוספת תעלה אותו ${committeeTo(DISCIPLINE_COMMITTEE_KIND)}`}
               </span>
             )}
@@ -1520,7 +1521,7 @@ function RecordForm({
               </button>
             ))}
             <span className="tiny muted" style={{ alignSelf: 'center' }}>
-              1 - חלש · 5 - מצוין
+              1 - חלש{GAP}5 - מצוין
             </span>
           </div>
         </Field>
@@ -1618,8 +1619,8 @@ function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet
             )}
             <span className="grow" />
             <span className="tiny muted">
-              {r.authorName} · <span className="mono">{shortDate(r.occurredOn)}</span>
-              {r.weekName && ` · ${r.weekName}`}
+              {r.authorName}{GAP}<span className="mono">{shortDate(r.occurredOn)}</span>
+              {r.weekName && `${GAP}${r.weekName}`}
             </span>
             {isCommander && r.kind === 'discipline' && !r.formal && (
               <button
@@ -1670,7 +1671,7 @@ function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet
           ) : (
             <>
               {r.body && (
-                <p className="mt-8" style={{ whiteSpace: 'pre-wrap', fontSize: 15 }}>
+                <p className="mt-8" style={{ whiteSpace: 'pre-wrap', fontSize: 'var(--fs-row)' }}>
                   {r.body}
                 </p>
               )}
@@ -1746,7 +1747,7 @@ function Development({ detail }: { detail: CadetDetail }) {
                 {[1, 2, 3, 4, 5].map((v) => (
                   <g key={v}>
                     <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={1} />
-                    <text x={W - pad.r + 8} y={y(v) + 3.5} fontSize={11} fill="var(--muted)" fontFamily="var(--mono)" textAnchor="start">
+                    <text x={W - pad.r + 8} y={y(v) + 3.5} fontSize={12} fill="var(--muted)" fontFamily="var(--mono)" textAnchor="start">
                       {v}
                     </text>
                   </g>
@@ -1760,21 +1761,21 @@ function Development({ detail }: { detail: CadetDetail }) {
                 ))}
                 {points.map((p, i) =>
                   i === 0 || i === points.length - 1 ? (
-                    <text key={`d${p.date}`} x={x(i)} y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="middle" fontFamily="var(--mono)">
+                    <text key={`d${p.date}`} x={x(i)} y={H - 6} fontSize={12} fill="var(--muted)" textAnchor="middle" fontFamily="var(--mono)">
                       {shortDate(p.date)}
                     </text>
                   ) : null,
                 )}
                 {last && hover === null && (
-                  <text x={x(points.length - 1)} y={y(last.avg) - 11} fontSize={11} fontWeight={700} fill="var(--ink)" textAnchor="middle" fontFamily="var(--mono)">
+                  <text x={x(points.length - 1)} y={y(last.avg) - 11} fontSize={12} fontWeight={700} fill="var(--ink)" textAnchor="middle" fontFamily="var(--mono)">
                     {last.avg.toFixed(1)}
                   </text>
                 )}
               </svg>
               {hp && (
                 <div className="chart-tip" style={{ left: `${(x(hover!) / W) * 100}%`, top: `${(y(hp.avg) / H) * 100}%` }}>
-                  <b className="mono">{hp.avg.toFixed(1)}</b> · <span className="mono">{shortDate(hp.date)}</span>
-                  <div className="tiny muted">{hp.criteria.join(' · ')}</div>
+                  <b className="mono">{hp.avg.toFixed(1)}</b>{GAP}<span className="mono">{shortDate(hp.date)}</span>
+                  <div className="tiny muted">{hp.criteria.join(', ')}</div>
                 </div>
               )}
             </div>

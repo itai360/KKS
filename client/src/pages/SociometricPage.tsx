@@ -16,6 +16,7 @@ import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { SearchInput } from '../components/SearchInput';
+import { GAP } from '../lib/format';
 
 type View = 'summary' | 'criteria';
 type Sort = 'outliers' | 'team' | 'company';
@@ -88,11 +89,7 @@ export function SociometricPage() {
     <div className="page">
       <PageHead
         title="סוציומטרי"
-        sub={
-          data.scope === 'team'
-            ? 'הצוערים של הצוות שלך בכל סבב: מיקום בצוות ובפלוגה, ממוצע ותבחינים - והחריגים קודם.'
-            : 'תוצאות הסוציומטרי לפי סבבים: מיקום בצוות ובפלוגה, ממוצע ותבחינים - והחריגים קודם.'
-        }
+        sub={data.scope === 'team' ? 'הצוערים של הצוות שלך' : undefined}
         actions={
           can('cadetFiles') && (
             <>
@@ -136,7 +133,7 @@ export function SociometricPage() {
               </div>
               <div className="tiny muted">
                 {round.teams === 1 ? 'צוות אחד' : `${round.teams} צוותים`}
-                {round.heldOn && ` · ${shortDate(round.heldOn)}`}
+                {round.heldOn && `${GAP}${shortDate(round.heldOn)}`}
               </div>
             </div>
             <button type="button" className={`card card-pad socio-outliers${onlyOut ? ' on' : ''}`} onClick={() => setOnlyOut(!onlyOut)} aria-pressed={onlyOut}>

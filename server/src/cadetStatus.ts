@@ -68,7 +68,7 @@ interface Ctx {
 
 /** "30.9", "30.9-2.10" */
 const days = (from: string, to: string) => (from === to ? shortDate(from) : `${shortDate(from)}-${shortDate(to)}`);
-const said = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ');
+const said = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(', ');
 const notesWord = (n: number) => (n === 1 ? 'הערת משמעת אחת' : `${n} הערות משמעת`);
 
 const row = (c: Who, id: string, detail = '', more: Partial<CadetStatusRow> = {}): CadetStatusRow => ({ id, cadetId: c.id, name: c.name, teamName: c.team_name, detail, link: `/cadets/${c.id}`, ...more });

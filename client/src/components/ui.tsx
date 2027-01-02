@@ -493,11 +493,25 @@ const classOf = (el: ReactElement) => String((el.props as { className?: string }
 /**
  * A screen's actions. On a phone the header stays short: the main action (and a switch like table / list)
  * in sight, the others in "עוד" - a sheet of full-width rows - instead of rows of small buttons before
- * the content even starts. A computer shows them all.
+ * the content even starts. A computer shows them all, but the ones marked `data-rare` (setting up, importing):
+ * two of those or more wait in "עוד" there too, so what is done every day stands out.
  */
 function PageActions({ children }: { children: ReactNode }) {
   const phone = useMedia(BOTTOM_BAR_MEDIA);
-  if (!phone) return <div className="page-actions">{children}</div>;
+  const isRare = (el: ReactElement) => !!(el.props as { 'data-rare'?: boolean })['data-rare'];
+  if (!phone) {
+    const list = flatActions(children);
+    const rare = list.filter(isRare);
+    if (rare.length < 2) return <div className="page-actions">{children}</div>;
+    const main = (el: ReactElement) => /\bbtn-primary\b/.test(classOf(el));
+    return (
+      <div className="page-actions">
+        {list.filter((el) => !isRare(el) && !main(el))}
+        <MoreMenu>{rare}</MoreMenu>
+        {list.filter((el) => !isRare(el) && main(el))}
+      </div>
+    );
+  }
   const all = flatActions(children).filter((el) => !/\bhide-mobile\b/.test(classOf(el)));
   const keep = (el: ReactElement) => /\bbtn-primary\b/.test(classOf(el)) || el.type === Seg || (el.props as { 'data-keep'?: boolean })['data-keep'];
   const rest = all.filter((el) => !keep(el));

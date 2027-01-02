@@ -9,7 +9,7 @@ export function MorePage() {
   const navigation = useNavSections();
   return (
     <div className="page narrow more-page">
-      <PageHead title="כל המסכים" docTitle="עוד" sub="כל הכלים של הקורס, במקום אחד." />
+      <PageHead title="כל המסכים" docTitle="עוד" />
       <NavMenu sections={navigation} />
     </div>
   );

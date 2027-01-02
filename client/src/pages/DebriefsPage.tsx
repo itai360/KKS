@@ -23,7 +23,7 @@ import { useToast } from '../components/Toasts';
 import { DateInput, Empty, ErrorBox, Field, FloatingActions, Loading, Modal, PageError, PageHead, Seg, Select, TimeInput } from '../components/ui';
 import { api, changedFields } from '../lib/api';
 import { saveSheet } from '../lib/sheet';
-import { isoAt, todayKey } from '../lib/format';
+import { GAP, isoAt, todayKey } from '../lib/format';
 import { useLeaving, type LeavePhase } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -55,7 +55,7 @@ function contentsOf(d: Debrief): string {
   const kinds = d.kind === 'general' ? DEBRIEF_ITEM_KINDS : (['lesson'] as const);
   const parts = kinds.filter((k) => d.itemCounts[k] > 0).map((k) => (d.itemCounts[k] === 1 ? ITEM_ONE[k] : `${d.itemCounts[k]} ${DEBRIEF_ITEM_LABELS[k]}`));
   // a form's debrief (weekly, an event) has its answers even before a lesson is drawn from it
-  return parts.length ? parts.join(' · ') : d.kind === 'general' ? 'עוד לא נכתב בו דבר' : 'עוד בלי לקחים';
+  return parts.length ? parts.join(GAP) : d.kind === 'general' ? 'עוד לא נכתב בו דבר' : 'עוד בלי לקחים';
 }
 
 export function DebriefsPage() {
@@ -90,13 +90,13 @@ export function DebriefsPage() {
       <BulkCheck id={d.id} />
       <div className="task-main">
         <div className="task-title">{d.title}</div>
-        <div className="task-meta dotted">
+        <div className="task-meta">
           <span className="mono">{shortDate(d.occurredOn)}</span>
-          {!isWeekDebrief(d.kind) && d.eventTitle && <span className="sep">{d.eventTitle}</span>}
-          {d.weekName && <span className="sep">{d.weekName}</span>}
-          {d.kind === 'track' && <span className="sep">{d.trackName ? `ציר ${d.trackName}` : 'ציר שנמחק'}</span>}
-          {d.presenterName && <span className="sep">מעביר: {d.presenterName}</span>}
-          {d.facilitatorName && <span className="sep">{d.kind === 'company' ? 'אחראי' : 'מנחה'}: {d.facilitatorName}</span>}
+          {!isWeekDebrief(d.kind) && d.eventTitle && <span>{d.eventTitle}</span>}
+          {d.weekName && <span>{d.weekName}</span>}
+          {d.kind === 'track' && <span>{d.trackName ? `ציר ${d.trackName}` : 'ציר שנמחק'}</span>}
+          {d.presenterName && <span>מעביר: {d.presenterName}</span>}
+          {d.facilitatorName && <span>{d.kind === 'company' ? 'אחראי' : 'מנחה'}: {d.facilitatorName}</span>}
         </div>
         {/* what is in it, in one line - only what there is */}
         <div className="task-meta debrief-counts">{contentsOf(d)}</div>
@@ -117,7 +117,6 @@ export function DebriefsPage() {
     <div className="page">
       <PageHead
         title="תחקירים"
-        sub="תחקיר שבועי, תחקיר ציר, תחקיר מופע עצים ותחקיר פעילות - וכל לקח מקבל אחראי ותאריך והופך למשימה, או נשמר למחזור הבא."
         actions={
           <>
             {tab === 'list' && <BulkToggle />}
@@ -209,9 +208,9 @@ function PreviousCycleDebriefs({ previous, carried }: { previous: PreviousCourse
               <Link key={d.id} to={`/debriefs/${d.id}`} className="task-row t-gray prev-debrief-row" style={{ gridTemplateColumns: '1fr auto' }}>
                 <div className="task-main">
                   <div className="task-title">{d.title}</div>
-                  <div className="task-meta dotted">
+                  <div className="task-meta">
                     <span className="mono">{shortDate(d.occurredOn)}</span>
-                    <span className="sep">{contentsOf(d)}</span>
+                    <span>{contentsOf(d)}</span>
                   </div>
                 </div>
                 <div className="task-side">
@@ -246,11 +245,11 @@ function PreviousCycleDebriefs({ previous, carried }: { previous: PreviousCourse
             <Link key={d.id} to={`/debriefs/previous/${d.id}`} className="task-row t-gray prev-debrief-row" style={{ gridTemplateColumns: '1fr auto' }}>
               <div className="task-main">
                 <div className="task-title">{d.title}</div>
-                <div className="task-meta dotted">
+                <div className="task-meta">
                   <span className="mono">{shortDate(d.occurredOn)}</span>
-                  {d.weekName && <span className="sep">{d.weekName}</span>}
-                  {d.trackName && <span className="sep">ציר {d.trackName}</span>}
-                  {d.lessons > 0 && <span className="sep">{d.lessons === 1 ? 'לקח אחד למחזור הבא' : `${d.lessons} לקחים למחזור הבא`}</span>}
+                  {d.weekName && <span>{d.weekName}</span>}
+                  {d.trackName && <span>ציר {d.trackName}</span>}
+                  {d.lessons > 0 && <span>{d.lessons === 1 ? 'לקח אחד למחזור הבא' : `${d.lessons} לקחים למחזור הבא`}</span>}
                 </div>
               </div>
               <div className="task-side">
@@ -367,8 +366,8 @@ function LessonsBank() {
                     <li key={l.id}>
                       <div className="small prewrap">{l.body}</div>
                       <div className="tiny muted">
-                        <Link to={`/debriefs/${l.debriefId}`}>{l.debriefTitle}</Link> · <span className="mono">{shortDate(l.occurredOn)}</span>
-                        {l.ownerName && ` · ${l.ownerName}`}
+                        <Link to={`/debriefs/${l.debriefId}`}>{l.debriefTitle}</Link>{GAP}<span className="mono">{shortDate(l.occurredOn)}</span>
+                        {l.ownerName && `${GAP}${l.ownerName}`}
                       </div>
                     </li>
                   ))}
@@ -543,7 +542,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
                 .sort((a, b) => a.startDate.localeCompare(b.startDate))
                 .map((w) => (
                   <option key={w.id} value={w.id}>
-                    שבוע {w.number} · {w.name} ({shortDate(w.startDate)}-{shortDate(w.endDate)})
+                    שבוע {w.number}{GAP}{w.name} ({shortDate(w.startDate)}-{shortDate(w.endDate)})
                   </option>
                 ))}
             </Select>
@@ -607,7 +606,7 @@ function DebriefForm({ debrief, kind: newKind = 'general', eventId, weekId, onCl
               {sortHe(cadets ?? [], (c) => c.fullName).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.fullName}
-                  {c.teamName ? ` · ${c.teamName}` : ''}
+                  {c.teamName ? `${GAP}${c.teamName}` : ''}
                 </option>
               ))}
             </Select>
@@ -691,7 +690,7 @@ export function DebriefPage() {
           </Link>
         }
         title={d.title}
-        sub={[shortDate(d.occurredOn), d.eventTitle, d.weekName, d.facilitatorName && `מנחה: ${d.facilitatorName}`, d.status === 'final' ? 'סוכם' : 'טיוטה'].filter(Boolean).join(' · ')}
+        sub={[shortDate(d.occurredOn), d.eventTitle, d.weekName, d.facilitatorName && `מנחה: ${d.facilitatorName}`, d.status === 'final' ? 'סוכם' : 'טיוטה'].filter(Boolean).join(GAP)}
         actions={
           <>
             {d.canContribute && <Link className="btn btn-primary" to={`/debriefs/${d.id}?contribute=1`}><Icon name="plus" /> הוספת התחקיר שלי</Link>}
@@ -834,7 +833,7 @@ function ItemColumn({
               <>
                 {/* its edit and delete beside it, not on a line of their own */}
                 <div className="debrief-item-line">
-                  <div className="update-body grow" style={{ fontSize: 15 }}>
+                  <div className="update-body grow">
                     {i.body}
                   </div>
                   {canEdit && tools(i)}
@@ -843,7 +842,7 @@ function ItemColumn({
                   <div className="row wrap gap-6 mt-8">
                     {i.taskId && (
                       <Link to={`/tasks/${i.taskId}`} className="badge t-blue">
-                        <Icon name="tasks" size={11} /> {i.taskTitle} · {i.taskStatus ? STATUS_LABELS[i.taskStatus] : ''}
+                        <Icon name="tasks" size={11} /> {i.taskTitle}{GAP}{i.taskStatus ? STATUS_LABELS[i.taskStatus] : ''}
                       </Link>
                     )}
                     {i.recurringRuleId && (

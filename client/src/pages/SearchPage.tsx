@@ -14,6 +14,7 @@ import { useApi } from '../lib/useApi';
 import { safeUrl } from '../lib/safeUrl';
 import { readRecent, rememberSearch, writeRecent } from '../lib/recentSearches';
 import { SearchInput } from '../components/SearchInput';
+import { GAP } from '../lib/format';
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -136,7 +137,7 @@ export function SearchPage() {
                   {data.users.map((u) => (
                     <Link key={u.id} to={isCommander ? `/team/${u.id}` : `/tasks?owner=${u.id}`} className="chip">
                       <Icon name="my" size={14} /> <Highlight text={u.displayName} q={q} />
-                      {u.title && <span className="muted"> · {u.title}</span>}
+                      {u.title && <span className="muted">{GAP}{u.title}</span>}
                     </Link>
                   ))}
                 </div>
@@ -148,7 +149,7 @@ export function SearchPage() {
                 <div className="chips">
                   {data.weeks.map((w) => (
                     <Link key={w.id} to={`/weeks/${w.id}`} className="chip">
-                      <Icon name="layers" size={14} /> <Highlight text={w.name} q={q} /> · {w.readiness}%
+                      <Icon name="layers" size={14} /> <Highlight text={w.name} q={q} />{GAP}{w.readiness}%
                     </Link>
                   ))}
                 </div>
@@ -160,7 +161,7 @@ export function SearchPage() {
                 <div className="chips">
                   {data.events.map((e) => (
                     <Link key={e.id} to={`/schedule?date=${e.date}&event=${e.id}`} className="chip">
-                      <Icon name="calendar" size={14} /> <Highlight text={e.title} q={q} /> · {shortDate(e.date)} {e.startTime}
+                      <Icon name="calendar" size={14} /> <Highlight text={e.title} q={q} />{GAP}{shortDate(e.date)} {e.startTime}
                     </Link>
                   ))}
                 </div>
@@ -173,7 +174,7 @@ export function SearchPage() {
                   {data.cadets.map((c) => (
                     <Link key={c.id} to={`/cadets/${c.id}`} className="chip">
                       <Icon name="shield" size={14} /> <Highlight text={c.fullName} q={q} />
-                      {c.teamName && <span className="muted"> · {c.teamName}</span>}
+                      {c.teamName && <span className="muted">{GAP}{c.teamName}</span>}
                     </Link>
                   ))}
                 </div>
@@ -185,7 +186,7 @@ export function SearchPage() {
                 <div className="chips">
                   {data.debriefs.map((d) => (
                     <Link key={d.id} to={`/debriefs/${d.id}`} className="chip">
-                      <Icon name="lightbulb" size={14} /> <Highlight text={d.title} q={q} /> · {shortDate(d.occurredOn)}
+                      <Icon name="lightbulb" size={14} /> <Highlight text={d.title} q={q} />{GAP}{shortDate(d.occurredOn)}
                     </Link>
                   ))}
                 </div>
@@ -198,7 +199,7 @@ export function SearchPage() {
                   {data.documents.map((d) => (
                     <a key={d.id} href={safeUrl(d.url)} target="_blank" rel="noreferrer noopener" className="chip">
                       <Icon name={d.kind === 'file' ? 'file' : 'link'} size={14} /> <Highlight text={d.title} q={q} />
-                      <span className="muted"> · {d.category}</span>
+                      <span className="muted">{GAP}{d.category}</span>
                     </a>
                   ))}
                 </div>

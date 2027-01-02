@@ -20,6 +20,7 @@ import { useToast } from './Toasts';
 import { useIncremental } from '../lib/incremental';
 import { unlessHeld, useTaskMenu } from './TaskMenu';
 import { Empty, openable } from './ui';
+import { GAP } from '../lib/format';
 
 export function canQuickUpdate(t: Task, userId: number, commander: boolean): boolean {
   return commander || t.ownerId === userId || t.participantIds.includes(userId) || t.createdBy === userId;
@@ -269,7 +270,6 @@ export function SubtaskList({ task }: { task: Task; showOwner?: boolean }) {
             </span>
             <button type="button" className="subtask-open" onClick={() => navigate(`/tasks/${task.id}`)}>
               פתיחת המשימה
-              <Icon name="chevronLeft" size={14} />
             </button>
           </div>
           <ul className="subtask-items">
@@ -297,7 +297,7 @@ function SubtaskItem({ task }: { task: Task }) {
       <span className="subtask-text">
         <span className="subtask-title">{task.title}</span>
         <span className="subtask-meta">
-          {task.ownerName} · <DeadlineText task={task} />
+          {task.ownerName}{GAP}<DeadlineText task={task} />
         </span>
       </span>
       <RowStatus status={tick.done ? 'done' : task.status} />
@@ -366,7 +366,7 @@ export function TaskRow({
       {bulk?.active ? <BulkCheck id={task.id} /> : <TaskCheck task={task} tick={tick} />}
       <div className="task-main">
         <div className="task-title">{task.title}</div>
-        <div className="task-meta dotted">
+        <div className="task-meta">
           <CourseOrigin course={task.originCourse} />
           {ownerShown && task.ownerName !== around.heading && <span>{task.ownerName}</span>}
           {tag && <GroupTag label={tag} />}

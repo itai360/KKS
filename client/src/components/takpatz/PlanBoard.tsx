@@ -40,6 +40,7 @@ import { EditCell, optionOf, OptionSelect } from './common';
 import { useBoardDrag, type Payload, type Target } from './dnd';
 import { Halves } from './Halves';
 import type { PlacementDraft } from './PlacementEditor';
+import { GAP } from '../../lib/format';
 
 type Mutate = (fn: () => Promise<unknown>) => Promise<boolean>;
 
@@ -445,8 +446,8 @@ function ChipMenu({
   return (
     <div ref={ref} className="tk-menu" role="menu" aria-label={`${b.names.get(p.cadetId)} - ${p.label}`} style={{ left, top }}>
       <div className="tk-menu-title">
-        <b>{b.names.get(p.cadetId)}</b> · {p.label}
-        <span className="tiny muted"> · {weekRange(p.weekFrom, p.weekTo)}</span>
+        <b>{b.names.get(p.cadetId)}</b>{GAP}{p.label}
+        <span className="tiny muted">{GAP}{weekRange(p.weekFrom, p.weekTo)}</span>
       </div>
       {!b.readOnly && (
         <>
@@ -1069,7 +1070,7 @@ export function PlanBoard({
                 </>
               ) : (
                 <>
-                  <b>{pickedName}</b> · {placements.find((p) => p.id === picked.id)?.label} - הקישו על משבצת{picked.copy ? ' כדי לשכפל אליה' : ' או על שבוע בשורה שלו כדי להעביר'}.
+                  <b>{pickedName}</b>{GAP}{placements.find((p) => p.id === picked.id)?.label} - הקישו על משבצת{picked.copy ? ' כדי לשכפל אליה' : ' או על שבוע בשורה שלו כדי להעביר'}.
                 </>
               )}
             </span>

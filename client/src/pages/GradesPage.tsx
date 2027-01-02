@@ -21,7 +21,7 @@ import { Icon } from '../components/Icon';
 import { Empty, ErrorBox, Loading, PageHead, Seg } from '../components/ui';
 import { useSession } from '../lib/session';
 import { saveSheet } from '../lib/sheet';
-import { fmtDate } from '../lib/format';
+import { GAP, fmtDate } from '../lib/format';
 import { useApi } from '../lib/useApi';
 
 type Row = GradesBoard['rows'][number];
@@ -76,7 +76,7 @@ function mainColumn(t: ExamTest, group: string, label?: string): Col {
     const hint = (r: Row) => {
       const e = r.exams;
       const parts = [e[run] !== null ? `ריצה ${e[run]}${e[runScore] !== null ? ` (${e[runScore]})` : ''}` : null, e[push] !== null ? `שכ"ס ${e[push]}${e[pushScore] !== null ? ` (${e[pushScore]})` : ''}` : null].filter(Boolean);
-      return parts.length ? parts.join(' · ') : null;
+      return parts.length ? parts.join(GAP) : null;
     };
     return { key: t, group, label: label ?? test.label.replace('כושר גופני ', 'כש"ג '), full: label ?? test.label, value: (r) => num(r.exams[total]), score: true, hint };
   }
@@ -248,7 +248,6 @@ export function GradesPage() {
     <div className="page grades-page">
       <PageHead
         title="ציונים"
-        sub="כל הציונים של הצוערים במקום אחד - כושר גופני, מבחנים וציונים נוספים. לחיצה על שם פותחת את תיק ההערכה."
         actions={
           <>
             {data?.canEnter && (
@@ -394,7 +393,7 @@ export function GradesPage() {
                           )}
                           <span className="grade-team">
                             {r.teamName ?? 'ללא צוות'}
-                            {r.personalNumber && <span className="mono"> · {r.personalNumber}</span>}
+                            {r.personalNumber && <span className="mono">{GAP}{r.personalNumber}</span>}
                           </span>
                         </th>
                         {cols.map((c, i) => {

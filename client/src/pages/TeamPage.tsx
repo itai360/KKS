@@ -14,13 +14,14 @@ import { CountUp, Empty, ErrorBox, PageError, Loading, PageHead, Ring, initials 
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { onTabListKey, tabProps } from '../lib/tabKeys';
+import { GAP } from '../lib/format';
 
 export function TeamPage() {
   const { data, error, loading } = useApi<StaffStatus[]>('/api/team', ['tasks', 'users', 'settings']);
   const navigate = useNavigate();
   return (
     <div className="page">
-      <PageHead title="הסגל" sub="אצל מי יש עומס או עיכוב - בלי לעבור איש-איש ולשאול." />
+      <PageHead title="הסגל" />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={3} />
@@ -141,7 +142,7 @@ export function StaffPage() {
           <span className="stat-num">
             <CountUp value={s.open} />
           </span>
-          <span className="stat-hint">{s.inProgress} בטיפול · {s.waiting} ממתינות</span>
+          <span className="stat-hint">{s.inProgress} בטיפול{GAP}{s.waiting} ממתינות</span>
         </button>
         <button type="button" className={`card stat${s.overdue ? ' alert' : ''}`} style={{ textAlign: 'start' }} onClick={() => show('overdue')} disabled={!s.overdue} aria-label={`באיחור: ${s.overdue}`}>
           <span className="stat-label">באיחור</span>
@@ -160,7 +161,7 @@ export function StaffPage() {
           <span className="stat-label">עמידה בזמנים</span>
           <span className="stat-num">{s.onTimePct}%</span>
           <span className="stat-hint">
-            באיחור {s.latePct}% · פתוחות באיחור {s.openLatePct}%
+            באיחור {s.latePct}%{GAP}פתוחות באיחור {s.openLatePct}%
           </span>
         </div>
       </div>
@@ -246,7 +247,7 @@ function StaffExperiences({ data }: { data: StaffPageData }) {
                   <div className="strong">{x.cadetName}</div>
                   <div className="tiny muted">
                     {x.role}
-                    {x.teamName ? ` · ${x.teamName}` : ''} · {shortDate(x.startDate)}
+                    {x.teamName ? `${GAP}${x.teamName}` : ''}{GAP}{shortDate(x.startDate)}
                     {x.endDate !== x.startDate ? `-${shortDate(x.endDate)}` : ''}
                   </div>
                 </div>

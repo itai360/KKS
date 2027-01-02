@@ -19,6 +19,7 @@ import { leaveClass, useLeaving } from '../lib/leaving';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
+import { GAP } from '../lib/format';
 
 export function EntriesPage() {
   const { isCommander, settings } = useSession();
@@ -53,7 +54,7 @@ export function EntriesPage() {
     <div className="page narrow">
       <PageHead
         title="אישורי כניסה"
-        sub={isCommander ? 'מבקרים שמגיעים לבסיס: כל בקשה מגיעה אליך עם ההודעה מוכנה לשליחה.' : 'מבקר שמגיע לבסיס? ממלאים כאן, והבקשה מגיעה למפקד הקורס.'}
+        sub={isCommander ? undefined : 'כל בקשה מגיעה למפקד הקורס.'}
         actions={
           <>
             <button className="btn" onClick={() => pasteEntry()} title="מדביקים את הפורמט כמו שהגיע בוואטסאפ, והבקשה מתמלאת לבד">
@@ -152,8 +153,8 @@ function EntryCard({ e, place }: { e: EntryRequest; place: EntryPlace }) {
           <div className="small">{e.reason}</div>
           <div className="tiny muted">
             {VISITOR_KIND_LABELS[e.visitorKind]}
-            {e.rank ? ` · ${e.rank}` : ''} · {e.escort ? 'דרוש ליווי' : 'בלי ליווי'} · {e.byCar ? `רכוב, רכב ${e.carMilitary ? 'צבאי' : 'אזרחי'} ${e.carNumber}` : 'רגלי'}
-            {isCommander && e.createdByName ? ` · ביקש/ה: ${e.createdByName}` : ''}
+            {e.rank ? `${GAP}${e.rank}` : ''}{GAP}{e.escort ? 'דרוש ליווי' : 'בלי ליווי'}{GAP}{e.byCar ? `רכוב, רכב ${e.carMilitary ? 'צבאי' : 'אזרחי'} ${e.carNumber}` : 'רגלי'}
+            {isCommander && e.createdByName ? `${GAP}ביקש/ה: ${e.createdByName}` : ''}
           </div>
         </div>
         {!isCommander && <span className={`chip entry-state${isSent ? ' is-sent' : ''}`}>{isSent ? 'נשלח לבסיס' : 'ממתין למפקד'}</span>}
@@ -228,7 +229,7 @@ function PlaceCard({ place }: { place: EntryPlace }) {
       <div className="entry-place small">
         <Icon name="shield" size={15} />
         <span className="grow">
-          פורמט אישור כניסה ל{place.camp} · יחידה: {place.unit}
+          פורמט אישור כניסה ל{place.camp}{GAP}יחידה: {place.unit}
         </span>
         <button type="button" className="link-btn tiny" onClick={() => setOpen(true)}>
           שינוי
