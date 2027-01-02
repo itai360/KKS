@@ -12,8 +12,10 @@ import { staffHealthLabel } from '@shared/taskLogic';
 import type { DashboardData, PanelAhead, PanelData, PanelTeam, PlanStatus, StaffStatus, Week } from '@shared/types';
 import { todayKey } from '../lib/format';
 import { useReloadWhileLoading } from '../lib/reloadWhileLoading';
+import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
-import { CadetStatusDialog, StatusLine, useCadetStatus, type StatusAsk } from './CadetStatus';
+import { addAbsence } from './AbsenceReport';
+import { CadetStatusDialog, CadetStatusLines, StatusLine, useCadetStatus, type StatusAsk } from './CadetStatus';
 import { PlacesButtons } from './CadetPlaces';
 import { RecordDiscipline } from './DisciplineCard';
 import { Icon } from './Icon';
@@ -30,6 +32,7 @@ function inDays(date: string, today: string): string {
 
 /** the cadets' statuses of the panel, asked for together: a tap on any of them opens at once */
 const CADETS: StatusAsk = { keys: ['away', 'exempt', 'standing', 'committees', 'nearLimit', 'noteTalks', 'discipline', 'experiences', 'company', 'talks'] };
+const OWN_CADETS: StatusAsk = { keys: ['away', 'exempt'] };
 const AWAY_TODAY = 'נעדרים היום';
 
 // ---------------- the numbers on top ----------------
@@ -215,6 +218,25 @@ export function PrepCard({ data, panel }: { data: DashboardData; panel: PanelDat
 }
 
 // ---------------- the cadets ----------------
+
+/** anyone but the commander: where the cadets are today - to look at, and to add an absence */
+export function OwnCadetsCard() {
+  const { readOnly } = useSession();
+  return (
+    <section className="card panel-cadets" aria-label="סטטוס צוערים">
+      <CardHead icon="cap" title="סטטוס צוערים" to="/cadets" more="לכולם" />
+      <div className="panel-tools">
+        <PlacesButtons />
+        {!readOnly && (
+          <button type="button" className="btn btn-sm" aria-haspopup="dialog" onClick={() => addAbsence()}>
+            <Icon name="plus" /> חיסור
+          </button>
+        )}
+      </div>
+      <CadetStatusLines ask={OWN_CADETS} labels={{ away: AWAY_TODAY }} />
+    </section>
+  );
+}
 
 export function CadetsCard({ panel }: { panel: PanelData | undefined }) {
   const c = panel?.cadets;

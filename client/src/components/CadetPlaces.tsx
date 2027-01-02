@@ -1,6 +1,7 @@
-// On the cadets' status, two lists of today (shared/cadetPlaces.ts), each to look at, to copy as a message, or as a
-// sheet. "שבצ״ק": the absences by kind and for how long, and who is present. "פלט": where each cadet is, by team -
-// with the team is the usual, so those cadets stand together in one line.
+// On the cadets' status, two lists of today (shared/cadetPlaces.ts). The staff look at them and add an absence from
+// them; taking them out - as a message, or as a sheet - is the commander's. "שבצ״ק": the absences by kind and for how
+// long, and who is present. "פלט" ("איפה כל צוער" to the staff): where each cadet is, by team - with the team is the
+// usual, so those cadets stand together in one line.
 
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -22,8 +23,10 @@ import {
 } from '@shared/cadetPlaces';
 import { fmtDateIL, shortDate, weekdayName } from '@shared/dates';
 import { copyText } from '../lib/clipboard';
+import { useSession } from '../lib/session';
 import { saveSheet } from '../lib/sheet';
 import { useApi } from '../lib/useApi';
+import { addAbsence } from './AbsenceReport';
 import { Icon } from './Icon';
 import { useToast } from './Toasts';
 import { ErrorBox, Modal } from './ui';
@@ -33,14 +36,15 @@ const LIGHT: Record<Place, string> = { away: 'orange', role: 'blue', broad: 'blu
 /** the two lists of the day, on the cadets' status: שבצ״ק - the absences, of which kind and for how long; פלט - where
  *  each cadet is, the experiences too */
 export function PlacesButtons() {
+  const { isCommander } = useSession();
   const [open, setOpen] = useState<'roster' | 'places' | null>(null);
   return (
     <>
       <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label="שבצ״ק: חיסורי הצוערים היום" onClick={() => setOpen('roster')}>
         שבצ״ק
       </button>
-      <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label="פלט: איפה כל צוער נמצא" onClick={() => setOpen('places')}>
-        פלט
+      <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label={isCommander ? 'פלט: איפה כל צוער נמצא' : undefined} onClick={() => setOpen('places')}>
+        {isCommander ? 'פלט' : 'איפה כל צוער'}
       </button>
       {open === 'places' && <PlacesDialog onClose={() => setOpen(null)} />}
       {open === 'roster' && <RosterDialog onClose={() => setOpen(null)} />}
@@ -94,7 +98,7 @@ function RosterDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** the day at the top, its list, and the two ways out: a message to paste, or a sheet */
+/** the day at the top and its list; then the commander's two ways out - a message, or a sheet - or the staff's absence to add */
 function DayDialog({
   title,
   message,
@@ -111,6 +115,7 @@ function DayDialog({
   children: (d: CadetPlaces) => ReactNode;
 }) {
   const { data, error } = useApi<CadetPlaces>('/api/cadet-places', ['cadets', 'users', 'weeks', 'takpatz']);
+  const { isCommander, readOnly } = useSession();
   const toast = useToast();
   const count = data?.teams.reduce((n, t) => n + t.cadets.length, 0) ?? 0;
   const copy = async () => {
@@ -124,7 +129,8 @@ function DayDialog({
       className="cst-modal places-modal"
       readOnly
       footer={
-        count > 0 && (
+        count > 0 &&
+        (isCommander ? (
           <>
             <button type="button" className="btn btn-primary" onClick={() => void copy()}>
               <Icon name="copy" /> העתקה להודעה
@@ -133,7 +139,21 @@ function DayDialog({
               <Icon name="download" /> קובץ Excel
             </button>
           </>
-        )
+        ) : (
+          !readOnly && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                // its form in place of this window, not over it
+                onClose();
+                addAbsence();
+              }}
+            >
+              <Icon name="plus" /> חיסור
+            </button>
+          )
+        ))
       }
     >
       {!data && <ErrorBox error={error} />}

@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { AttentionItem, AttentionKind, DashboardData, ExternalEvent, PanelData } from '@shared/types';
 import { PendingAnnouncements } from '../components/Announcements';
 import { CheckMark } from '../components/CheckMark';
-import { AheadCard, CadetsCard, courseLine, OwnTiles, PanelLoading, PanelTiles, PrepCard, TeamsCard, WaitingCard } from '../components/ControlPanel';
+import { AheadCard, CadetsCard, courseLine, OwnCadetsCard, OwnTiles, PanelLoading, PanelTiles, PrepCard, TeamsCard, WaitingCard } from '../components/ControlPanel';
 import { Decided, useDecision } from '../components/Decision';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
@@ -95,7 +95,7 @@ export function DashboardPage() {
   );
 }
 
-/** anyone but the commander: their own numbers, what needs them, and today */
+/** anyone but the commander: their own numbers, what needs them, today, and where the cadets are */
 function Own({ data, userId }: { data: DashboardData; userId: number }) {
   const [lane, setLane] = useLane();
   return (
@@ -103,7 +103,10 @@ function Own({ data, userId }: { data: DashboardData; userId: number }) {
       <OwnTiles data={data} userId={userId} />
       <div className="panel-grid is-own">
         <Attention items={data.attention} filter={lane} onFilter={setLane} />
-        <TodayEvents events={data.todayEvents} />
+        <div className="panel-col">
+          <TodayEvents events={data.todayEvents} />
+          <OwnCadetsCard />
+        </div>
       </div>
     </>
   );
