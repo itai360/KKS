@@ -19,6 +19,7 @@ import { useDocNav, type DocLink } from '../components/DocNav';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { MeetingClockCard, PartTime, goToPart, useMeetingClock, type ClockPart, type MeetingClock, type StepState } from '../components/MeetingClock';
+import { PlacesButtons } from '../components/CadetPlaces';
 import { CadetStatusPart, PunishmentsTable, WeekBlocks, WeekGoalsCard } from '../components/WeeklyParts';
 import { WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useNewTask } from '../components/NewTask';
@@ -332,9 +333,12 @@ export function WeeklyPage() {
         <Section n={2} {...SECTIONS[1]} clock={clock}>
           <PunishmentsTable data={punishments.data ?? null} error={punishments.error} />
           <div className="col gap-6" id="weekly-cadet-status">
-            <h3 className="small strong" style={{ margin: 0 }}>
-              סטטוס צוערים
-            </h3>
+            <div className="row">
+              <h3 className="small strong grow" style={{ margin: 0 }}>
+                סטטוס צוערים
+              </h3>
+              <PlacesButtons />
+            </div>
             <CadetStatusPart from={window_.since} to={statusUntil} />
           </div>
         </Section>

@@ -273,10 +273,10 @@ export function ProceduresPage() {
                             </button>
                             <StatusBadge c={c} />
                           </th>
-                          <td className="muted">{c.teamName ?? '-'}</td>
+                          <td className="muted">{c.teamName}</td>
                           {PROCEDURE_KINDS.map((k) => (
                             <td key={k} className={`num-cell${kind === k ? ' is-on' : ''}`}>
-                              {c.byKind[k] ? <b>{c.byKind[k]}</b> : <span className="proc-none">-</span>}
+                              {c.byKind[k] ? <b>{c.byKind[k]}</b> : null}
                             </td>
                           ))}
                           <td className="num-cell">

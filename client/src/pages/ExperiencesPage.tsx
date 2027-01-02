@@ -18,7 +18,7 @@ import { shareOrSave } from '../lib/download';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { ExperienceStages } from '../components/takpatz/Tracking';
-import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageHead, Seg, Select } from '../components/ui';
+import { DateInput, Empty, ErrorBox, Facts, Field, Loading, Modal, PageHead, Seg, Select } from '../components/ui';
 import { api } from '../lib/api';
 import { GAP, dateKeyOf, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
@@ -304,8 +304,7 @@ export function ExperienceCard({ x, compact, leaving, children }: { x: Experienc
       </div>
       {!compact && (
         <Link to={`/cadets/${x.cadetId}`} className="small">
-          {x.cadetName}
-          {x.teamName && <span className="muted">{GAP}{x.teamName}</span>}
+          <Facts items={[x.cadetName, x.teamName && <span className="muted">{x.teamName}</span>]} />
         </Link>
       )}
       <div className="tiny muted">מפקד חונך: {x.mentorName ?? 'לא נקבע'}</div>
@@ -328,12 +327,12 @@ export function ExperienceCard({ x, compact, leaving, children }: { x: Experienc
       {children}
       {(x.canGiveFeedback || x.canEdit || wordFile) && (
         <div className="row gap-6 mt-12 wrap">
-          {wordFile && <FeedbackWordButton x={x} small />}
           {x.canGiveFeedback && x.status !== 'done' && (
-            <button className={`btn btn-sm${x.phase === 'awaiting_feedback' ? ' btn-primary' : ''}`} onClick={() => setFeedback(true)}>
+            <button className="btn btn-sm" onClick={() => setFeedback(true)}>
               <Icon name="message" /> מתן משוב
             </button>
           )}
+          {wordFile && <FeedbackWordButton x={x} small />}
           {x.canGiveFeedback && x.status === 'done' && (
             <button className="btn btn-sm btn-ghost" onClick={() => setFeedback(true)}>
               <Icon name="edit" /> עריכת משוב
@@ -639,7 +638,6 @@ function TrackingTeam({ team, rows, onOpen, onAdd }: { team: Team | null; rows: 
                         {list.map((x) => (
                           <TrackChip key={x.id} x={x} onOpen={() => onOpen(x.id)} />
                         ))}
-                        {!list.length && <span className="tiny muted">-</span>}
                         {c.canEdit && h !== 'full' && (
                           <button type="button" className="track-add" onClick={() => onAdd(c.id)} aria-label={`שיבוץ התנסות ל${c.fullName}`} title="שיבוץ התנסות">
                             <Icon name="plus" size={14} />

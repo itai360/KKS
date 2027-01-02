@@ -67,7 +67,7 @@ export function CompanyPage() {
   return (
     <div className="page company-page">
       <PageHead title="מ״פ" />
-      <div className="no-print">
+      <div className="mb-12 no-print">
         <Seg<Tab>
           value={tab}
           onChange={setTab}
@@ -186,24 +186,22 @@ function Observations() {
                   )}
                 </div>
                 <div className="row gap-6 wrap mt-8">
-                  <button className="btn btn-sm btn-primary" onClick={() => startObservation(s)}>
+                  <button className="btn btn-sm" onClick={() => startObservation(s)}>
                     <Icon name="plus" /> תצפית
                   </button>
                   <button className="btn btn-sm" onClick={() => startFeedback(s)}>
                     <Icon name="plus" /> משוב אמצע / סוף
                   </button>
                 </div>
-                <div className="tiny muted mt-8">
-                  {list.length ? (
+                {list.length > 0 && (
+                  <div className="tiny muted mt-8">
                     <button type="button" className="obs-staff-link" onClick={() => setOpenStaff(open ? null : s.id)} aria-expanded={open}>
                       {[observations.length === 1 ? 'תצפית אחת' : observations.length ? `${observations.length} תצפיות` : '', feedbacks.length === 1 ? 'משוב אחד' : feedbacks.length ? `${feedbacks.length} משובים` : '']
                         .filter(Boolean)
                         .join(GAP)}
                     </button>
-                  ) : (
-                    'טרם נערכו תצפית או משוב'
-                  )}
-                </div>
+                  </div>
+                )}
                 {open && (
                   <ul className="obs-list">
                     {list.map((o) => (

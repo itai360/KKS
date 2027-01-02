@@ -330,7 +330,7 @@ export function TalkHighlights({ cadet, records, onNew }: { cadet: Cadet; record
         <Icon name="message" />
         <h3 className="grow">שיחות אישיות</h3>
         {onNew && (
-          <button className="btn btn-sm btn-primary" onClick={onNew}>
+          <button className="btn btn-sm" onClick={onNew}>
             <Icon name="plus" size={14} /> שיחה
           </button>
         )}
@@ -346,9 +346,11 @@ export function TalkHighlights({ cadet, records, onNew }: { cadet: Cadet; record
             ))}
           </dl>
         ) : (
-          <p className="small muted" style={{ margin: 0 }}>
-            עוד לא נרשמה שיחה אישית. אחרי השיחה, מה שחשוב לזכור על {cadet.firstName} יופיע כאן.
-          </p>
+          !all.length && (
+            <p className="small muted" style={{ margin: 0 }}>
+              עוד לא נרשמה שיחה אישית. אחרי השיחה, מה שחשוב לזכור על {cadet.firstName} יופיע כאן.
+            </p>
+          )
         )}
         <div className="talk-done" aria-label="השיחות שנערכו">
           {TALK_COURSE_ORDER.map((t) => {

@@ -289,7 +289,7 @@ export function GradesPage() {
                 return (
                   <button key={c.key} type="button" role="listitem" className={`grade-tile${on ? ' is-on' : ''}`} onClick={() => sortBy(c.key)} aria-label={`${c.full ?? c.label}: ממוצע ${a === null ? 'אין' : fmt(Math.round(a * 10) / 10)}, ${got.length} מתוך ${vals.length} הוזנו. מיון לפי ${c.label}`}>
                     <span className="grade-tile-label">{c.full ?? c.label}</span>
-                    <span className={`grade-tile-avg band-${bandOf(a) ?? 'none'}`}>{a === null ? '—' : fmt(Math.round(a * 10) / 10)}</span>
+                    <span className={`grade-tile-avg band-${bandOf(a) ?? 'none'}`}>{a === null ? '-' : fmt(Math.round(a * 10) / 10)}</span>
                     <span className="grade-tile-meta">
                       {got.length === vals.length ? 'כולם הוזנו' : `הוזנו ${got.length} מתוך ${vals.length}`}
                     </span>
@@ -404,18 +404,14 @@ export function GradesPage() {
                             <td key={c.key} className={`${i > 0 && cols[i - 1].group !== c.group ? 'grade-first' : ''}`} title={c.hint?.(r) ?? undefined}>
                               {c.check ? (
                                 text === null ? (
-                                  <span className="grade-none" aria-label="לא סומן">
-                                    —
-                                  </span>
+                                  <span className="sr-only">לא סומן</span>
                                 ) : (
                                   <span className="grade-cell band-high grade-check" aria-label="סומן">
                                     <Icon name="check" size={14} />
                                   </span>
                                 )
                               ) : text === null ? (
-                                <span className="grade-none" aria-label="לא הוזן">
-                                  —
-                                </span>
+                                <span className="sr-only">לא הוזן</span>
                               ) : (
                                 <span className={`grade-cell${c.score ? ` band-${bandOf(v)}` : ''}`}>
                                   {text}
@@ -425,7 +421,7 @@ export function GradesPage() {
                             </td>
                           );
                         })}
-                        <td className="grade-avg-col">{a === null ? <span className="grade-none">—</span> : <span className={`grade-cell is-avg band-${bandOf(a)}`}>{fmt(Math.round(a * 10) / 10)}</span>}</td>
+                        <td className="grade-avg-col">{a === null ? <span className="sr-only">אין</span> : <span className={`grade-cell is-avg band-${bandOf(a)}`}>{fmt(Math.round(a * 10) / 10)}</span>}</td>
                       </tr>
                     );
                   })}

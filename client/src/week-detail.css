@@ -6,8 +6,6 @@
   align-items: center;
 }
 .week-index-link { gap: 5px; color: var(--muted); }
-/* where a screen's way back is on screen, the same link above the title is one too many */
-.page-back + .eyebrow:has(> a) { display: none; }
 .week-nav-bar {
   display: flex;
   justify-content: space-between;

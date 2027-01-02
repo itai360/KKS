@@ -11,7 +11,7 @@ import { ActivityFileItem, NewActivityFile } from '../components/ActivityFiles';
 import { Icon } from '../components/Icon';
 import { usePreviousWeekDebriefs, WeekPreviousDebriefs } from '../components/PreviousDebriefs';
 import { useToast } from '../components/Toasts';
-import { Empty, ErrorBox, Loading, Modal, PageHead } from '../components/ui';
+import { Empty, ErrorBox, Facts, Loading, Modal, PageHead } from '../components/ui';
 import { api } from '../lib/api';
 import { emitLocalChange } from '../lib/realtime';
 import { useSession } from '../lib/session';
@@ -41,7 +41,7 @@ export function ActivityFilesPage() {
       <PageHead title="תיקי פעילות" />
       <KeepersLine />
       <div className="row wrap gap-6 af-filters" role="group" aria-label="סינון לפי סטטוס">
-        {(['all', ...ACTIVITY_FILE_STATUSES, 'none'] as Filter[]).map((f) => (
+        {(['all', ...ACTIVITY_FILE_STATUSES, 'none'] as Filter[]).filter((f) => f === 'all' || f === filter || count[f] > 0).map((f) => (
           <button key={f} type="button" className={`chip${filter === f ? ' on' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>
             {f === 'all' ? 'כל השבועות' : f === 'none' ? 'ללא תיק' : ACTIVITY_FILE_STATUS_LABELS[f]} <span className="mono">{count[f] ?? 0}</span>
           </button>
@@ -62,24 +62,16 @@ export function ActivityFilesPage() {
                 <Icon name="layers" />
                 <h2 className="grow af-week-title" id={`af-week-${w.id}`}>
                   <Link to={`/weeks/${w.id}`}>{w.name}</Link>
-                  <span className="small muted">
-                    {' '}
-                    {GAP}{shortDate(w.startDate)}-{shortDate(w.endDate)}
-                    {w.leadName && `${GAP}אחראי שבוע: ${w.leadName}`}
+                  <span className="small muted af-week-facts">
+                    <Facts items={[<span className="nowrap">{shortDate(w.startDate)}-{shortDate(w.endDate)}</span>, w.leadName && `אחראי שבוע: ${w.leadName}`]} />
                   </span>
                   <WeekPreviousDebriefs weekId={w.id} all={previous} />
                 </h2>
-                {w.files.length > 0 && w.canAdd && <NewActivityFile weekId={w.id} more />}
+                {w.canAdd && <NewActivityFile weekId={w.id} more={w.files.length > 0} />}
               </div>
               {w.files.map((f) => (
                 <ActivityFileItem key={f.id} file={f} />
               ))}
-              {!w.files.length && (
-                <div className="card-body row wrap gap-8">
-                  <span className="small muted grow">עוד לא נפתח תיק פעילות.</span>
-                  {w.canAdd && <NewActivityFile weekId={w.id} />}
-                </div>
-              )}
             </section>
           ))}
         </div>

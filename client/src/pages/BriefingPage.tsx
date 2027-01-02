@@ -4,6 +4,7 @@ import { PageBack } from '../components/BackButton';
 import { useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import type { BriefingData, ScheduleEvent } from '@shared/types';
+import { PlacesButtons } from '../components/CadetPlaces';
 import { CadetStatusLines } from '../components/CadetStatus';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
@@ -19,7 +20,7 @@ import { useApi, useTick } from '../lib/useApi';
 export function BriefingPage() {
   const { data, error, loading } = useApi<BriefingData>('/api/briefing', ['tasks', 'events', 'cadets', 'users', 'weeks', 'settings']);
   // the staff: their own briefing (server: reports.ts, picture)
-  const { settings, isCommander } = useSession();
+  const { isCommander } = useSession();
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   useTick(30_000);
@@ -37,19 +38,17 @@ export function BriefingPage() {
       <PageBack />
       <div className="brief-head">
         <div>
-          <div className="label-caps">
-            {settings.courseName}{GAP}{isCommander ? 'תדריך בוקר' : 'התדריך שלך'}
-          </div>
-          <div className="brief-title" data-bar-title="תדריך בוקר">
-            {data ? fmtLongDate(data.date) : 'תדריך בוקר'}
-          </div>
+          <h1 className="page-title" data-bar-title="תדריך בוקר">
+            {isCommander ? 'תדריך בוקר' : 'התדריך שלך'}
+          </h1>
+          {data && <div className="page-sub">{fmtLongDate(data.date)}</div>}
         </div>
         {data && (
           <div className="brief-nums">
             <BriefNum n={data.events.length} label="אירועים" to="brief-events" />
             <BriefNum n={data.dueToday.length} label="דד-ליינים היום" to="brief-today" />
             <BriefNum n={data.overdue.length} label="באיחור" to="brief-overdue" color="var(--red-ink)" />
-            <BriefNum n={data.blocked.length} label="חסמים" to="brief-blocked" color="var(--purple)" />
+            <BriefNum n={data.blocked.length} label="חסמים" to="brief-blocked" />
           </div>
         )}
         <div className="row gap-6">
@@ -76,7 +75,7 @@ export function BriefingPage() {
             <Section id="brief-overdue" title="באיחור" count={data.overdue.length} tone="var(--red-ink)">
               <TaskList tasks={data.overdue} empty={<p className="muted small">אין משימות באיחור.</p>} />
             </Section>
-            <Section id="brief-blocked" title="חסמים" count={data.blocked.length} tone="var(--purple)">
+            <Section id="brief-blocked" title="חסמים" count={data.blocked.length}>
               <TaskList tasks={data.blocked} empty={<p className="muted small">אין חסמים פתוחים.</p>} />
             </Section>
           </div>
@@ -86,6 +85,7 @@ export function BriefingPage() {
             <div className="card">
               <div className="card-head">
                 <h3 className="grow">סטטוס צוערים</h3>
+                <PlacesButtons />
               </div>
               <CadetStatusLines ask={{ keys: ['away', 'exempt', 'noteTalks', 'experiences', 'company'] }} labels={{ away: 'נעדרים היום' }} />
             </div>
@@ -101,7 +101,7 @@ export function BriefingPage() {
                     <span className="strong grow">{o.name}</span>
                     {o.dueToday > 0 && <span className="small">{o.dueToday} היום</span>}
                     {o.overdue > 0 && <span className="small" style={{ color: 'var(--red-ink)' }}>{o.overdue} באיחור</span>}
-                    {o.blocked > 0 && <span className="small" style={{ color: 'var(--purple)' }}>{o.blocked} חסמים</span>}
+                    {o.blocked > 0 && <span className="small">{o.blocked} חסמים</span>}
                   </div>
                 ))}
               </div>

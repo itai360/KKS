@@ -47,7 +47,7 @@ export function NoteDots({ count }: { count: number }) {
 export function DisciplineSummary({ count, committee, notes }: { count: number; committee: Cadet['notesCommittee']; notes: CadetRecord[] }) {
   const left = DISCIPLINE_NOTE_LIMIT - count;
   return (
-    <div className={`card card-pad col gap-6 discipline-card${count ? ` ${noteTone(count)}` : ''}`}>
+    <div className={`card card-pad col gap-6${count ? ` ${noteTone(count)}` : ''}`}>
       <div className="row">
         <Icon name="shield" />
         <h3 className="grow" style={{ margin: 0 }}>

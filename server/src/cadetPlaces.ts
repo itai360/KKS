@@ -33,14 +33,19 @@ export function cadetPlaces(actor: UserRow): CadetPlaces {
     ),
     (x) => x.cadet_id,
   );
-  const of = (id: number): Pick<CadetPlace, 'place' | 'what' | 'until'> => {
+  const of = (id: number): Omit<CadetPlace, 'cadetId' | 'name'> => {
     const gone = away.get(id);
-    if (gone) return { place: 'away', ...joined(gone.map((a) => ({ what: absenceWhat(a), until: a.endDate }))) };
+    if (gone)
+      return {
+        place: 'away',
+        ...joined(gone.map((a) => ({ what: absenceWhat(a), until: a.endDate }))),
+        absences: gone.map(({ kind, note, startDate, endDate, days }) => ({ kind, note, startDate, endDate, days })),
+      };
     for (const kind of ['role', 'broad'] as const) {
       const roles = inRole.get(id)?.filter((x) => x.kind === kind);
-      if (roles?.length) return { place: kind, ...joined(roles.map((x) => ({ what: x.role, until: x.end_date }))) };
+      if (roles?.length) return { place: kind, ...joined(roles.map((x) => ({ what: x.role, until: x.end_date }))), absences: [] };
     }
-    return { place: 'team', what: '', until: null };
+    return { place: 'team', what: '', until: null, absences: [] };
   };
   const teams = new Map<number | null, TeamPlaces>();
   for (const c of db().all<{ id: number; name: string; team_id: number | null; team_name: string | null; commander_name: string | null }>(

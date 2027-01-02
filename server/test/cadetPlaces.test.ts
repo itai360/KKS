@@ -1,7 +1,7 @@
 // Where each cadet is today: every active cadet once, by team, with what the message and the sheet say of them.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { placesMessage, type CadetPlaces } from '../../shared/cadetPlaces';
+import { placesMessage, rosterMessage, rosterOf, type CadetPlaces } from '../../shared/cadetPlaces';
 import { db } from '../src/db';
 import { setup, type Ctx } from './helpers';
 
@@ -69,5 +69,41 @@ describe('where each cadet is', () => {
       'עם הצוות: הלל ברק',
     ]);
     expect(text.split('\n')[0]).toBe('*איפה כל צוער - יום חמישי 1.10*');
+  });
+
+  it('שבצ״ק: the absent by kind with the details and how long, and everyone else present - in an experience too', async () => {
+    await away(id['אור'], '2026-09-30', '2026-10-02', 'hatzach');
+    await away(id['בר'], '2026-10-01', '2026-10-01', 'b');
+    await away(id['הלל'], '2026-09-28', '2026-10-04', 'other', 'אירוע משפחתי');
+    // over yesterday, and only tomorrow
+    await away(id['גל'], '2026-09-29', '2026-09-30', 'g');
+    await away(id['דן'], '2026-10-02', '2026-10-04', 'g');
+    role(id['גל'], 'role', 'סמל תורן', '2026-10-01', '2026-10-01');
+    const p = await places(c.s3);
+    expect(rosterMessage(p).split('\n')).toEqual([
+      '*שבצ״ק - יום חמישי 1.10*',
+      '5 צוערים: 2 נוכחים, 3 בחיסור',
+      '',
+      '*ב׳* (1)',
+      '- בר ברק, צוות 1 - יום אחד, 1.10',
+      '',
+      '*הצ״ח* (1)',
+      '- אור ברק, צוות 1 - 3 ימים, 30.9-2.10',
+      '',
+      '*אחר* (1)',
+      '- הלל ברק, ללא צוות - אירוע משפחתי, 7 ימים, 28.9-4.10',
+      '',
+      '*נוכחים* (2)',
+      'צוות 1: גל ברק, דן ברק',
+    ]);
+  });
+
+  it('שבצ״ק: two absences on the day are two lines of one absent cadet; one from before the kinds is under "אחר"', async () => {
+    await away(id['אור'], '2026-09-30', '2026-10-01', 'g');
+    await away(id['אור'], '2026-10-01', '2026-10-03', 'hatzach');
+    db().run("INSERT INTO cadet_absences(cadet_id, start_date, end_date, kind, note, created_at) VALUES (?, '2026-10-01', '2026-10-01', NULL, 'מחלה', '2026-09-01')", id['בר']);
+    const r = rosterOf(await places());
+    expect(r.kinds.map((k) => [k.label, k.list.map((x) => x.cadet.name)])).toEqual([['ג׳', ['אור ברק']], ['הצ״ח', ['אור ברק']], ['אחר', ['בר ברק']]]);
+    expect([r.total, r.absent]).toEqual([5, 2]);
   });
 });

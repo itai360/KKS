@@ -81,9 +81,7 @@ export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; o
                   <span className={`badge t-${band.tone}`} title={`ציון ${f.score} מתוך 100 - ${band.label}`}>
                     <span className="mono">{f.score}</span>{GAP}{band.label}
                   </span>
-                ) : (
-                  <span className="badge">עוד לא נכתב</span>
-                )}
+                ) : null}
               </div>
               {f && (
                 <div className="tiny muted">
@@ -93,7 +91,7 @@ export function CadetFeedbacksCard({ file, onChange }: { file: EvaluationFile; o
               )}
               <div className="row gap-6 wrap mt-8">
                 {!readOnly && (
-                  <button type="button" className={`btn btn-sm${f ? '' : ' btn-primary'}`} onClick={() => setWriting(kind)}>
+                  <button type="button" className="btn btn-sm" onClick={() => setWriting(kind)}>
                     <Icon name={f ? 'edit' : 'plus'} size={14} /> {f ? 'עריכה' : 'כתיבת משוב'}
                   </button>
                 )}

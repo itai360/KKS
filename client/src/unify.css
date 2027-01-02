@@ -85,3 +85,8 @@
   font-size: 14px;
   border-radius: 9px;
 }
+
+/* where a screen's way back is on screen, the same link above the title is one too many */
+.page-back + .eyebrow:has(> a) {
+  display: none;
+}

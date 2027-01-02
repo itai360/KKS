@@ -14,7 +14,7 @@ import { todayKey } from '../lib/format';
 import { useReloadWhileLoading } from '../lib/reloadWhileLoading';
 import { useApi } from '../lib/useApi';
 import { CadetStatusDialog, StatusLine, useCadetStatus, type StatusAsk } from './CadetStatus';
-import { PlacesButton } from './CadetPlaces';
+import { PlacesButtons } from './CadetPlaces';
 import { RecordDiscipline } from './DisciplineCard';
 import { Icon } from './Icon';
 import { Bar, Facts, Ring } from './ui';
@@ -224,14 +224,13 @@ export function CadetsCard({ panel }: { panel: PanelData | undefined }) {
   const line = (key: CadetStatusKey) => ({ label: key === 'away' ? AWAY_TODAY : CADET_STATUS[key].label, onClick: () => setOpen(key) });
   return (
     <section className="card panel-cadets" aria-label="צוערים">
-      <CardHead icon="cap" title="צוערים" to="/cadets" more="לכולם">
-        {c && c.active > 0 && (
-          <>
-            <PlacesButton />
-            <RecordDiscipline />
-          </>
-        )}
-      </CardHead>
+      <CardHead icon="cap" title="צוערים" to="/cadets" more="לכולם" />
+      {c && c.active > 0 && (
+        <div className="panel-tools">
+          <PlacesButtons />
+          <RecordDiscipline />
+        </div>
+      )}
       {!c ? (
         <Waiting rows={8} />
       ) : (

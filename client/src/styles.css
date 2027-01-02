@@ -3572,8 +3572,7 @@ input::-webkit-date-and-time-value {
 }
 
 .event-row.now {
-  background: linear-gradient(90deg, transparent, rgba(232, 163, 12, 0.08));
-  box-shadow: inset -3px 0 0 var(--focus);
+  background: var(--hover);
 }
 
 /* ---------- table ---------- */
@@ -3879,12 +3878,6 @@ input::-webkit-date-and-time-value {
   gap: 18px;
   margin-bottom: 24px;
   flex-wrap: wrap;
-}
-
-.brief-title {
-  font-family: var(--display);
-  font-size: 34px;
-  line-height: 0.85;
 }
 
 .brief-nums {
@@ -4546,9 +4539,6 @@ input::-webkit-date-and-time-value {
   }
   .briefing {
     padding: 18px 14px 40px;
-  }
-  .brief-title {
-    font-size: var(--fs-num);
   }
   .toasts {
     left: 12px;
@@ -5432,12 +5422,6 @@ button.status-pill:disabled {
 .note-dots i.on {
   background: var(--tone, var(--red));
   border-color: var(--tone, var(--red));
-}
-
-.discipline-card.t-orange,
-.discipline-card.t-red {
-  border-color: var(--tone);
-  background: linear-gradient(var(--tone-bg), var(--tone-bg)) top / 100% 4px no-repeat, var(--card);
 }
 
 .guide-offense {
@@ -16614,6 +16598,10 @@ html:has(.subtask-fold) {
   padding: 14px 16px;
   margin-bottom: 16px;
 }
+.grade-sheet-state {
+  font-weight: 400;
+  margin-inline-start: 8px;
+}
 .grade-sheet-card.small {
   flex-direction: row;
   align-items: center;
@@ -18420,6 +18408,7 @@ span.mclock-part {
 }
 /* the table: the head and the cadets' names stay in sight as it scrolls */
 .grade-table-wrap {
+  position: relative; /* what is for a screen reader alone stays inside what scrolls */
   max-height: calc(100dvh - var(--top-h) - 40px);
   overflow: auto;
   border: 1px solid var(--line);
@@ -18558,9 +18547,6 @@ a.grade-cadet:hover {
   font-weight: 700;
   opacity: 0.75;
 }
-.grade-none {
-  color: var(--faint);
-}
 .grade-table .grade-avg-col {
   border-inline-start: 1px solid var(--line);
   background: color-mix(in srgb, var(--card-2) 60%, var(--card));
@@ -18627,10 +18613,6 @@ a.grade-cadet:hover {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
-}
-.obs-staff-card.is-empty {
-  border: 1px dashed var(--line);
-  box-shadow: none;
 }
 .obs-staff-link {
   padding: 0;
@@ -19608,12 +19590,15 @@ summary.cst-head::-webkit-details-marker {
   margin: 0;
   padding: 14px 20px;
 }
-@media (max-width: 360px) {
-  .panel-cadets > .card-head {
-    flex-wrap: wrap;
-  }
+/* what the cadets' card gives out and takes in: a row of its own under its name */
+.panel-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
 }
-/* where each cadet is ("פלט"): the totals, then a team after a team */
+/* the lists of the day ("שבצ״ק", "פלט"): the totals, then a group after a group */
 .places-total {
   display: flex;
   flex-direction: column;

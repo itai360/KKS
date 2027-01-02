@@ -174,7 +174,7 @@ export function NewActivityFile({ weekId, more }: { weekId: number; more?: boole
         setBusy(false);
       }}
     >
-      <Icon name="plus" size={14} /> {more ? 'תיק נוסף' : 'פתיחת תיק פעילות'}
+      <Icon name="plus" size={14} /> {more ? 'תיק נוסף' : 'תיק פעילות'}
     </button>
   );
 }

@@ -1,10 +1,26 @@
-// "פלט" on the cadets' card: where each cadet is today, by team - to look at, to copy as a message, or as a sheet
-// (shared/cadetPlaces.ts). With the team is the usual, so those cadets stand together in one line.
+// On the cadets' status, two lists of today (shared/cadetPlaces.ts), each to look at, to copy as a message, or as a
+// sheet. "שבצ״ק": the absences by kind and for how long, and who is present. "פלט": where each cadet is, by team -
+// with the team is the usual, so those cadets stand together in one line.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ABSENCE_KIND_LABELS } from '@shared/absences';
+import {
+  absenceDetail,
+  PLACE_LABELS,
+  PLACE_OF_ONE,
+  PLACES,
+  placeDetail,
+  placesMessage,
+  placesTotal,
+  rosterMessage,
+  rosterOf,
+  type CadetPlaces,
+  type Place,
+  type Roster,
+  type TeamPlaces,
+} from '@shared/cadetPlaces';
 import { fmtDateIL, shortDate, weekdayName } from '@shared/dates';
-import { PLACE_LABELS, PLACE_OF_ONE, PLACES, placeDetail, placesMessage, placesTotal, type CadetPlaces, type Place, type TeamPlaces } from '@shared/cadetPlaces';
 import { copyText } from '../lib/clipboard';
 import { saveSheet } from '../lib/sheet';
 import { useApi } from '../lib/useApi';
@@ -14,46 +30,106 @@ import { ErrorBox, Modal } from './ui';
 
 const LIGHT: Record<Place, string> = { away: 'orange', role: 'blue', broad: 'blue', team: 'green' };
 
-export function PlacesButton() {
-  const [open, setOpen] = useState(false);
+/** the two lists of the day, on the cadets' status: שבצ״ק - the absences, of which kind and for how long; פלט - where
+ *  each cadet is, the experiences too */
+export function PlacesButtons() {
+  const [open, setOpen] = useState<'roster' | 'places' | null>(null);
   return (
     <>
-      <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label="פלט: איפה כל צוער נמצא" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label="שבצ״ק: חיסורי הצוערים היום" onClick={() => setOpen('roster')}>
+        שבצ״ק
+      </button>
+      <button type="button" className="btn btn-sm" aria-haspopup="dialog" aria-label="פלט: איפה כל צוער נמצא" onClick={() => setOpen('places')}>
         פלט
       </button>
-      {open && <PlacesDialog onClose={() => setOpen(false)} />}
+      {open === 'places' && <PlacesDialog onClose={() => setOpen(null)} />}
+      {open === 'roster' && <RosterDialog onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-const saveList = ({ teams }: CadetPlaces) =>
+const savePlaces = ({ teams }: CadetPlaces) =>
   saveSheet(
     'איפה כל צוער',
     ['צוות', 'צוער', 'איפה', 'פירוט', 'עד תאריך'],
     teams.flatMap((t) => t.cadets.map((c) => [t.name, c.name, PLACE_OF_ONE[c.place], c.what, c.until ? fmtDateIL(c.until) : ''])),
   );
 
+/** a row for each cadet - and for each absence, when there is more than one that day */
+const saveRoster = ({ teams }: CadetPlaces) =>
+  saveSheet(
+    'שבצ״ק',
+    ['צוות', 'צוער', 'סטטוס', 'פירוט', 'ימים', 'מתאריך', 'עד תאריך'],
+    teams.flatMap((t) =>
+      t.cadets.flatMap((c) =>
+        c.absences.length
+          ? c.absences.map((a) => [t.name, c.name, ABSENCE_KIND_LABELS[a.kind ?? 'other'], a.note, a.days, fmtDateIL(a.startDate), fmtDateIL(a.endDate)])
+          : [[t.name, c.name, 'נוכח', '', '', '', '']],
+      ),
+    ),
+  );
+
 function PlacesDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <DayDialog title="איפה כל צוער" message={placesMessage} save={savePlaces} total={(d) => placesTotal(d.teams.flatMap((t) => t.cadets))} onClose={onClose}>
+      {(d) => d.teams.map((t) => <Team key={t.id ?? 0} team={t} day={d.day} />)}
+    </DayDialog>
+  );
+}
+
+function RosterDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <DayDialog
+      title="שבצ״ק"
+      message={rosterMessage}
+      save={saveRoster}
+      total={(d) => {
+        const r = rosterOf(d);
+        return `${r.total - r.absent} נוכחים, ${r.absent} בחיסור`;
+      }}
+      onClose={onClose}
+    >
+      {(d) => <RosterList roster={rosterOf(d)} />}
+    </DayDialog>
+  );
+}
+
+/** the day at the top, its list, and the two ways out: a message to paste, or a sheet */
+function DayDialog({
+  title,
+  message,
+  save,
+  total,
+  onClose,
+  children,
+}: {
+  title: string;
+  message: (d: CadetPlaces) => string;
+  save: (d: CadetPlaces) => unknown;
+  total: (d: CadetPlaces) => string;
+  onClose: () => void;
+  children: (d: CadetPlaces) => ReactNode;
+}) {
   const { data, error } = useApi<CadetPlaces>('/api/cadet-places', ['cadets', 'users', 'weeks', 'takpatz']);
   const toast = useToast();
-  const all = data?.teams.flatMap((t) => t.cadets) ?? [];
+  const count = data?.teams.reduce((n, t) => n + t.cadets.length, 0) ?? 0;
   const copy = async () => {
-    if (await copyText(placesMessage(data!))) toast({ title: 'הפלט הועתק', body: 'אפשר להדביק אותו בהודעה', tone: 'green' });
+    if (await copyText(message(data!))) toast({ title: 'הפלט הועתק', body: 'אפשר להדביק אותו בהודעה', tone: 'green' });
     else toast({ title: 'הפלט לא הועתק', body: 'הדפדפן לא אפשר להעתיק. אפשר להוריד אותו כקובץ Excel', tone: 'gray' });
   };
   return (
     <Modal
-      title="איפה כל צוער"
+      title={title}
       onClose={onClose}
       className="cst-modal places-modal"
       readOnly
       footer={
-        all.length > 0 && (
+        count > 0 && (
           <>
             <button type="button" className="btn btn-primary" onClick={() => void copy()}>
               <Icon name="copy" /> העתקה להודעה
             </button>
-            <button type="button" className="btn" onClick={() => void saveList(data!)}>
+            <button type="button" className="btn" onClick={() => void save(data!)}>
               <Icon name="download" /> קובץ Excel
             </button>
           </>
@@ -69,22 +145,71 @@ function PlacesDialog({ onClose }: { onClose: () => void }) {
             <div className="skeleton" />
           </div>
         )
-      ) : !all.length ? (
+      ) : !count ? (
         <p className="small muted cst-none">אין צוערים פעילים בקורס.</p>
       ) : (
         <>
           <p className="places-total">
             <b>
-              יום {weekdayName(data.day)} {shortDate(data.day)}, {all.length} צוערים
+              יום {weekdayName(data.day)} {shortDate(data.day)}, {count} צוערים
             </b>
-            <span className="muted">{placesTotal(all)}</span>
+            <span className="muted">{total(data)}</span>
           </p>
-          {data.teams.map((t) => (
-            <Team key={t.id ?? 0} team={t} day={data.day} />
-          ))}
+          {children(data)}
         </>
       )}
     </Modal>
+  );
+}
+
+/** the absent by kind - each with what is told of it and how long - and then the present, by team */
+function RosterList({ roster: r }: { roster: Roster }) {
+  return (
+    <>
+      {r.kinds.map((k) => (
+        <section key={k.kind} className="cst-group">
+          <h3 className="cst-head">
+            <span className="grow">{k.label}</span>
+            <span className="cst-count">{k.list.length}</span>
+          </h3>
+          <ul className="cst-rows">
+            {k.list.map((x, i) => (
+              <li key={`${x.cadet.cadetId}-${i}`}>
+                <Link className="cst-row" to={`/cadets/${x.cadet.cadetId}`}>
+                  <span className="dot t-orange" aria-hidden="true" />
+                  <span className="grow">
+                    <span className="cst-name">
+                      {x.cadet.name}
+                      <span className="places-commander">{x.teamName}</span>
+                    </span>
+                    <span className="cst-detail">{absenceDetail(x.absence)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {r.present.length > 0 && (
+        <section className="cst-group">
+          <h3 className="cst-head">
+            <span className="grow">נוכחים</span>
+            <span className="cst-count">{r.total - r.absent}</span>
+          </h3>
+          <ul className="cst-rows">
+            {r.present.map((t) => (
+              <li key={t.id ?? 0} className="places-here">
+                <span className="dot t-green" aria-hidden="true" />
+                <span className="grow">
+                  <span className="cst-name">{t.name}</span>
+                  <span className="cst-detail">{t.cadets.map((c) => c.name).join(', ')}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }
 

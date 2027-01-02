@@ -298,20 +298,20 @@ export function EvaluationFilePage() {
       <PageHead
         eyebrow={
           <Link to={`/evaluations${c.teamId ? `?team=${c.teamId}` : ''}`} className="muted">
-            תיקי הערכה · {c.teamName ?? 'ללא צוות'}
+            תיקי הערכה
           </Link>
         }
         title={`תיק הערכה - ${c.fullName}`}
-        sub={[c.personalNumber && `מ.א. ${c.personalNumber}`, data.teamCommanderName && `מפק"צ: ${data.teamCommanderName}`, CADET_STATUS_LABELS[c.status]].filter(Boolean).join(GAP)}
+        sub={<Facts items={[c.teamName ?? 'ללא צוות', c.personalNumber && `מ.א. ${c.personalNumber}`, data.teamCommanderName && `מפק"צ: ${data.teamCommanderName}`, c.status !== 'active' && CADET_STATUS_LABELS[c.status]]} />}
         actions={
           <>
             <Link className="btn" to={`/cadets/${c.id}`}>
               <Icon name="shield" /> תיק הצוער
             </Link>
-            <button className="btn" onClick={() => setDialog({ history: undefined })}>
+            <button data-rare className="btn" onClick={() => setDialog({ history: undefined })}>
               <Icon name="history" /> היסטוריית שינויים
             </button>
-            <button className="btn" onClick={() => setPrinting(true)}>
+            <button data-rare className="btn" onClick={() => setPrinting(true)}>
               <Icon name="print" /> הדפסה
             </button>
             <WordButton title={`תיק הערכה - ${c.fullName}`} before={documentFor} after={() => setAsDocument(false)} />
@@ -394,7 +394,7 @@ function ContextColumn({ file, readOnly = false, onFeedbacks, onFile }: { file: 
       <StaffChecksCard file={file} />
       <DisciplineCard file={file} onFile={readOnly ? undefined : onFile} />
       <AbsencesCard file={file} onFile={readOnly ? undefined : onFile} />
-      <SideCard title="שיחות אישיות" empty="אין שיחות מתועדות." items={file.talks.map((r) => `${dateLabel(r.occurredOn)} · ${r.category || r.title || 'שיחה'}${r.authorName ? ` (${r.authorName})` : ''}`)} />
+      <SideCard title="שיחות אישיות" empty="אין שיחות מתועדות." items={file.talks.map((r) => `${dateLabel(r.occurredOn)}${GAP}${r.category || r.title || 'שיחה'}${r.authorName ? ` (${r.authorName})` : ''}`)} />
       <SideCard title="הערכות לפי קריטריון" empty="אין הערכות בציון בתיק הצוער." items={file.scores.map((s) => `${s.criterion}: ${s.average.toFixed(1)} (${s.count})`)} />
       <SideCard
         title="התנסויות"
@@ -549,18 +549,17 @@ function DisciplineCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: E
     setBusy(null);
   };
   return (
-    <div className={`card${notes ? ` discipline-card ${noteTone(notes)}` : ''}`}>
+    <div className={`card${notes ? ` ${noteTone(notes)}` : ''}`}>
       <div className="card-head">
         <h3 className="grow">משמעת (מתיק הצוער)</h3>
         {notes > 0 && <NoteDots count={notes} />}
-        <span className="mono tiny muted">{file.discipline.length}</span>
       </div>
       <div className="card-body col gap-6">
         {notes > 0 && (
           <div className="small strong">
             הערות משמעת: {notes} מתוך {DISCIPLINE_NOTE_LIMIT}
-            <span className={`badge ${talked === notes ? 't-green' : 't-orange'}`} style={{ marginInlineStart: 8 }}>
-              שיחות שבוצעו: {talked}/{notes}
+            <span className={talked === notes ? 'text-green' : 'text-orange'}>
+              {GAP}שיחות שבוצעו: {talked}/{notes}
             </span>
           </div>
         )}
@@ -575,7 +574,7 @@ function DisciplineCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: E
                 {r.formal && <span className="badge t-red">הערת משמעת{r.noteNumber ? ` ${r.noteNumber}` : ''}</span>} {dateLabel(r.occurredOn)}
                 {r.title || r.category ? `${GAP}${r.title || r.category}` : ''}
                 {r.occurrence ? ` (${timeLabel(r.occurrence)})` : ''}
-                {r.body ? ` - ${r.body.slice(0, 80)}` : ''}
+                {r.body && r.body.trim() !== (r.title || r.category || '').trim() ? ` - ${r.body.slice(0, 80)}` : ''}
               </div>
               {r.formal && (
                 <label className={`row gap-6 note-talk${r.noteTalk ? ' is-done' : ''}`}>
@@ -584,7 +583,6 @@ function DisciplineCard({ file, onFile }: { file: EvaluationFile; onFile?: (f: E
                     בוצעה שיחה על הערת המשמעת
                     {r.noteTalk && (
                       <span className="tiny muted">
-                        {' '}
                         {GAP}{dateLabel(r.noteTalk.at.slice(0, 10))}
                         {r.noteTalk.byName ? `${GAP}${r.noteTalk.byName}` : ''}
                       </span>

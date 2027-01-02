@@ -112,7 +112,9 @@ export function StaffChecksPage() {
         <>
           <GradeSheetCard sheet={shown.sheet} onChanged={() => void reload()} />
           {shown.teams.length > 0 && (
-            <SearchInput className="input" value={q} placeholder="חיפוש צוער או צוות..." aria-label="חיפוש צוער" style={{ maxWidth: 320 }} onValue={setQ} />
+            <div className="filters">
+              <SearchInput className="input" value={q} placeholder="חיפוש צוער או צוות" aria-label="חיפוש צוער" onValue={setQ} />
+            </div>
           )}
           {!shown.teams.length ? (
             <Empty icon="users" title="אין עדיין צוערים" text="אחרי שמוסיפים צוערים לצוותים, הטבלה של כל צוות מופיעה כאן." />
@@ -536,6 +538,8 @@ function GradeSheetCard({ sheet, onChanged }: { sheet: GradeSheetStatus; onChang
   const toast = useToast();
   const [url, setUrl] = useState(sheet.url);
   const [busy, setBusy] = useState(false);
+  // set up once: a line says how it stands, and opens what there is to set
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     setUrl(sheet.url);
   }, [sheet.url]);
@@ -567,11 +571,15 @@ function GradeSheetCard({ sheet, onChanged }: { sheet: GradeSheetStatus; onChang
       <div className="row wrap gap-6">
         <Icon name="file" size={18} />
         <b className="grow" id="grade-sheet-h">
-          גליון הציונים ב-Google
+          גליון הציונים ב-Google <span className={`small grade-sheet-state ${sheet.lastError ? 'text-red' : 'muted'}`}>{state}</span>
         </b>
-        {sheet.connected && <span className={`badge ${sheet.lastError ? 't-red' : 't-green'}`}>{sheet.lastError ? 'יש בעיה' : `מחובר${sheet.email ? `${GAP}${sheet.email}` : ''}`}</span>}
+        <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'סגירה' : sheet.connected ? 'הגדרות' : 'חיבור הגליון'}
+        </button>
       </div>
-      <p className="small muted">{state}</p>
+      {open && (
+      <>
+      {sheet.connected && sheet.email && <p className="small muted">מחובר בחשבון {sheet.email}</p>}
       <div className="row wrap gap-6">
         <input className="input grow" dir="ltr" placeholder="קישור לגליון (Google Sheets או Excel ב-Drive)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="קישור לגליון הציונים" />
         <button className="btn" disabled={busy || url.trim() === sheet.url} onClick={() => void run(() => api.put('/api/grade-sheet', { url }), 'הקישור נשמר')}>
@@ -603,6 +611,8 @@ function GradeSheetCard({ sheet, onChanged }: { sheet: GradeSheetStatus; onChang
         </div>
       )}
       <p className="tiny muted">החשבון שמתחברים איתו צריך הרשאת עריכה לגליון. הציון נכתב בשורה של הצוער (לפי מספר אישי או שם), בעמודה של הציון: {STAFF_CHECK_ITEMS.filter((i) => i.grade).map((i) => `"${i.grade!.column}"`).join(', ')}.</p>
+      </>
+      )}
     </section>
   );
 }

@@ -784,7 +784,7 @@ export function CadetPage() {
       <PageHead
         eyebrow={
           <Link to={`/cadets${c.teamId ? `?team=${c.teamId}` : ''}`} className="muted">
-            צוערים · {c.teamName ?? 'ללא צוות'}
+            צוערים
           </Link>
         }
         title={c.fullName}
@@ -795,7 +795,7 @@ export function CadetPage() {
           </>
         }
         docTitle={c.fullName}
-        sub={[c.personalNumber && `מ.א. ${c.personalNumber}`, c.phone].filter(Boolean).join(GAP)}
+        sub={<Facts items={[c.teamName ?? 'ללא צוות', c.personalNumber && `מ.א. ${c.personalNumber}`, c.phone]} />}
         actions={
           <>
             <ContactButtons phone={c.phone} name={c.fullName} />
@@ -805,12 +805,12 @@ export function CadetPage() {
               </button>
             )}
             {!readOnly && (
-              <button className="btn" onClick={() => setDialog('weapon')}>
+              <button data-rare className="btn" onClick={() => setDialog('weapon')}>
                 <Icon name="alert" /> טופס נשק חריג
               </button>
             )}
             {c.canEdit && (
-              <button className="btn" onClick={() => setDialog('edit')}>
+              <button data-rare className="btn" onClick={() => setDialog('edit')}>
                 <Icon name="edit" /> עריכה
               </button>
             )}
@@ -820,7 +820,7 @@ export function CadetPage() {
               </Link>
             )}
             {c.canEdit && (
-              <button className="btn" onClick={() => setDialog('experience')}>
+              <button data-rare className="btn" onClick={() => setDialog('experience')}>
                 <Icon name="target" /> שיבוץ להתנסות
               </button>
             )}
@@ -1081,7 +1081,6 @@ function ReasonDialog({ cadet, onClose }: { cadet: Cadet; onClose: () => void })
   );
 }
 
-const KIND_TONE: Record<RecordKind, string> = { note: 'gray', talk: 'blue', discipline: 'orange', evaluation: 'green' };
 
 const EXEMPTION_SUBJECTS = ['דיגום', 'נשק', 'טלפונים', 'זמנים', 'כושר גופני', 'שמירות', 'תורנויות', 'אוכל', 'גילוח', 'מאמץ גופני', 'נעליים', 'נשיאת משקל'];
 
@@ -1595,30 +1594,32 @@ function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet
   const toast = useToast();
   const { isCommander } = useSession();
   return (
-    <div className="list">
+    <div className="card cadet-records">
       {records.map((r) => (
-        <div key={r.id} className={`card card-pad tone-edge t-${r.formal ? 'red' : KIND_TONE[r.kind]}`} style={{ padding: 14 }}>
+        <div key={r.id} className="cadet-record">
           <div className="row wrap gap-6">
-            <span className={`badge t-${KIND_TONE[r.kind]}`}>{RECORD_KIND_LABELS[r.kind]}</span>
+            <span className="small">
+              <Facts
+                items={[
+                  <b>{RECORD_KIND_LABELS[r.kind]}</b>,
+                  r.category,
+                  r.score !== null && `ציון ${r.score}/5`,
+                  r.occurrence && <span title={r.offense}>{timeLabel(r.occurrence)}</span>,
+                ]}
+              />
+            </span>
             {r.formal && (
               <span className="badge t-red">
                 הערת משמעת{r.noteNumber ? ` ${r.noteNumber}/${DISCIPLINE_NOTE_LIMIT}` : ''}
               </span>
             )}
-            {r.occurrence && (
-              <span className="badge" title={r.offense}>
-                {timeLabel(r.occurrence)}
-              </span>
-            )}
-            {r.category && <span className="badge">{r.category}</span>}
-            {r.score !== null && <span className="badge t-gray mono">ציון {r.score}/5</span>}
             {r.private && (
-              <span className="badge" title="גלוי רק לכותב, למפקד הצוות ולמפקד הקורס">
+              <span className="tiny muted" title="גלוי רק לכותב, למפקד הצוות ולמפקד הקורס">
                 <Icon name="lock" size={11} /> פרטי
               </span>
             )}
             <span className="grow" />
-            <span className="tiny muted">
+            <span className="tiny muted cadet-record-by">
               {r.authorName}{GAP}<span className="mono">{shortDate(r.occurredOn)}</span>
               {r.weekName && `${GAP}${r.weekName}`}
             </span>
@@ -1670,7 +1671,7 @@ function Records({ records, cadet, all }: { records: CadetRecord[]; cadet: Cadet
             <TalkView record={r} cadet={cadet} records={all} />
           ) : (
             <>
-              {r.body && (
+              {r.body && r.body.trim() !== r.title.trim() && (
                 <p className="mt-8" style={{ whiteSpace: 'pre-wrap', fontSize: 'var(--fs-row)' }}>
                   {r.body}
                 </p>
