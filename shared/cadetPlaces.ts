@@ -46,7 +46,7 @@ export function placesTotal(cadets: CadetPlace[]): string {
     .join(', ');
 }
 
-/** the message, as WhatsApp shows it (*bold*): the totals, then each team - everyone by name */
+/** the message, as WhatsApp shows it (*bold*): the totals, then each team - everyone by name, a line for each */
 export function placesMessage({ day, teams }: CadetPlaces): string {
   const all = teams.flatMap((t) => t.cadets);
   const lines = [`*איפה כל צוער - יום ${weekdayName(day)} ${shortDate(day)}*`, `${all.length} צוערים: ${placesTotal(all)}`];
@@ -55,9 +55,7 @@ export function placesMessage({ day, teams }: CadetPlaces): string {
     for (const p of PLACES) {
       const here = t.cadets.filter((c) => c.place === p);
       if (!here.length) continue;
-      // with the team there is nothing to add to the names
-      if (p === 'team') lines.push(`${PLACE_LABELS[p]}: ${here.map((c) => c.name).join(', ')}`);
-      else lines.push(`${PLACE_LABELS[p]}:`, ...here.map((c) => `- ${c.name}${placeDetail(c, day) && ` - ${placeDetail(c, day)}`}`));
+      lines.push(`${PLACE_LABELS[p]}:`, ...here.map((c) => `- ${c.name}${placeDetail(c, day) && ` - ${placeDetail(c, day)}`}`));
     }
   }
   return lines.join('\n');
@@ -99,11 +97,11 @@ export const absenceDetail = (a: PlaceAbsence): string =>
 /** "23 צוערים: 20 נוכחים, 3 בחיסור" */
 export const rosterTotal = (r: Roster): string => `${r.total} צוערים: ${r.total - r.absent} נוכחים, ${r.absent} בחיסור`;
 
-/** the message, as WhatsApp shows it: the totals, the absent by kind, and the present by team */
+/** the message, as WhatsApp shows it: the totals, the absent by kind, and the present by team - a line for each name */
 export function rosterMessage(places: CadetPlaces): string {
   const r = rosterOf(places);
   const lines = [`*שבצ״ק - יום ${weekdayName(places.day)} ${shortDate(places.day)}*`, rosterTotal(r)];
   for (const k of r.kinds) lines.push('', `*${k.label}* (${k.list.length})`, ...k.list.map((x) => `- ${x.cadet.name}, ${x.teamName} - ${absenceDetail(x.absence)}`));
-  if (r.present.length) lines.push('', `*נוכחים* (${r.total - r.absent})`, ...r.present.map((t) => `${t.name}: ${t.cadets.map((c) => c.name).join(', ')}`));
+  for (const t of r.present) lines.push('', `*נוכחים - ${t.name}* (${t.cadets.length})`, ...t.cadets.map((c) => `- ${c.name}`));
   return lines.join('\n');
 }
