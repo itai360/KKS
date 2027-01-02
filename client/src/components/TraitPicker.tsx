@@ -225,7 +225,7 @@ export function TraitGroupsView({ groups }: { groups: readonly TraitGroup[] }) {
   return (
     <div className="tp-view">
       {groups.map((g) => (
-        <div key={`${g.axis}|${g.sub ?? ''}`} className={`tp-view-group ${AXIS_TONE[g.axis] ?? ''}`}>
+        <div key={`${g.axis}|${g.sub ?? ''}`} className={AXIS_TONE[g.axis]}>
           <div className="tp-view-place">
             <span className="tp-dot" aria-hidden="true" />
             {groupPlace(g).replace(' · ', ' › ')}

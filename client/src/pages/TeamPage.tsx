@@ -4,13 +4,12 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { shortDate } from '@shared/dates';
 import type { Experience, StaffPageData, StaffStatus } from '@shared/types';
-import { staffHealthLabel } from '@shared/taskLogic';
 import { AbsencesCard } from '../components/Absences';
 import { ContactButtons } from '../components/ContactButtons';
 import { Icon } from '../components/Icon';
 import { useNewTask } from '../components/NewTask';
 import { TaskList } from '../components/TaskRow';
-import { CountUp, Empty, ErrorBox, PageError, Loading, PageHead, Ring, initials } from '../components/ui';
+import { CountUp, Empty, ErrorBox, Facts, PageError, Loading, PageHead, Ring, initials } from '../components/ui';
 import { useSession } from '../lib/session';
 import { useApi } from '../lib/useApi';
 import { onTabListKey, tabProps } from '../lib/tabKeys';
@@ -37,9 +36,12 @@ export function TeamPage() {
                   <div className="strong" style={{ fontSize: 17 }}>
                     {s.name}
                   </div>
-                  <div className={`small ${s.overdue ? 'text-red strong' : 'muted'}`}>
-                    <span className={`dot t-${s.overdue > 1 ? 'red' : s.overdue === 1 ? 'orange' : 'green'}`} /> {staffHealthLabel(s.overdue)}
-                  </div>
+                  {/* what is late is a number below; here only what the numbers do not say */}
+                  {(s.dueToday > 0 || s.waiting > 0) && (
+                    <div className="small muted">
+                      <Facts items={[s.dueToday > 0 && `${s.dueToday} להיום`, s.waiting > 0 && (s.waiting === 1 ? 'אחת ממתינה' : `${s.waiting} ממתינות`)]} />
+                    </div>
+                  )}
                 </div>
               </div>
               {/* each number opens the tasks it counts - straight from the card */}
@@ -69,12 +71,6 @@ export function TeamPage() {
                   </button>
                 ))}
               </div>
-              {(s.waiting > 0 || s.dueToday > 0) && (
-                <div className="row gap-6 mt-12 wrap">
-                  {s.dueToday > 0 && <span className="badge t-orange">{s.dueToday} להיום</span>}
-                  {s.waiting > 0 && <span className="badge t-purple">{s.waiting} ממתינות</span>}
-                </div>
-              )}
             </div>
           ))}
         </div>
@@ -122,9 +118,8 @@ export function StaffPage() {
   return (
     <div className="page">
       <PageHead
-        eyebrow={data.user.title || (data.user.role === 'commander' ? 'מפקד הקורס' : 'איש סגל')}
         title={data.user.displayName}
-        sub={staffHealthLabel(s.overdue)}
+        sub={data.user.title || (data.user.role === 'commander' ? 'מפקד הקורס' : 'איש סגל')}
         actions={
           <>
             <ContactButtons phone={data.user.phone} name={data.user.displayName} />
@@ -251,7 +246,7 @@ function StaffExperiences({ data }: { data: StaffPageData }) {
                     {x.endDate !== x.startDate ? `-${shortDate(x.endDate)}` : ''}
                   </div>
                 </div>
-                <span className={`badge ${PHASE[x.phase].tone}`}>{PHASE[x.phase].label}</span>
+                {x.phase !== 'planned' && <span className={`badge ${PHASE[x.phase].tone}`}>{PHASE[x.phase].label}</span>}
               </Link>
             </li>
           ))}

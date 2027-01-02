@@ -11,7 +11,7 @@ import { Decided, useDecision } from '../components/Decision';
 import { DoneDrawer } from '../components/DoneDrawer';
 import { Icon } from '../components/Icon';
 import { NoteDialog } from '../components/TaskActions';
-import { Empty, Loading, PageHead } from '../components/ui';
+import { Loading, PageHead } from '../components/ui';
 import { api } from '../lib/api';
 import { GAP, dateKeyOf, fmtAgo, fmtDateTime, fmtDeadline } from '../lib/format';
 import { leaveClass, useLeaving } from '../lib/leaving';
@@ -52,11 +52,11 @@ export function RequestsPage() {
               <div className="card-head">
                 <Icon name="check" />
                 <h3 className="grow">ממתינות לאישור סגירה</h3>
-                <span className="mono tiny muted">{myApprovals.length}</span>
+                {myApprovals.length > 0 && <span className="mono tiny muted">{myApprovals.length}</span>}
                 {myApprovals.length > 1 && <BulkToggle />}
               </div>
               {myApprovals.length === 0 ? (
-                <Empty title={allClear(handled.approvals) ?? 'אין בקשות סגירה'} />
+                <div className="card-body small muted">{allClear(handled.approvals) ?? 'אין בקשות סגירה'}</div>
               ) : (
                 myApprovals.map((t) => <ApprovalRow key={t.id} task={t} onDecided={decided('approvals')} />)
               )}
@@ -69,10 +69,10 @@ export function RequestsPage() {
               <div className="card-head">
                 <Icon name="folder" />
                 <h3 className="grow">תיקי פעילות לאישור מ"פ</h3>
-                <span className="mono tiny muted">{files.length}</span>
+                {files.length > 0 && <span className="mono tiny muted">{files.length}</span>}
               </div>
               {files.length === 0 ? (
-                <Empty title={allClear(handled.files) ?? 'אין תיקי פעילות שממתינים לאישור'} />
+                <div className="card-body small muted">{allClear(handled.files) ?? 'אין תיקי פעילות שממתינים לאישור'}</div>
               ) : (
                 files.map(({ file, week }) => <ActivityApprovalRow key={file.id} file={file} weekId={week.id} weekName={week.name} onDecided={decided('files')} />)
               )}
@@ -94,11 +94,11 @@ export function RequestsPage() {
               <div className="card-head">
                 <Icon name="inbox" />
                 <h3 className="grow">בקשות שינוי</h3>
-                <span className="mono tiny muted">{toDecide.length}</span>
+                {toDecide.length > 0 && <span className="mono tiny muted">{toDecide.length}</span>}
                 {toDecide.length > 1 && <BulkToggle />}
               </div>
               {toDecide.length === 0 ? (
-                <Empty title={allClear(handled.requests) ?? 'אין בקשות פתוחות'} />
+                <div className="card-body small muted">{allClear(handled.requests) ?? 'אין בקשות פתוחות'}</div>
               ) : (
                 toDecide.map((r) => <RequestRow key={r.id} request={r} onDecided={decided('requests')} />)
               )}
@@ -145,7 +145,6 @@ function ApprovalRow({ task: t, onDecided }: { task: Task; onDecided: () => void
     <div className={`swipe-wrap decision${d.fold ? ' is-removing' : ''}`}>
       <div className="swipe-row">
         <div className="attn-item t-blue" style={{ cursor: 'default' }}>
-          <span className="attn-bar" />
           <BulkCheck id={t.id} />
           <div>
             <Link to={`/tasks/${t.id}`} className="attn-title">
@@ -162,10 +161,10 @@ function ApprovalRow({ task: t, onDecided }: { task: Task; onDecided: () => void
             </div>
           ) : (
             <div className="row gap-6 request-actions">
-              <button className="btn btn-sm btn-primary" onClick={() => void d.decide('approved', () => api.post(`/api/tasks/${t.id}/transition`, { action: 'approve' }), 'המשימה אושרה ונסגרה')}>
+              <button className="btn btn-sm" onClick={() => void d.decide('approved', () => api.post(`/api/tasks/${t.id}/transition`, { action: 'approve' }), 'המשימה אושרה ונסגרה')}>
                 אשר
               </button>
-              <button className="btn btn-sm" onClick={() => setReturning(true)}>
+              <button className="btn btn-sm btn-ghost" onClick={() => setReturning(true)}>
                 החזר להשלמה
               </button>
             </div>
@@ -198,7 +197,6 @@ function ActivityApprovalRow({ file: f, weekId, weekName, onDecided }: { file: A
     <div className={`swipe-wrap decision${d.fold ? ' is-removing' : ''}`}>
       <div className="swipe-row">
         <div className="attn-item t-yellow" style={{ cursor: 'default' }}>
-          <span className="attn-bar" />
           <div>
             <Link to={`/weeks/${weekId}`} className="attn-title">
               {f.title} - {weekName}
@@ -217,10 +215,10 @@ function ActivityApprovalRow({ file: f, weekId, weekName, onDecided }: { file: A
             </div>
           ) : (
             <div className="row gap-6 request-actions">
-              <button className="btn btn-sm btn-primary" onClick={() => void d.decide('approved', () => api.patch(`/api/activity-files/${f.id}`, { status: 'company_approved' }), 'תיק הפעילות אושר ע"י המ"פ')}>
+              <button className="btn btn-sm" onClick={() => void d.decide('approved', () => api.patch(`/api/activity-files/${f.id}`, { status: 'company_approved' }), 'תיק הפעילות אושר ע"י המ"פ')}>
                 אשר
               </button>
-              <button className="btn btn-sm" onClick={() => setReturning(true)}>
+              <button className="btn btn-sm btn-ghost" onClick={() => setReturning(true)}>
                 החזר לבנייה
               </button>
             </div>
@@ -261,7 +259,6 @@ function shiftOf(from: string, to: string): string {
 function MyRequest({ r }: { r: TaskRequest }) {
   return (
     <div className="health" style={{ cursor: 'default' }}>
-      <span className={`dot t-${r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'red' : 'blue'}`} />
       <div className="grow">
         <Link to={`/tasks/${r.taskId}`} className="strong">
           {r.taskTitle}
@@ -282,21 +279,21 @@ function RequestRow({ request: r, onDecided }: { request: TaskRequest; onDecided
     <div className={`swipe-wrap decision${d.fold ? ' is-removing' : ''}`}>
       <div className="swipe-row">
         <div className="attn-item t-blue" style={{ cursor: 'default' }}>
-          <span className="attn-bar" />
           <BulkCheck id={r.id} />
           <div>
-            <div className="attn-kind">{REQUEST_TYPE_LABELS[r.type]}</div>
             <Link to={`/tasks/${r.taskId}`} className="attn-title">
               {r.taskTitle}
             </Link>
             <div className="attn-sub">
-              {r.requestedByName}{GAP}{fmtAgo(r.createdAt)}{GAP}{' '}
+              {REQUEST_TYPE_LABELS[r.type]}{GAP}{r.requestedByName}{GAP}{fmtAgo(r.createdAt)}
+            </div>
+            <div className="attn-sub">
               {r.type === 'deadline' ? (
                 <>
                   <span className="mono">
                     {fmtDateTime(r.currentDeadline)} ← {r.newDeadline && fmtDateTime(r.newDeadline)}
                   </span>
-                  {r.newDeadline && r.currentDeadline && <span className="badge t-blue request-shift">{shiftOf(r.currentDeadline, r.newDeadline)}</span>}
+                  {r.newDeadline && r.currentDeadline && <b>{GAP}{shiftOf(r.currentDeadline, r.newDeadline)}</b>}
                 </>
               ) : (
                 <>
@@ -313,10 +310,10 @@ function RequestRow({ request: r, onDecided }: { request: TaskRequest; onDecided
             </div>
           ) : (
             <div className="row gap-6 request-actions">
-              <button className="btn btn-sm btn-primary" onClick={() => void d.decide('approved', () => api.post(`/api/requests/${r.id}/decide`, { approve: true }), 'הבקשה אושרה')}>
+              <button className="btn btn-sm" onClick={() => void d.decide('approved', () => api.post(`/api/requests/${r.id}/decide`, { approve: true }), 'הבקשה אושרה')}>
                 אשר
               </button>
-              <button className="btn btn-sm" onClick={() => setRejecting(true)}>
+              <button className="btn btn-sm btn-ghost" onClick={() => setRejecting(true)}>
                 דחה
               </button>
             </div>

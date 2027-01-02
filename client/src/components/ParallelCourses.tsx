@@ -104,10 +104,8 @@ export function ParallelCoursesCard() {
       </div>
       <div className="card-body col gap-12">
         <p className="small muted">
-          אפשר לפתוח את הקורס הבא כבר עכשיו, לצד הקורס הנוכחי - עם משימות, שבועות, לו״ז והגדרות משלו, בלי לערבב. הסגל והחשבונות משותפים, וכל ההתראות מגיעות לאותה רשימה (עם שם
-          הקורס).
+          את הקורס הבא אפשר לפתוח כבר עכשיו, לצד הנוכחי: הסגל משותף, והמשימות, השבועות והלו״ז שלו. מה שחוצה את סוף הקורס יופיע גם בו, באותם מועדים.
         </p>
-        <p className="small muted">משימות פתוחות ופריטים מתוארכים שחוצים את תאריך סיום הקורס יופיעו אוטומטית גם במחזור הבא, באותם מועדים ועם ציון המחזור שבו נוצרו.</p>
         <ErrorBox error={error} />
         {loading && !data ? (
           <Loading rows={2} />
@@ -168,7 +166,7 @@ export function ParallelCoursesCard() {
         )}
         {data && data.courses.length < 3 && (
           <div>
-            <button className="btn btn-primary" onClick={() => setOpening(true)}>
+            <button className="btn" onClick={() => setOpening(true)}>
               <Icon name="plus" /> פתיחת קורס חדש לצד הנוכחי
             </button>
           </div>

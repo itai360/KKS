@@ -262,7 +262,7 @@ export function TwoFactorSettings() {
       <div className="card-head">
         <Icon name="shield" />
         <h3 className="grow">אימות דו-שלבי</h3>
-        <span className={`badge ${on ? 't-green' : 't-gray'}`}>{on ? 'פעיל' : 'כבוי'}</span>
+        <span className="small muted">{on ? 'פעיל' : 'כבוי'}</span>
       </div>
       <div className="card-body col gap-12">
         <p className="small muted" style={{ margin: 0 }}>
@@ -284,8 +284,8 @@ export function TwoFactorSettings() {
               </button>
             </>
           ) : (
-            <button className="btn btn-primary btn-sm" onClick={() => setDialog('enable')}>
-              <Icon name="shield" /> הפעלה
+            <button className="btn btn-sm" onClick={() => setDialog('enable')}>
+              הפעלת אימות דו-שלבי
             </button>
           )}
         </div>

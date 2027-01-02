@@ -44,7 +44,6 @@ export function RecurringPage() {
   const [params, setParams] = useSearchParams();
   const { data, error, loading } = useApi<RecurringRule[]>('/api/recurring', ['recurring']);
   const [editing, setEditing] = useState<{ rule: RecurringRule | null; from?: RecurringRule } | null>(params.get('new') === '1' && isCommander ? { rule: null } : null);
-  const active = (data ?? []).filter((r) => r.active).length;
   // while the page is open each row keeps its place: one paused does not drop to the bottom from under the
   // finger (the active ones come first again on the next visit); a new one joins where the server puts it
   const order = useRef<number[]>([]);
@@ -91,10 +90,6 @@ export function RecurringPage() {
         <Empty icon="repeat" title="אין משימות חוזרות" text="לדוגמה: כל יום - עדכון לו״ז למחר; כל יום ראשון - פתיחת שבוע; כל ערב - ח׳ ערכים." />
       ) : (
         <>
-          <div className="tiny muted mb-12">
-            {active === data.length ? `${active} פעילות` : `${active} פעילות${GAP}${data.length - active} מושהות`}
-            {isCommander && <span className="hide-mobile">{GAP}לחיצה ארוכה או קליק ימני - פעולות מהירות</span>}
-          </div>
           <div className="card">
             {rules.map((r) => (
               <RuleRow key={r.id} r={r} onEdit={() => setEditing({ rule: r })} onCopy={() => setEditing({ rule: null, from: r })} />
@@ -165,7 +160,6 @@ function RuleRow({ r, onEdit, onCopy }: { r: RecurringRule; onEdit: () => void; 
       {...menu.bind}
     >
       <BulkCheck id={r.id} />
-      <Icon name="repeat" className="muted" size={18} />
       <div className="grow" style={{ minWidth: 0 }}>
         {/* the priority beside the name, so the row fits a small phone with the switch */}
         <div className="row gap-6 wrap rule-title">

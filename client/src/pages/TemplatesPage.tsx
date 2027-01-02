@@ -61,7 +61,7 @@ export function TemplatesPage() {
                   </div>
                 </div>
                 {(isCommander || leadsAWeek) && (
-                  <button className="btn btn-sm btn-primary" onClick={() => setApplying(t)}>
+                  <button className="btn btn-sm" onClick={() => setApplying(t)}>
                     צור משימות
                   </button>
                 )}
@@ -129,9 +129,10 @@ function Steps({ items }: { items: TemplateItem[] }) {
     <div className="col gap-4">
       {shown.map((it, i) => (
         <div key={i} className="row small">
-          <span className="dot t-gray" />
-          {it.stage && <span className="badge">{it.stage}</span>}
-          <span className="grow">{it.title}</span>
+          <span className="grow">
+            {it.title}
+            {it.stage && <span className="muted">{GAP}{it.stage}</span>}
+          </span>
           <span className="mono tiny muted">{offsetLabel(it.offsetDays)}</span>
         </div>
       ))}

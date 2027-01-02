@@ -82,7 +82,7 @@ export function AbsencesCard({ userId, mine, canEdit }: { userId: number; mine: 
         )}
       </div>
       <div className="card-body col gap-6">
-        {!list.length && !adding && <p className="small muted">{mine ? 'חופשה, מחלה, השתלמות או מילואים - סמנו מראש, וכך לא יקבלו עליכם משימות לימים האלה, ומה שכבר נופל עליהם יגיע בזמן למפקד.' : 'אין היעדרויות מתוכננות.'}</p>}
+        {!list.length && !adding && <p className="small muted">{mine ? 'חופשה, מחלה, השתלמות או מילואים שמסומנים כאן: לא נפתחות לך משימות לימים האלה.' : 'אין היעדרויות מתוכננות.'}</p>}
         {list.map((a) => (
           <div key={a.id} className="absence-row">
             <span className="badge t-purple">{ABSENCE_REASON_LABELS[a.reason]}</span>

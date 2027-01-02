@@ -661,7 +661,6 @@ function Updates({ detail, onChange }: { detail: TaskDetail; onChange: (d: TaskD
         <span className="mono tiny muted">{detail.updates.length}</span>
       </div>
       <div className="card-body col">
-        {detail.updates.length === 0 && <p className="small muted">אין צורך לשלוח הודעת וואטסאפ - כתבו כאן עדכון וכולם יראו אותו מיד.</p>}
         {detail.updates.map((u) => (
           <div key={u.id} className={`update ${u.kind}`}>
             <div className="update-head">

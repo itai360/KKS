@@ -98,7 +98,7 @@ export function SearchPage() {
             </div>
           </section>
         ) : (
-          <Empty icon="search" title="מה מחפשים?" text="לדוגמה: מטווח · מפק״צ 2 · שבוע הגנה · לוגיסטיקה" />
+          <Empty icon="search" title="מה מחפשים?" text="לדוגמה: מטווח, מפק״צ 2, שבוע הגנה, לוגיסטיקה" />
         )
       ) : loading && !data ? (
         <Loading rows={3} />

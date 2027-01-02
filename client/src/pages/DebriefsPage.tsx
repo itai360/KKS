@@ -106,7 +106,7 @@ export function DebriefsPage() {
       <div className="task-side">
         <KindBadge kind={d.kind} />
         {d.openTasks > 0 && <span className="badge t-orange">{d.openTasks === 1 ? 'משימה פתוחה' : `${d.openTasks} משימות פתוחות`}</span>}
-        <span className={`badge ${d.status === 'final' ? 't-green' : 't-yellow'}`}>{d.status === 'final' ? 'סוכם' : 'טיוטה'}</span>
+        {d.status === 'draft' && <span className="badge t-yellow">טיוטה</span>}
         <DraftFilled d={d} />
       </div>
     </BulkRow>
@@ -254,7 +254,7 @@ function PreviousCycleDebriefs({ previous, carried }: { previous: PreviousCourse
               </div>
               <div className="task-side">
                 <KindBadge kind={d.kind} />
-                <span className={`badge ${d.status === 'final' ? 't-green' : 't-yellow'}`}>{d.status === 'final' ? 'סוכם' : 'טיוטה'}</span>
+                {d.status === 'draft' && <span className="badge t-yellow">טיוטה</span>}
               </div>
             </Link>
           ))}
@@ -816,7 +816,7 @@ function ItemColumn({
       <div className="card-body col gap-6">
         {items.length === 0 && !canEdit && <p className="small muted">-</p>}
         {items.map((i) => (
-          <div key={i.id} className="update" style={{ padding: '10px 12px' }}>
+          <div key={i.id} className="debrief-item">
             {editing === i.id ? (
               <div className="col gap-6">
                 <textarea className="textarea" value={draft} onChange={(e) => setDraft(e.target.value)} style={{ minHeight: 60 }} />

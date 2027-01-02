@@ -8,7 +8,7 @@ import type { CourseArchive, CoursesOverview, CourseStats } from '@shared/types'
 import { Icon } from '../components/Icon';
 import { StaffChanges } from '../components/StaffChanges';
 import { useToast } from '../components/Toasts';
-import { DateInput, Empty, ErrorBox, Field, Loading, Modal, PageHead } from '../components/ui';
+import { DateInput, Empty, ErrorBox, Facts, Field, Loading, Modal, PageHead } from '../components/ui';
 import { api } from '../lib/api';
 import { reloadAt, switchCourse } from '../lib/courses';
 import { GAP, fmtDateTime } from '../lib/format';
@@ -30,21 +30,16 @@ export function nextCourseName(name: string): string {
 
 function Stats({ s }: { s: CourseStats }) {
   const items = [
-    [`${s.tasks} משימות`, s.tasks ? `${s.doneTasks} הושלמו` : ''],
-    [`${s.weeks} שבועות`, ''],
-    [`${s.events} אירועים בלו"ז`, ''],
-    [`${s.cadets} צוערים`, ''],
-    [`${s.debriefs} תחקירים`, ''],
-    [`${s.lessons} לקחים למחזור הבא`, ''],
+    `${s.tasks} משימות${s.tasks ? `, ${s.doneTasks} הושלמו` : ''}`,
+    `${s.weeks} שבועות`,
+    `${s.events} אירועים בלו"ז`,
+    `${s.cadets} צוערים`,
+    `${s.debriefs} תחקירים`,
+    s.lessons > 0 && `${s.lessons} לקחים למחזור הבא`,
   ];
   return (
-    <div className="course-stats">
-      {items.map(([main, sub]) => (
-        <span key={main} className="chip">
-          {main}
-          {sub && <span className="muted">{GAP}{sub}</span>}
-        </span>
-      ))}
+    <div className="small">
+      <Facts items={items} />
     </div>
   );
 }
@@ -76,11 +71,11 @@ export function CoursesPage() {
         <Loading rows={3} />
       ) : data ? (
         <div className="col gap-16">
-          <section className={`card course-card${viewing ? '' : ' current'}`} aria-label="הקורס הנוכחי">
+          <section className="card" aria-label="הקורס הנוכחי">
             <div className="card-head">
               <Icon name="flag" />
               <h3 className="grow">{data.current.name}</h3>
-              <span className="badge t-green">הקורס הנוכחי</span>
+              <span className="small muted">הקורס הנוכחי</span>
             </div>
             <div className="card-body col gap-6">
               <div className="small muted">{range(data.current)}</div>
@@ -106,7 +101,7 @@ export function CoursesPage() {
             <Empty
               icon="history"
               title="עוד אין קורסים קודמים"
-              text='בסוף הקורס, "סיום הקורס ופתיחת קורס חדש" שומר אותו כאן בשלמותו - ופותח את המחזור הבא עם הסגל, ההגדרות, התבניות, המשימות החוזרות ובנק הלקחים.'
+              text="קורס שמסתיים נשמר כאן בשלמותו, לקריאה."
             />
           ) : (
             data.archives.map((a) => <ArchiveCard key={a.id} a={a} open={a.id === data.viewing} onOpen={() => void open(a.id)} onBack={() => void open(null)} />)
@@ -135,7 +130,7 @@ export function CoursesPage() {
 
 function ArchiveCard({ a, open, onOpen, onBack }: { a: CourseArchive; open: boolean; onOpen: () => void; onBack: () => void }) {
   return (
-    <section className={`card course-card${open ? ' current' : ''}`} aria-label={a.name}>
+    <section className="card" aria-label={a.name}>
       <div className="card-head">
         <Icon name="history" />
         <h3 className="grow">{a.name}</h3>
@@ -153,7 +148,7 @@ function ArchiveCard({ a, open, onOpen, onBack }: { a: CourseArchive; open: bool
               <Icon name="home" /> חזרה לקורס הנוכחי
             </button>
           ) : (
-            <button className="btn btn-primary" onClick={onOpen}>
+            <button className="btn" onClick={onOpen}>
               <Icon name="eye" /> פתיחה לקריאה
             </button>
           )}

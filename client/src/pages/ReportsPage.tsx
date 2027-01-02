@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
 import { GroupTitle, TaskList } from '../components/TaskRow';
 import { Bar, CountUp, Empty, ErrorBox, Loading, openable, PageHead, Ring } from '../components/ui';
-import { GAP, dateKeyOf, fmtAgo, fmtDateTime, fmtLongDate, todayKey } from '../lib/format';
+import { GAP, dateKeyOf, fmtDateTime, fmtLongDate, fmtTime, todayKey } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { api, qs } from '../lib/api';
 import { saveSheet } from '../lib/sheet';
@@ -363,7 +363,6 @@ export function LookAheadPage() {
 
 export function DayEndPage() {
   const { data, error, loading } = useApi<DayEndData>('/api/reports/day-end', ['tasks', 'events', 'cadets', 'users', 'settings']);
-  const navigate = useNavigate();
   const pct = data && data.dueToday ? Math.round((data.doneToday / data.dueToday) * 100) : 0;
   const clear = !!data && data.dueToday > 0 && data.stillOpen.length === 0;
   // the last one closed from here: the moment is marked (with a buzz)
@@ -379,16 +378,15 @@ export function DayEndPage() {
   }, [data]);
   return (
     <div className="page narrow">
-      <PageHead eyebrow={data ? fmtLongDate(data.date) : undefined} title="סיכום היום" />
+      <PageHead title="סיכום היום" sub={data ? fmtLongDate(data.date) : undefined} />
       <ErrorBox error={error} />
       {loading && !data ? (
         <Loading rows={3} />
       ) : data ? (
         <div className="fade-in col gap-16">
           <div className={`card card-pad row day-end-head${clear ? ' is-clear' : ''}${justCleared ? ' just-cleared' : ''}`}>
-            {data.dueToday ? <Ring value={pct} size={110} /> : <Ring value={0} size={110} tone="gray" />}
+            {data.dueToday > 0 && <Ring value={pct} size={110} />}
             <div className="grow">
-              <div className="label-caps">השלמת היום</div>
               {clear && (
                 <div className="row gap-6 strong text-green day-end-clear">
                   <CheckMark size={20} /> כל מה שהיה להיום נסגר
@@ -415,19 +413,16 @@ export function DayEndPage() {
           </div>
           {/* what is left first; what was done today folds into the drawer under it */}
           <div>
-            <GroupTitle title="נשאר פתוח" count={data.stillOpen.length} tone={data.stillOpen.length ? 'red' : 'green'} />
+            <GroupTitle title="נשאר פתוח" count={data.stillOpen.length} />
             <TaskList tasks={data.stillOpen} showOwner={false} empty={<p className="small muted">הכל נסגר להיום.</p>} />
             <DoneDrawer id="day-done" count={data.completedToday.length} label="הושלמו היום">
               <TaskList tasks={data.completedToday} showOwner={false} />
             </DoneDrawer>
           </div>
           <div>
-            <GroupTitle title="למחר" count={data.tomorrow.length} tone="orange" />
+            <GroupTitle title="למחר" count={data.tomorrow.length} />
             <TaskList tasks={data.tomorrow} showOwner={false} empty={<p className="small muted">אין משימות למחר.</p>} />
           </div>
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => navigate('/')}>
-            חזרה למשימות
-          </button>
         </div>
       ) : null}
     </div>
@@ -470,7 +465,7 @@ export function ActivityPage() {
                 {list.map((a) => (
                   <div key={a.id} className="tl-item">
                     <div className="tl-time" title={fmtDateTime(a.createdAt)}>
-                      {fmtDateTime(a.createdAt).split(' ')[1]} · {fmtAgo(a.createdAt)}
+                      {fmtTime(a.createdAt)}
                     </div>
                     <div>
                       {a.text}

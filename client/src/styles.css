@@ -2452,7 +2452,7 @@ input::-webkit-date-and-time-value {
 
 .attn-item {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   padding: 11px 18px;
@@ -2469,15 +2469,6 @@ input::-webkit-date-and-time-value {
 .attn-item:hover {
   background: var(--card-2);
 }
-}
-
-.attn-bar {
-  width: 4px;
-  height: 100%;
-  min-height: 34px;
-  border-radius: 2px;
-  background: var(--tone);
-  justify-self: center;
 }
 
 .attn-title {
@@ -3811,39 +3802,6 @@ input::-webkit-date-and-time-value {
   position: relative;
 }
 
-.login-tag {
-  position: relative;
-  font-size: 18px;
-  max-width: 420px;
-  color: #cfccc0;
-  line-height: 1.6;
-}
-
-.login-principles {
-  position: relative;
-  display: flex;
-  gap: 26px;
-  flex-wrap: wrap;
-}
-
-.login-principles div {
-  border-top: 2px solid var(--orange);
-  padding-top: 8px;
-  min-width: 110px;
-}
-
-.login-principles b {
-  display: block;
-  font-family: var(--display);
-  font-size: 30px;
-  line-height: 1;
-}
-
-.login-principles span {
-  font-size: 13px;
-  color: var(--rail-muted);
-}
-
 .login-form {
   display: grid;
   place-items: center;
@@ -4524,9 +4482,6 @@ input::-webkit-date-and-time-value {
     padding: 28px 24px;
     min-height: 260px;
     gap: 18px;
-  }
-  .login-principles {
-    display: none;
   }
   .kv {
     grid-template-columns: 96px minmax(0, 1fr);
@@ -8166,18 +8121,12 @@ li > .points-view {
   cursor: pointer;
   transition: background 0.15s;
 }
-.notif-item.is-unread {
-  background: color-mix(in srgb, var(--tone-bg) 22%, var(--card));
-}
 .notif-item.selected {
   background: var(--gray-bg);
 }
 @media (hover: hover) {
   .notif-item:hover {
     background: var(--card-2);
-  }
-  .notif-item.is-unread:hover {
-    background: color-mix(in srgb, var(--tone-bg) 38%, var(--card));
   }
 }
 .notif-item:focus-visible {
@@ -8436,28 +8385,6 @@ html[data-kb] .topbar .search-pop {
 }
 
 /* ---------- previous courses (pages/CoursesPage.tsx) ---------- */
-
-.course-card.current {
-  border-inline-start: 3px solid var(--green);
-}
-
-.course-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.course-stats .chip {
-  height: 28px;
-  font-size: 14px;
-  cursor: default;
-}
-
-@media (hover: hover) {
-.course-stats .chip:hover {
-  border-color: var(--line-2);
-}
-}
 
 .course-carry {
   display: grid;
@@ -10897,15 +10824,6 @@ html {
   font-size: 14px;
   font-weight: 700;
 }
-.nav-caption-mark {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  background: var(--tone-bg, var(--paper-2));
-  color: var(--tone-ink, var(--ink-2));
-}
 .nav-caption-wait {
   margin-inline-start: auto;
   padding: 1px 8px;
@@ -10960,8 +10878,8 @@ html {
   width: 54px;
   height: 54px;
   border-radius: 17px;
-  background: var(--tone-bg);
-  color: var(--tone-ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
   transition: transform 0.34s var(--spring), background 0.2s, color 0.2s, box-shadow 0.25s;
 }
 /* pressed: the icon gives under the finger, and springs back */
@@ -10971,8 +10889,7 @@ html {
 }
 @media (hover: hover) {
   .nav-tile:hover .nav-tile-icon {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--tone) 60%, transparent);
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
   }
 }
 .nav-tile:focus-visible {
@@ -10990,11 +10907,10 @@ html {
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-/* the screen on show: its icon filled with its colour */
+/* the screen on show: its icon filled */
 .nav-tile.is-here .nav-tile-icon {
-  background: var(--tone);
-  color: #fff;
-  box-shadow: 0 8px 18px -8px color-mix(in srgb, var(--tone) 75%, transparent);
+  background: var(--ink);
+  color: var(--card);
 }
 .nav-tile.is-here .nav-tile-label {
   font-weight: 700;
@@ -12640,6 +12556,10 @@ a:where(.strong, .muted, .small, .un-link, .attn-title, .grow, .badge):not(.row,
 }
 
 /* ---------------- a debrief's item, its edit and delete beside it (pages/DebriefsPage.tsx) ---------------- */
+.debrief-item + .debrief-item {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
 .debrief-item-line {
   display: flex;
   align-items: flex-start;
@@ -12657,7 +12577,12 @@ a:where(.strong, .muted, .small, .un-link, .attn-title, .grow, .badge):not(.row,
   border-radius: 0;
 }
 .decision > .swipe-row > .attn-item {
+  grid-template-columns: minmax(0, 1fr) auto;
   border-bottom: 1px solid var(--line);
+}
+/* chosen with others: the box comes before the words */
+.decision > .swipe-row > .attn-item:has(> .bulk-check) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 .decision:last-child > .swipe-row > .attn-item {
   border-bottom: none;
@@ -12665,13 +12590,13 @@ a:where(.strong, .muted, .small, .un-link, .attn-title, .grow, .badge):not(.row,
 @media (max-width: 560px) {
   /* on a phone the request keeps the width for its words, and the answers go under them */
   .decision > .swipe-row > .attn-item {
-    grid-template-columns: 10px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     row-gap: 10px;
   }
-  .decision > .swipe-row > .attn-item > .attn-bar {
-    grid-row: 1 / span 2;
+  .decision > .swipe-row > .attn-item:has(> .bulk-check) {
+    grid-template-columns: auto minmax(0, 1fr);
   }
-  .decision .request-actions {
+  .decision > .swipe-row > .attn-item:has(> .bulk-check) > .request-actions {
     grid-column: 2;
   }
   .decision .request-actions .btn {
@@ -12691,9 +12616,6 @@ a:where(.strong, .muted, .small, .un-link, .attn-title, .grow, .badge):not(.row,
   font-weight: 700;
   white-space: nowrap;
   animation: done-pop 0.4s var(--spring);
-}
-.request-shift {
-  margin-inline-start: 6px;
 }
 @media (prefers-reduced-motion: reduce) {
   .verdict-pill {
@@ -13141,9 +13063,6 @@ html[data-kb] .save-bar.floating-save {
   flex: none;
   min-width: 46px;
   text-align: end;
-}
-.perm-row.is-on .perm-state {
-  color: var(--green-ink);
 }
 .perm-locked {
   display: flex;
@@ -15528,7 +15447,6 @@ tr.is-finished.is-folding {
   margin: 0;
   padding: 10px 12px 12px;
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--tone, var(--line-2));
   border-radius: var(--radius-sm);
   background: var(--card);
 }
@@ -15793,10 +15711,6 @@ tr.is-finished.is-folding {
   flex-direction: column;
   gap: 10px;
   margin-top: 8px;
-}
-.tp-view-group {
-  padding-inline-start: 10px;
-  border-inline-start: 3px solid var(--tone);
 }
 .tp-view-place {
   display: flex;
@@ -19216,7 +19130,7 @@ button.save-state.save-now {
 }
 .attention-link {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   padding: 8px 16px;
 }

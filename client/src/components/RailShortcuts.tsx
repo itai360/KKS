@@ -1,5 +1,5 @@
 // The side menu's shortcuts: the four screens this person opens most (lib/frequent.ts), on top of the menu as
-// tiles in their topic's colour - the one on show filled in, a count on what waits there. They keep their
+// tiles - the one on show filled in, a count on what waits there. They keep their
 // places; held on a phone or right-clicked on a computer, one is pinned there for good, or taken off (and that
 // undone from the message). Folded, the menu shows their icons alone.
 
@@ -24,17 +24,6 @@ interface Group {
   title?: string;
   items: Screen[];
 }
-type Shortcut = Screen & { tone: string };
-
-/** each topic's colour, as the menu of every screen has it (NavMenu) */
-const TONES: Record<string, string> = {
-  'ניהול משימות': 'blue',
-  'תכנון הקורס': 'purple',
-  'פיקוד ובקרה': 'orange',
-  'סגל וצוערים': 'green',
-  'תחקירים ולמידה': 'yellow',
-  כלים: 'gray',
-};
 
 const N = 4;
 /** before there is a habit to go by - enough for four on a phone too, where the bar below has some of them */
@@ -47,7 +36,7 @@ export function RailShortcuts({ sections, exclude = [] }: { sections: Group[]; e
   useEffect(() => onShortcutsChange(() => setVersion((v) => v + 1)), []);
 
   // every screen of the menu but the calendar (its own row is above) and what is left out here
-  const screens: Shortcut[] = sections.flatMap((s) => s.items.filter((it) => !it.end && it.to !== '/' && !exclude.includes(it.to)).map((it) => ({ ...it, tone: TONES[s.title ?? ''] ?? 'gray' })));
+  const screens = sections.flatMap((s) => s.items.filter((it) => !it.end && it.to !== '/' && !exclude.includes(it.to)));
   const key = screens.map((s) => s.to).join(',');
   // read again as the screen changes (its visit counted) and as the person pins or removes one
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -58,7 +47,7 @@ export function RailShortcuts({ sections, exclude = [] }: { sections: Group[]; e
     if (picked.join() !== prefs.slots.join()) setShortcutPrefs(user.id, { slots: picked });
   }, [picked, prefs, user.id]);
 
-  const items = picked.map((to) => screens.find((s) => s.to === to)).filter((s): s is Shortcut => !!s);
+  const items = picked.map((to) => screens.find((s) => s.to === to)).filter((s): s is Screen => !!s);
   if (!items.length) return null;
   const here = screenAt(pathname, screens)?.to;
   const custom = prefs.pins.length > 0 || prefs.hidden.length > 0;
@@ -76,7 +65,7 @@ export function RailShortcuts({ sections, exclude = [] }: { sections: Group[]; e
   );
 }
 
-function Tile({ item, index, here, pinned, custom, userId }: { item: Shortcut; index: number; here: boolean; pinned: boolean; custom: boolean; userId: number }) {
+function Tile({ item, index, here, pinned, custom, userId }: { item: Screen; index: number; here: boolean; pinned: boolean; custom: boolean; userId: number }) {
   const toast = useToast();
   const now = () => shortcutPrefs(userId);
   const without = (list: string[]) => list.filter((to) => to !== item.to);
@@ -119,7 +108,7 @@ function Tile({ item, index, here, pinned, custom, userId }: { item: Shortcut; i
           if (menu.swallow()) e.preventDefault();
         }}
       >
-        <span className={`rail-shortcut-icon t-${item.tone}`}>
+        <span className="rail-shortcut-icon">
           <Icon name={item.icon} size={18} />
           <Count n={item.count ?? 0} className="count rail-shortcut-count" label={item.count ? `${item.count} ממתינים` : undefined} />
         </span>

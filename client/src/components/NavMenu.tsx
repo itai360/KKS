@@ -28,28 +28,6 @@ export interface MenuSection {
 
 type MenuItem = { to: string; label: string; icon: string; count?: number; end?: boolean; keywords?: string };
 
-/** each group's own mark and colour */
-const SECTION_ICONS: Record<string, string> = {
-  ראשי: 'home',
-  'ניהול משימות': 'tasks',
-  'תכנון הקורס': 'plan',
-  'פיקוד ובקרה': 'pulse',
-  צוערים: 'cap',
-  'תחקירים ולמידה': 'lightbulb',
-  'כלים': 'wrench',
-  חשבון: 'settings',
-};
-const SECTION_TONES: Record<string, string> = {
-  ראשי: 'gray',
-  'ניהול משימות': 'blue',
-  'תכנון הקורס': 'purple',
-  'פיקוד ובקרה': 'orange',
-  צוערים: 'green',
-  'תחקירים ולמידה': 'yellow',
-  'כלים': 'gray',
-  חשבון: 'gray',
-};
-
 /** the person's own place, beside the course's screens */
 export const SETTINGS_ITEM: MenuItem = { to: '/settings', label: 'הגדרות', icon: 'settings' };
 
@@ -73,7 +51,6 @@ export function NavMenu({ sections: nav, onNavigate }: { sections: MenuSection[]
   const all: MenuSection[] = nav.map((s) => (s.title ? s : { title: 'ראשי', items: s.items.filter((it) => searching || kept(it)) }));
   const everything = [...nav.flatMap((s) => s.items), SETTINGS_ITEM];
   // which group a screen is in: its colour, wherever it shows (the most used on top too)
-  const toneOf = (to: string) => SECTION_TONES[all.find((s) => s.items.some((it) => it.to === to))?.title ?? 'חשבון'] ?? 'gray';
   const offeredKey = everything
     .filter(kept)
     .map((it) => it.to)
@@ -95,7 +72,7 @@ export function NavMenu({ sections: nav, onNavigate }: { sections: MenuSection[]
     search.current?.focus();
   };
   let n = 0;
-  const tile = (it: MenuItem, tone: string) => <MenuTile key={it.to} item={it} tone={tone} q={query} on={here(it.to, it.end)} index={Math.min(n++, 30)} onNavigate={onNavigate} />;
+  const tile = (it: MenuItem) => <MenuTile key={it.to} item={it} q={query} on={here(it.to, it.end)} index={Math.min(n++, 30)} onNavigate={onNavigate} />;
   return (
     // opened over a screen (onNavigate), the menu itself takes the focus - not the search, which would bring up the phone's keyboard
     <div className="nav-menu" tabIndex={onNavigate ? -1 : undefined} data-autofocus={onNavigate ? true : undefined}>
@@ -148,23 +125,19 @@ export function NavMenu({ sections: nav, onNavigate }: { sections: MenuSection[]
             <h2 className="nav-caption" id="nav-quick-title">
               <Icon name="zap" size={13} /> הכי בשימוש שלך
             </h2>
-            <div className="nav-grid">{frequent.map((it) => tile(it, toneOf(it.to)))}</div>
+            <div className="nav-grid">{frequent.map(tile)}</div>
           </section>
         )}
         {sections.map((s, i) => {
           const title = s.title!;
-          const tone = SECTION_TONES[title] ?? 'gray';
           const waiting = s.items.reduce((sum, it) => sum + (it.count ?? 0), 0);
           return (
-            <section key={title} className={`nav-section t-${tone}`} aria-labelledby={`nav-section-${i}`}>
+            <section key={title} className="nav-section" aria-labelledby={`nav-section-${i}`}>
               <h2 className="nav-caption" id={`nav-section-${i}`}>
-                <span className="nav-caption-mark" aria-hidden="true">
-                  <Icon name={SECTION_ICONS[title] ?? 'layers'} size={12} />
-                </span>
                 {title}
                 {waiting > 0 && <span className="nav-caption-wait">{waiting === 1 ? 'אחד ממתין' : `${waiting} ממתינים`}</span>}
               </h2>
-              <div className="nav-grid">{s.items.map((it) => tile(it, tone))}</div>
+              <div className="nav-grid">{s.items.map(tile)}</div>
             </section>
           );
         })}
@@ -202,10 +175,10 @@ export function NavMenu({ sections: nav, onNavigate }: { sections: MenuSection[]
 }
 
 /** a screen: its icon in its group's colour (filled when it is the screen on show), its name under it */
-function MenuTile({ item: it, tone, q, on, index, onNavigate }: { item: MenuItem; tone: string; q: string; on: boolean; index: number; onNavigate?: () => void }) {
+function MenuTile({ item: it, q, on, index, onNavigate }: { item: MenuItem; q: string; on: boolean; index: number; onNavigate?: () => void }) {
   return (
     <Link to={it.to} className={`nav-tile${on ? ' is-here' : ''}`} aria-current={on ? 'page' : undefined} style={{ '--i': index } as CSSProperties} onClick={() => onNavigate?.()}>
-      <span className={`nav-tile-icon t-${tone}`}>
+      <span className="nav-tile-icon">
         <Icon name={it.icon} size={22} />
         <Count n={it.count ?? 0} className="menu-tile-count" label={`${it.count} ממתינים`} />
       </span>

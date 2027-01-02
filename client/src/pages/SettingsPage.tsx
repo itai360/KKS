@@ -103,7 +103,6 @@ function MoreScreensCard() {
         <h3 className="grow">מסכים נוספים</h3>
       </div>
       <div className="card-body col gap-6">
-        <p className="small muted">הוצאו מהתפריט כדי שיהיה קצר וממוקד. הם כאן אם צריך אותם.</p>
         <div className="more-screens">
           {MORE_SCREENS.map((m) => (
             <Link key={m.to} to={m.to} className="more-screen">
@@ -447,7 +446,7 @@ function StaffCard() {
                 </div>
               </td>
               <td>
-                <span className={`badge${u.role === 'commander' ? ' t-blue' : u.role === 'hq' ? ' t-purple' : ''}`}>{ROLE_LABELS[u.role]}</span>
+                <span className={u.role === 'staff' ? 'muted' : undefined}>{ROLE_LABELS[u.role]}</span>
                 {u.nextCourse ? (
                   <span className="badge t-purple" style={{ marginInlineStart: 4 }} title="בסגל של הקורס הבא - עוד לא בקורס הנוכחי">
                     לקורס הבא
@@ -495,7 +494,7 @@ function StaffCard() {
         <Icon name="users" />
         <h3 className="grow">אנשי סגל ומשתמשים</h3>
         <BulkToggle />
-        <button className="btn btn-sm btn-primary" onClick={() => setEditing('new')}>
+        <button className="btn btn-sm" onClick={() => setEditing('new')}>
           <Icon name="plus" /> משתמש
         </button>
       </div>
@@ -728,7 +727,7 @@ function StaffGroupsCard() {
       </div>
       <div className="card-body col gap-16">
         <p className="small muted" style={{ margin: 0 }}>
-          משימה שניתנה לכמה אנשים מופיעה ברשימות פעם אחת, עם שם הקבוצה שלה בעמודה &quot;קבוצה&quot; - ולא כשורה לכל אחד. בחלון משימה חדשה אפשר לבחור קבוצה בלחיצה.
+          משימה שניתנה לקבוצה מופיעה ברשימות פעם אחת, עם שם הקבוצה.
         </p>
         {groups.map((g) => {
           const members = resolved.find((r) => r.id === g.id)?.memberIds ?? [];
@@ -839,7 +838,7 @@ function PermissionsCard() {
       </div>
       <div className="card-body col gap-16">
         <p className="small">
-          מה המפק"צים והסגל הרוחבי יכולים לעשות מעבר לעבודה שלהם. כל אחד תמיד מנהל את מה שבאחריותו - המשימות שפתח, הצוות שלו, השבוע או הציר שהוא אחראי עליהם.
+          מה פתוח לסגל מעבר למה שבאחריותו. את המשימות שפתח, הצוות, השבוע או הציר שלו כל אחד מנהל תמיד.
         </p>
         {ABILITY_GROUPS.map((g) => (
           <div key={g.title} className="perm-group">
@@ -920,7 +919,7 @@ function BrowserNotificationsCard() {
         {state === 'on' && <span className="badge t-green">פעיל במכשיר הזה</span>}
       </div>
       <div className="card-body col gap-12">
-        <p className="small">כל התראה שמגיעה אליך במערכת מגיעה גם לטלפון, גם כשהאפליקציה סגורה: משימה חדשה, תזכורות לפני דד-ליין, איחורים, חסמים, בקשות שמחכות לך ועדכונים על מה שבאחריותך - בכל אחת כתוב על מה היא ומה הדד-ליין. ובכל בוקר (בין 7 ל-8) - רשימת המשימות שלך: מה באיחור, מה להיום ומה בשבוע הקרוב, כל אחת עם הדד-ליין שלה.</p>
+        <p className="small">כל התראה במערכת מגיעה גם לטלפון, גם כשהאפליקציה סגורה. בכל בוקר, בין 7 ל-8, מגיעה גם רשימת המשימות שלך.</p>
         {IS_DEMO ? (
           <p className="small muted">בגרסת ההדגמה ההתראות מופיעות בתוך המערכת. התראות לטלפון פועלות במערכת המותקנת על שרת עם HTTPS.</p>
         ) : state === 'install' ? (
@@ -966,13 +965,13 @@ function StaffPushStatus() {
     <div className="push-staff col gap-6">
       <div className="row gap-6 small">
         <span className="strong grow">אצל הסגל</span>
-        <span className={`badge${off.length ? '' : ' t-green'}`}>
-          {on.length} מתוך {active.length} קיבלו התראות לטלפון
+        <span className="muted">
+          {on.length} מתוך {active.length} הפעילו
         </span>
       </div>
       {off.length > 0 && (
         <p className="tiny muted">
-          עוד לא הפעילו: {off.map((u) => u.displayName).join(', ')}. כשהם נכנסים מהטלפון, מסך הבית מציע להם להפעיל בלחיצה (באייפון - אחרי התקנת האפליקציה).
+          עוד לא הפעילו: {off.map((u) => u.displayName).join(', ')}
         </p>
       )}
     </div>
@@ -1074,7 +1073,7 @@ function Backups() {
       </div>
       <div className="card-body">
         <p className="small muted" style={{ marginTop: 0 }}>
-          המערכת שומרת גיבוי של כל הנתונים כל חצי שעה של עבודה, גיבוי אחד לכל יום במשך חודש, וגם רגע לפני מחיקה של הרבה פריטים יחד. אם משהו נמחק או השתבש - אפשר להחזיר מכאן את המצב מכל אחת מהנקודות האלה.
+          גיבוי נשמר כל חצי שעה של עבודה, פעם ביום למשך חודש, ולפני מחיקה של הרבה פריטים יחד.
         </p>
         <ErrorBox error={list.error} />
         {list.data && snaps.length === 0 && <div className="small muted">עדיין אין גיבויים - הראשון יישמר אחרי השינוי הבא, או בלחיצה על "גיבוי עכשיו".</div>}
@@ -1141,7 +1140,6 @@ function ContactCard() {
           void save();
         }}
       >
-        <span className="small muted">מופיעים באנשי הקשר של הקורס, עם חיוג ווואטסאפ בלחיצה.</span>
         <div className="form-grid">
           <Field label="טלפון">
             <input className="input" type="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={30} placeholder="050-0000000" autoComplete="tel" />

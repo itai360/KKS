@@ -9,7 +9,7 @@ import { ErrorBox, Field } from '../components/ui';
 import { CodeStep, ticketOf } from '../components/TwoFactor';
 import type { LoginResult } from '@shared/types';
 import { Icon } from '../components/Icon';
-import { APP_NAME, BrandMark } from '../components/BrandMark';
+import { BrandMark } from '../components/BrandMark';
 
 interface Info {
   courseName: string;
@@ -154,25 +154,6 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
     <div className="login">
       <div className="login-art">
         <BrandMark className="login-symbol" />
-        <p className="login-tag">
-          {APP_NAME}
-          <br />
-          מקום אחד לכל המשימות, האחריות, הדד-ליינים ותמונת המצב של הקורס.
-        </p>
-        <div className="login-principles">
-          <div>
-            <b>אחריות</b>
-            <span>ברור מי אחראי על כל דבר</span>
-          </div>
-          <div>
-            <b>זמן</b>
-            <span>ברור מתי כל דבר צריך להסתיים</span>
-          </div>
-          <div>
-            <b>תמונת מצב</b>
-            <span>בלי לעבור איש-איש ולשאול</span>
-          </div>
-        </div>
       </div>
       <div className="login-form">
         {ticket ? (
@@ -194,7 +175,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
         <form className="login-card col gap-16" onSubmit={submit}>
           <div>
             <h1>{setup ? 'הקמת הקורס' : 'כניסה'}</h1>
-            <p className="muted">{setup ? 'הגדרה ראשונית: שם הקורס וחשבון מפקד הקורס.' : 'הזן שם משתמש וסיסמה.'}</p>
+            {setup && <p className="muted">הגדרה ראשונית: שם הקורס וחשבון מפקד הקורס.</p>}
           </div>
           {IS_DEMO && !setup && <DemoLogins onLogin={onLogin} onError={setError} />}
           {setup && (
@@ -212,10 +193,10 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
               </Field>
             </>
           )}
-          <Field label="שם משתמש" required>
+          <Field label="שם משתמש" required={setup}>
             <input className="input" dir="ltr" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus />
           </Field>
-          <Field label="סיסמה" required hint={setup ? 'לפחות 8 תווים, אותיות וגם ספרה או סימן' : undefined}>
+          <Field label="סיסמה" required={setup} hint={setup ? 'לפחות 8 תווים, אותיות וגם ספרה או סימן' : undefined}>
             <input className="input" dir="ltr" type="password" autoComplete={setup ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required />
           </Field>
           <ErrorBox error={error} />

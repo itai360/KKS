@@ -619,8 +619,7 @@
   width: 34px;
   height: 34px;
   border-radius: 11px;
-  background: var(--tone-bg);
-  color: var(--tone-ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   transition:
     background-color 0.2s,
     color 0.2s;
@@ -634,7 +633,7 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-/* the screen on show: the tile in the course's colour, its icon filled with its own */
+/* the screen on show: the tile in the course's colour, its icon filled */
 .rail-shortcut.is-here {
   background: var(--tint-bg);
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tint) 40%, transparent);
@@ -642,8 +641,8 @@
   font-weight: 700;
 }
 .rail-shortcut.is-here .rail-shortcut-icon {
-  background: var(--tone);
-  color: #fff;
+  background: var(--ink);
+  color: var(--card);
 }
 /* what waits there: a count on the icon's corner */
 .rail-shortcut-count {
@@ -2592,6 +2591,7 @@
   }
 }
 .g-link-btn {
+  align-self: flex-start;
   padding: 6px 0;
   border: 0;
   background: none;
@@ -2807,7 +2807,7 @@
   width: 24px;
   flex-shrink: 0;
   color: var(--ink-2);
-  margin-inline: 12px 4px;
+  margin-inline: 12px 8px;
 }
 .g-ed-cal {
   min-width: 200px;

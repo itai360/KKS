@@ -890,6 +890,12 @@ a.badge {
 .list {
   gap: 0;
 }
+/* who is looked for: beside the tabs on a computer, a line of its own on a phone */
+@media (max-width: 560px) {
+  .directory-find > .search-field {
+    flex: 1 0 100%;
+  }
+}
 /* a cadet's records: one card, a line between them */
 .cadet-record {
   padding: 12px 16px;
@@ -1176,13 +1182,6 @@ a.badge {
   padding: 0;
   background: none;
 }
-.attn-bar {
-  width: 8px;
-  height: 8px;
-  min-height: 0;
-  border-radius: 50%;
-  align-self: center;
-}
 .announce,
 .dform-intro,
 .dsec-lessons {
@@ -1301,8 +1300,7 @@ input[type='radio'] {
   color: var(--ink);
   overflow: visible;
 }
-.login-art::before,
-.login-principles {
+.login-art::before {
   display: none;
 }
 .login-symbol {
@@ -1319,17 +1317,6 @@ input[type='radio'] {
   color: #fff;
   background: linear-gradient(180deg, color-mix(in srgb, var(--tint-fill) 72%, #fff), var(--tint-fill));
   box-shadow: 0 12px 28px -14px color-mix(in srgb, var(--tint-fill) 80%, transparent);
-}
-.login-tag {
-  max-width: 330px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.login-tag::first-line {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--ink);
 }
 .login-form {
   width: 100%;

@@ -66,7 +66,7 @@ export function DirectoryPage() {
           המספר שלך עוד לא מופיע כאן. <Link to="/settings#contact">הוספת טלפון</Link>
         </div>
       )}
-      <div className="row wrap gap-6 mb-12">
+      <div className="filters directory-find">
         <Seg
           value={tab}
           onChange={setTab}
@@ -76,7 +76,7 @@ export function DirectoryPage() {
             { value: 'reserve', label: `מילואים (${reserve.data?.length ?? '...'})` },
           ]}
         />
-        <SearchInput className="input grow" value={q} placeholder={tab === 'reserve' ? 'חיפוש שם, תפקיד או מספר...' : 'חיפוש שם, צוות או מספר...'} aria-label="חיפוש איש קשר" style={{ maxWidth: 320 }} onValue={setQ} />
+        <SearchInput className="input grow" value={q} placeholder={tab === 'reserve' ? 'חיפוש שם, תפקיד או מספר' : 'חיפוש שם, צוות או מספר'} aria-label="חיפוש איש קשר" onValue={setQ} />
       </div>
 
       {q.trim() && (

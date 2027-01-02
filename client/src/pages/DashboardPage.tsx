@@ -409,7 +409,6 @@ function AttentionRow({ i, onDecided, leaving }: { i: AttentionItem; onDecided: 
       <div className="swipe-row">
         <div className={`attn-item dashboard-attn-item t-${i.tone}`}>
           <Link className="attention-link" to={destination(i)}>
-            <span className="attn-bar" />
             <span className="attn-main">
               <span className="attn-title">{i.title}</span>
               <Facts

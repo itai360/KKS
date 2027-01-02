@@ -66,7 +66,7 @@ export function DebriefContributions({ data, setData, beforeReview, sections, re
       <div className="card-head wrap gap-8">
         <Icon name="users" />
         <h2 className="grow" id="contribution-title">תוספות הסגל</h2>
-        <span className="badge">{pending.length} לבדיקה</span>
+        {pending.length > 0 && <span className="badge">{pending.length} לבדיקה</span>}
         {collection?.canContribute && data.debrief.status === 'draft' && <button className="btn btn-primary btn-sm" onClick={() => setEditing(true)}><Icon name="plus" /> הוספת התחקיר שלי</button>}
       </div>
       <div className="card-body col gap-12">

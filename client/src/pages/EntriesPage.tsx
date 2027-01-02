@@ -12,7 +12,7 @@ import { DoneDrawer } from '../components/DoneDrawer';
 import { addEntry, pasteEntry, readEntryPaste } from '../components/EntryAdd';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toasts';
-import { Empty, ErrorBox, Field, FloatingActions, Loading, PageHead } from '../components/ui';
+import { ErrorBox, Field, FloatingActions, Loading, PageHead } from '../components/ui';
 import { api } from '../lib/api';
 import { copyText } from '../lib/clipboard';
 import { leaveClass, useLeaving } from '../lib/leaving';
@@ -76,10 +76,10 @@ export function EntriesPage() {
             <div className="card-head">
               <Icon name="stamp" />
               <h3 className="grow">{isCommander ? 'ממתינים לשליחה' : 'הבקשות שלי'}</h3>
-              <span className="mono tiny muted">{pending.length}</span>
+              {pending.length > 0 && <span className="mono tiny muted">{pending.length}</span>}
             </div>
             {!leaving.rows.length ? (
-              <Empty icon="stamp" title={isCommander ? 'אין בקשות שממתינות' : 'אין בקשות שממתינות למפקד'} text={sent.length ? undefined : 'קיבלתם פורמט בוואטסאפ? מדביקים אותו כאן כמו שהוא. בקשה חדשה נפתחת גם מה-"+".'} />
+              <div className="card-body small muted">{isCommander ? 'אין בקשות שממתינות.' : 'אין בקשות שממתינות למפקד.'}</div>
             ) : (
               leaving.rows.map((e) => (
                 <div key={e.id} className={leaveClass(leaving.phaseOf(e.id))}>
@@ -249,7 +249,6 @@ function PlaceCard({ place }: { place: EntryPlace }) {
           void save();
         }}
       >
-        <p className="small muted">פעם אחת: המחנה שמופיע בכותרת ההודעה ("פורמט אישור כניסה ל...") והיחידה שאליה המבקרים מגיעים.</p>
         <div className="form-grid">
           <Field label="המחנה" hint='כמו בכותרת, אחרי "ל"'>
             <input className="input" value={camp} onChange={(e) => setCamp(e.target.value)} maxLength={80} />

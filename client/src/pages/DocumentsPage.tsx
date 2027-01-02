@@ -205,7 +205,7 @@ function DocCard({ d, onEdit, onOpened }: { d: CourseDocument; onEdit: () => voi
       <div className="row gap-6">
         {d.canEdit && <BulkCheck id={d.id} />}
         <Icon name={d.kind === 'file' ? 'file' : 'link'} className="muted" />
-        <span className="badge">{d.category}</span>
+        <span className="small muted">{d.category}</span>
         {d.restricted && (
           <span className="badge t-orange">
             <Icon name="lock" size={11} /> למפקד בלבד
