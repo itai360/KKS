@@ -19616,6 +19616,38 @@ summary.cst-head::-webkit-details-marker {
   margin: 0;
   padding: 14px 20px;
 }
+@media (max-width: 360px) {
+  .panel-cadets > .card-head {
+    flex-wrap: wrap;
+  }
+}
+/* where each cadet is ("פלט"): the totals, then a team after a team */
+.places-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.places-commander {
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.places-here {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 20px;
+}
+.places-here > .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
 
 /* the statuses in the weekly and the briefing: who is absent or exempt is on the line itself, all of it read */
 .cst-lines .panel-line {
